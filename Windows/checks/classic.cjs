@@ -103,7 +103,12 @@ async function verify(){
     assert.match(await page.innerText('body'),/My Program - Chan10/)
     assert.ok(await page.locator('a[href*="action=30"] img[src="/images/delete.png"]').count())
     await page.getByText('Add Path',{exact:true}).click()
-    await page.click('#browse')
+    const browseFolder=async()=>{
+      const [response]=await Promise.all([page.waitForResponse(r=>r.url()===base+'/capture-folder'),page.click('#browse')])
+      assert.equal(response.status(),200)
+      return response.json()
+    }
+    assert.deepEqual(await browseFolder(),{available:false})
     await page.getByText(/Windows picker unavailable/).waitFor()
     await page.locator('a[href*="action=31&dir="]').first().click()
     assert.match(await page.inputValue('#capturePath'),/^[A-Z]:\\$/i)
@@ -121,7 +126,7 @@ async function verify(){
       tray.stdout.on('data',b=>{if(b.toString().includes('ready'))ready=true})
       for(let n=0;n<60&&!ready&&tray.exitCode===null;n++)await wait(200)
       assert.ok(ready,'Tray did not open its folder pipe')
-      await page.click('#browse')
+      assert.deepEqual(await browseFolder(),{available:true,path:selected})
       await page.getByText('Select Add Path to save this folder.').waitFor()
       assert.equal(await page.inputValue('#capturePath'),selected)
       await submit('form:has(#capturePath) button[type=submit]')

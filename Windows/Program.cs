@@ -103,7 +103,7 @@ app.MapGet("/windows",()=>Results.Content(page,"text/html"));
 foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
     app.MapMethods(route,["GET","POST"], async (HttpContext ctx,Listings guide,Recorder recorder)=>
         await new Classic(store,guide,recorder,Devices).Render(ctx));
-app.MapPost("/capture-folder",Classic.PickCaptureFolder);
+app.MapPost("/capture-folder",(Delegate)Classic.PickCaptureFolder);
 app.MapGet("/state",()=>{var s=store.Current;return new {s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder};});
 app.MapGet("/tuners",async ()=>await Devices());
 app.MapPost("/tuners",async (string[] ids)=>{
