@@ -78,6 +78,12 @@ app.Use(async (ctx,next)=>{
         if(!HttpMethods.IsGet(req.Method) && req.Headers.Origin.ToString()!=$"{req.Scheme}://{req.Host}")
         { ctx.Response.StatusCode=403; return; }
     }
+    if(req.IsHttps && settings.Get("security.groups")!="" && !await new GroupAccess(State.Reveal(settings.Get("security.groups"))).Allowed(req))
+    {
+        ctx.Response.Headers.WWWAuthenticate="Basic realm=\"TVSP\", charset=\"UTF-8\"";
+        ctx.Response.StatusCode=401;
+        return;
+    }
     try { await next(); }
     catch(Exception ex) when (ex is IOException or InvalidDataException or FormatException or XmlException
         or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)

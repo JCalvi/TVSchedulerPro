@@ -114,7 +114,7 @@ sealed partial class Classic
                 .Replace("name=\"file\"","name=\"file\" required"),"legacy","Times.sof or CaptureDevices.sof"));
             case "38" when post:return SaveBackup();
             case "39" when post:return await LoadBackup();
-            case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Operating System",H(Environment.OSVersion))+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
+            case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Computer",H(Environment.MachineName))+Row("Operating System",H(Environment.OSVersion))+Row("Architecture",H(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture))+Row("Processors",Environment.ProcessorCount.ToString())+Row("Memory in use",H(Environment.WorkingSet/1048576+" MB"))+Row("Guide entries",guide.Shows.Count.ToString())+Row("Guide error",H(guide.Error))+Row("Schedules",S.Jobs.Count.ToString())+Row("Recordings",S.Jobs.Count(Running).ToString())+Row("Archive",S.Archive.Count.ToString())+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
             default:return await OptionsPage();
         }
     }

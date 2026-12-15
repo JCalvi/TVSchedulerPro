@@ -156,7 +156,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
                 upload=form.Files.GetFile("file");
             }
-            if(req.IsHttps && (req.Path.Value,Action) is (Epg,"03" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
+            if(req.IsHttps && (req.Path.Value,Action) is (Epg,"03" or "14" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
                 return Results.StatusCode(403);
             if(post && S.On("security.captcha")) VerifyChallenge(req.Path.Value!);
             return req.Path.Value switch {

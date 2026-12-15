@@ -109,7 +109,9 @@ sealed partial class Classic
         var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+
             Field("Name",Name(s))+Field("Time",When(s.Start))+Field("Date",s.Start.LocalDateTime.ToLongDateString())+
             Field("Duration",Minutes(s.End-s.Start)+" min")+Field("Channel",s.Channel)+Field("Ignored",ignored?"Yes":"No")+
-            (s.Category!=""?Field("Category",s.Category):"")+(s.Actors!=""?Field("Actors",s.Actors):"")+
+            (s.Category!=""?Field("Category",string.Join(", ",s.Categories??[s.Category])):"")+
+            (s.Episode!=""?Field("Episode",s.Episode):"")+(s.Rating!=""?Field("Rating",s.Rating):"")+
+            (s.Directors!=""?Field("Directors",s.Directors):"")+(s.Language!=""?Field("Language",s.Language):"")+(s.Actors!=""?Field("Actors",s.Actors):"")+
             $"<tr><td style='border:1px solid white' colspan='2'>{H(s.Description)}<br></td></tr></table>";
         return Template("epg-details",("details",body));
     }
@@ -127,7 +129,7 @@ sealed partial class Classic
             case "26":
                 var item=Current();
                 return Change(Details(item),()=>store.Update(s=>s.ToggleIgnored(item)));
-            case "03":if(!post) return Change("/",()=>{}); await guide.Fetch(); return Go("/");
+            case "03":if(!post) return Change("/",()=>{}); await guide.Fetch(); return Html(GuideReport());
             case "04":
                 return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select((k,i)=>Row(H(k.Value),H(k.Key),
                     Icon(Epg+"?action=07&id="+i,"delete","Delete")+" "+Icon(Epg+"?action=24&id="+i+"&dir=0","up01","Up",7)+" "+
@@ -156,7 +158,8 @@ sealed partial class Classic
                     });
                     guide.Reload();
                 });
-            case "02":return Html(Template("epg-nownext",("result",string.Concat(guide.Shows.GroupBy(s=>s.Channel).Select(g=>Row(H(g.Key),g.Count().ToString(),H(g.First().Start.LocalDateTime),H(g.Last().End.LocalDateTime)))))));
+            case "02":return Html(GuideReport());
+            case "14":return await GuideAction();
             case "16":return Html(SourceForm());
             case "17":return Change(Epg+"?action=16",SaveSource);
             default:return Html(Unavailable());

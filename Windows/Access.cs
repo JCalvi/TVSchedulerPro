@@ -35,3 +35,42 @@ sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
         "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
 }
+
+// V299 group rules supplement the installation key on the optional HTTPS listener.
+sealed class GroupAccess
+{
+    readonly List<string[]> users=[],rules=[];
+    public GroupAccess(string text)
+    {
+        foreach(string line in text.Split('\n',StringSplitOptions.TrimEntries))
+        {
+            bool user=line.StartsWith("user=");
+            if(!user&&!line.StartsWith("rule="))continue;
+            var parts=line[5..].Split(':',3);
+            if(parts.Length!=3||parts.Any(string.IsNullOrWhiteSpace)) throw new InvalidDataException("Invalid V299 authentication entry.");
+            if(!user && parts[2]!="*" && parts[2].Split('&').Any(p=>!p.Contains('='))) throw new InvalidDataException("Invalid rule parameters.");
+            (user?users:rules).Add(parts);
+        }
+    }
+    public async Task<bool> Allowed(HttpRequest request)
+    {
+        var form=request.HasFormContentType?await request.ReadFormAsync():null;
+        bool Match(string field)
+        {
+            var pair=field.Split('=',2);
+            return (form?.ContainsKey(pair[0])==true?form[pair[0]]:request.Query[pair[0]]).ToString()==pair[1];
+        }
+        var rule=rules.Find(r=>(r[1]=="*"||request.Path.Value!.StartsWith(r[1],StringComparison.OrdinalIgnoreCase))&&
+            (r[2]=="*"||r[2].Split('&').All(Match)));
+        if(rule==null)return true;
+        var header=request.Headers.Authorization.ToString();
+        if(!header.StartsWith("Basic ",StringComparison.OrdinalIgnoreCase))return false;
+        try
+        {
+            var bytes=Convert.FromBase64String(header[6..]);
+            return users.Any(u=>(rule[0]=="*"||u[0]==rule[0])&&System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                bytes,System.Text.Encoding.UTF8.GetBytes(u[1]+":"+u[2])));
+        }
+        catch(FormatException){return false;}
+    }
+}

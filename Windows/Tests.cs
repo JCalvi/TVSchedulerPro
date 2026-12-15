@@ -11,6 +11,14 @@ static class Tests
         }
         // Synthetic Java serialization stream with one HashMap entry and two Date blocks.
         var bytes=Convert.FromHexString("aced0005737200116a6176612e7574696c2e486173684d61700000000000000000030000787077080000001000000001740001317372000c5363686564756c654974656d000000000000000002000549000573746174654c00076368616e6e656c7400124c6a6176612f6c616e672f537472696e673b4c000866696c654e616d657400124c6a6176612f6c616e672f537472696e673b4c0009737461727454696d657400104c6a6176612f7574696c2f446174653b4c000873746f7054696d657400104c6a6176612f7574696c2f446174653b7870000000007400034142437400044e6577737372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000000f4240787372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000002ab9807878");
+        var request=new DefaultHttpContext().Request;
+        request.Path="/servlet/ScheduleDataRes";
+        request.QueryString=new QueryString("?action=04");
+        var policy=new GroupAccess("user=editors:test:pass\nrule=editors:/servlet/ScheduleDataRes:action=04");
+        Check(!policy.Allowed(request).GetAwaiter().GetResult(),"protected V299 group rule");
+        request.Headers.Authorization="Basic "+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("test:pass"));
+        Check(policy.Allowed(request).GetAwaiter().GetResult(),"authorised V299 group");
+        Check(new Legacy(bytes).Timers().Count==1,"legacy job migration");
         var timer=new Legacy(bytes).Load().Shows.Single();
         Check(timer.Channel=="ABC" && timer.Title=="News" && timer.End-timer.Start==TimeSpan.FromMinutes(30),"legacy timer");
         try { new Legacy(bytes[..^1]).Load(); throw new Exception("Accepted truncated backup"); }

@@ -35,6 +35,7 @@ partial record State
         Write("capture_epnfo.path.details",stem+".nfo",new XElement("episodedetails",
             new XElement("title",p.Subtitle==""?p.Title:p.Subtitle),new XElement("showtitle",p.Title),
             new XElement("aired",p.Start.LocalDateTime.ToString("yyyy-MM-dd")),plot,genre,
+            new XElement("mpaa",p.Rating),p.Directors.Split(", ",StringSplitOptions.RemoveEmptyEntries).Select(d=>new XElement("director",d)),
             image==""?null:new XElement("thumb",image),
             p.Actors.Split(", ",StringSplitOptions.RemoveEmptyEntries).Select(a=>new XElement("actor",new XElement("name",a)))));
     }

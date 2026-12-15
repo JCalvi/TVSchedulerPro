@@ -13,7 +13,7 @@ sealed partial class Classic
         ["Schedules"]="Times.sof",["AuthSettings"]="authentication.prop"
     };
     record MatchBackup(List<string> Names,Dictionary<string,List<Criterion>> Criteria);
-    record LoginBackup(string Access,string Username,string Password,bool Enabled);
+    record LoginBackup(string Access,string Username,string Password,bool Enabled,string Groups="");
     record SetupBackup(string Folder,Dictionary<string,string> Values,int Hours,bool Delete);
     record AutoBackup(List<Rule> Rules,List<string> Ignored,List<Show>? Shows=null);
     string[] SelectedGroups()
@@ -22,7 +22,7 @@ sealed partial class Classic
         if(selected.Length==0) throw new InvalidDataException("Select at least one group.");
         return selected;
     }
-    static readonly string[] LoginKeys=["security.username","security.password","security.authentication"];
+    static readonly string[] LoginKeys=["security.username","security.password","security.authentication","security.groups"];
     IResult SaveBackup()
     {
         var s=S;
@@ -36,7 +36,7 @@ sealed partial class Classic
                 "WatchList"=>s.Watch,"MatchList"=>new MatchBackup(s.Matches,s.Criteria),
                 "AutoAdd"=>new AutoBackup(s.Rules,s.Ignored,s.IgnoredShows),"Tasks"=>s.Tasks,"AgentMapping"=>s.Agents,
                 "SystemProp"=>new SetupBackup(s.Folder,s.Options.Where(p=>!LoginKeys.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value),s.HistoryHours,s.DeleteHistory),
-                "Schedules"=>s.Jobs,"AuthSettings"=>new LoginBackup(State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),s.WebCredentials.User,s.WebCredentials.Password,s.WebCredentials.Enabled),
+                "Schedules"=>s.Jobs,"AuthSettings"=>new LoginBackup(State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),s.WebCredentials.User,s.WebCredentials.Password,s.WebCredentials.Enabled,s.Get("security.groups")),
                 _=>throw new InvalidDataException()
             };
             var data=JsonSerializer.SerializeToUtf8Bytes(part);
@@ -97,10 +97,16 @@ sealed partial class Classic
                 return s with {Rules=auto.Rules,IgnoredShows=auto.Shows??[],Ignored=auto.Ignored??throw new InvalidDataException()};
             case "Schedules":
                 var jobs=old?new Legacy(data).Timers():Decode<List<Job>>(data);
-                if(old) jobs.RemoveAll(j=>j.End<=DateTimeOffset.UtcNow);
+                if(old)
+                {
+                    var history=jobs.Where(j=>!j.Pending).ToList();
+                    jobs.RemoveAll(j=>!j.Pending);
+                    s=s with {Archive=s.Archive.Concat(history).DistinctBy(j=>(j.Show.Channel,j.Start,j.Show.Title)).ToList()};
+                    notes.Add($"Migrated {history.Count} history entries into the archive.");
+                }
                 if(jobs.Select(j=>j.Id).Distinct().Count()!=jobs.Count || jobs.Any(j=>j.Repeat is <0 or >5 || j.End<=j.Start || j.Show.Title==null))
                     throw new InvalidDataException("Invalid schedule.");
-                return s with {Jobs=jobs.Select(j=>j with {Status=Running(j)?"Waiting":j.Status,KeepDays=trusted?j.KeepDays:0}).ToList()};
+                return s with {Jobs=jobs.Select(j=>j with {Status=Running(j)?"Waiting":j.Status,KeepDays=trusted||old?j.KeepDays:0}).ToList()};
             case "Tasks":
                 var tasks=old?TaskXml(data):Decode<Dictionary<string,WorkItem>>(data);
                 if(trusted) return s with {Tasks=tasks};
@@ -142,6 +148,14 @@ sealed partial class Classic
                 if(next.Patterns.Length==0) next=next.SetOptions(("capture.filename.patterns","default"));
                 return next with {HistoryHours=Math.Clamp(old?next.Int("sch.autodel.time"):setup.Hours,0,999),DeleteHistory=old?next.On("sch.autodel.action"):setup.Delete};
             case "AuthSettings":
+                if(old)
+                {
+                    if(data.Length>1048576) throw new InvalidDataException("Oversized authentication file.");
+                    var policy=Encoding.UTF8.GetString(data);
+                    _=new GroupAccess(policy);
+                    notes.Add("Imported V299 users and rules for HTTPS. Trusted IP bypasses are disabled. The Windows access key stays in effect.");
+                    return s.SetOptions(("security.groups",State.Seal(policy)));
+                }
                 if(!trusted) { notes.Add("Only a Windows backup from this installation can restore the access key. Kept existing login."); return s; }
                 var login=data[0]=='{'?Decode<LoginBackup>(data):null;
                 var encrypted=login?.Access??Decode<string>(data);
@@ -152,8 +166,9 @@ sealed partial class Classic
                     if(login!=null)
                     {
                         State.Reveal(login.Password);
+                        _=new GroupAccess(State.Reveal(login.Groups??""));
                         s=s.SetOptions(("security.username",login.Username),("security.password",login.Password),
-                            ("security.authentication",login.Enabled?"1":"0"));
+                            ("security.groups",login.Groups??""),("security.authentication",login.Enabled?"1":"0"));
                     }
                     return s with {Access=encrypted};
                 }

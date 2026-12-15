@@ -121,7 +121,7 @@ sealed class Legacy(byte[] data)
                         foreach(var (kind,name) in c.Fields)
                         {
                             var value=Field(kind);
-                            if(type.Name is "ScheduleItem" or "CaptureDevice") obj[name]=value;
+                            if(type.Name is "ScheduleItem" or "CaptureDevice" or "GuideItem") obj[name]=value;
                         }
                         if((c.Flags&5)!=0) Extra(obj);
                     }
@@ -167,13 +167,42 @@ sealed class Legacy(byte[] data)
     }
     public List<Job> Timers()
     {
-        var (shows,_)=Load();
-        return items.Where(i=>i.Class=="ScheduleItem" && i.GetValueOrDefault("state") is 0 or 2 or 6)
-            .Zip(shows,(i,s)=>new Job(Guid.NewGuid(),s,0,0,Repeat:i.GetValueOrDefault("type") as int? ?? 0,
-                Mode:i.GetValueOrDefault("capType") as int? ?? -1,
-                Pattern:i.GetValueOrDefault("fileNamePattern") as string??"default",
-                PathIndex:i.GetValueOrDefault("capturePathIndex") as int? ?? -1,
-                TaskName:i.GetValueOrDefault("postTaskEnabled") is byte b&&b==0?"none":i.GetValueOrDefault("postTask") as string??"")).ToList();
+        Load();
+        var result=new List<Job>();
+        foreach(var item in items.Where(i=>i.Class=="ScheduleItem"))
+        {
+            var state=item.GetValueOrDefault("state") as int? ?? -1;
+            if(state is <0 or >6)continue;
+            var channel=item.GetValueOrDefault("channel") as string??throw Invalid();
+            var start=Date(item.GetValueOrDefault("startTime"));
+            var end=Date(item.GetValueOrDefault("stopTime"));
+            var title=item.GetValueOrDefault("fileName") as string;
+            var show=new Show(channel,string.IsNullOrWhiteSpace(title)?channel:title,start,end,"Imported timer");
+            int before=0,after=0,type=item.GetValueOrDefault("type") as int? ?? 0;
+            bool generated=false;
+            if(item.GetValueOrDefault("createdFrom") is Item guide && guide.Class=="GuideItem" &&
+               guide.GetValueOrDefault("startTime") is Item first && guide.GetValueOrDefault("endTime") is Item last)
+            {
+                var from=Date(first);
+                var to=Date(last);
+                if(from>=start&&to<=end&&from<to&&(from-start).TotalMinutes<=720)
+                {
+                    before=(int)(from-start).TotalMinutes;
+                    after=(int)(end-to).TotalMinutes;
+                    show=show with {Start=from,End=to,Title=guide.GetValueOrDefault("name") as string??show.Title,
+                        Subtitle=guide.GetValueOrDefault("subName") as string??"",Description=guide.GetValueOrDefault("description") as string??""};
+                    generated=true;
+                }
+            }
+            var status=state switch {1=>"Skipped",3=>"Finished",4=>"Cancelled",5=>"Failed",_=>end<=DateTimeOffset.Now?"Missed":"Waiting"};
+            result.Add(new Job(Guid.NewGuid(),show,before,after,Status:status,Repeat:type,
+                Mode:item.GetValueOrDefault("capType") as int? ?? -1,
+                Pattern:item.GetValueOrDefault("fileNamePattern") as string??"default",
+                PathIndex:item.GetValueOrDefault("capturePathIndex") as int? ?? -1,
+                TaskName:item.GetValueOrDefault("postTaskEnabled") is byte b&&b==0?"none":item.GetValueOrDefault("postTask") as string??"",
+                FromGuide:generated,KeepDays:item.GetValueOrDefault("autoDeleteable") is byte enabled&&enabled!=0?item.GetValueOrDefault("keepFor") as int? ?? 0:0));
+        }
+        return result;
     }
     public (List<Show> Shows,List<string> Devices) Load()
     {

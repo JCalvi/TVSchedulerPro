@@ -12,7 +12,7 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
             throw new InvalidDataException($"Invalid channel {Name}");
     }
 }
-record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="",int[]? Flags=null);
+record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="",int[]? Flags=null,string Language="",string Rating="",string Directors="",string Episode="",string[]? Categories=null);
 record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0,bool ExcludeRepeats=false,string[]? Additional=null,int CheckType=1)
 {
     public IEnumerable<string> Names()=>new[]{Title}.Concat(Additional??[]);
@@ -187,7 +187,10 @@ static class Import
                 string.Join(", ",x.Elements("credits").Elements("actor").Select(a=>a.Value)),
                 new[]{x.Element("previously-shown")!=null,x.Element("live")!=null,(string?)x.Element("video")?.Element("aspect")=="16:9",
                     ((string?)x.Element("video")?.Element("quality"))?.Contains("HD")==true,x.Element("subtitles")!=null,x.Element("premiere")!=null}
-                    .Select((on,i)=>on?i:-1).Where(i=>i>=0).ToArray());
+                    .Select((on,i)=>on?i:-1).Where(i=>i>=0).ToArray(),
+                (string?)x.Element("language")??"", (string?)x.Element("rating")?.Element("value")??"",
+                string.Join(", ",x.Elements("credits").Elements("director").Select(d=>d.Value)),
+                (string?)x.Element("episode-num")??"",x.Elements("category").Select(c=>c.Value).ToArray());
             if(show.End>show.Start) shows.Add(show);
         }
         return shows.OrderBy(s=>s.Start).ToList();

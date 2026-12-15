@@ -25,7 +25,7 @@ record Criterion(string Kind,string Text,Dictionary<string,string> Attributes)
         }
         if(Kind=="FLAG") return s.Flags!=null && s.Flags.Contains(Num("flagID"))==Yes("value");
         if(Kind!="TEXT") return false;
-        string[] values=Num("field") switch {0=>new[]{s.Title},1=>[s.Description],2=>[s.Channel],3=>[s.Category],4=>[s.Subtitle],
+        string[] values=Num("field") switch {0=>new[]{s.Title},1=>[s.Description],2=>[s.Channel],3=>s.Categories is {Length:>0}?s.Categories:[s.Category],4=>[s.Subtitle],
             5=>[s.Title+s.Subtitle+s.Description],6=>s.Actors.Split(", "),_=>Array.Empty<string>()};
         bool Match(string v)
         {

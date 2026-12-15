@@ -18,6 +18,8 @@ sealed partial class Classic
                     throw new Exception("Missing classic HTML: "+v);
             }
             Check(ui.Status(),"TV Scheduler Pro System Status","/images/logo.png","No running captures","No pending schedules","No EPG items");
+            var importedRules=RulesXml(Encoding.UTF8.GetBytes("<auto-add><item enabled='true'><matchList><matchListName>News</matchListName><matchListName>Evening</matchListName></matchList><autoDel enabled='true' keepFor='9'/><existingCheckType>2</existingCheckType></item></auto-add>"));
+            if(importedRules.Count!=1||importedRules[0].Names().Count()!=2||importedRules[0].KeepDays!=9||importedRules[0].CheckType!=2) throw new Exception("V299 compound import");
             var general=ui.GeneralPage();
             foreach(var section in General)
             {

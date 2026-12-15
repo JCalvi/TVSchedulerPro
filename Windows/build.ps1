@@ -24,6 +24,7 @@ Check-Build
 msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
 New-Item -Type Directory -Force dist/win | Out-Null
+[void][scriptblock]::Create((Get-Content Tray.ps1 -Raw))
 Copy-Item Tray.ps1 dist/win/
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
