@@ -143,6 +143,8 @@ sealed partial class Classic
             }
             var list=new List<(string,string)>{("Back",KSchedule)};
             string Url(string action)=>KSchedule+"?action="+action+"&id="+job.Id;
+            if(Action=="log") return Buttons("Recording log",detail,CaptureHistory.Lines(job.Id).TakeLast(12).Reverse().Select(l=>(l,detail)).Prepend(("Back",detail)).ToArray());
+            list.Add(("Recording log",Url("log")));
             if(job.Pending&&!Running(job)){ list.Add(("Edit",Url("01"))); list.Add(("Skip",Url("skip"))); }
             if(job.Pending) list.Add(("Extend",Url("extend")));
             list.Add(Running(job)?("Stop",Url("stop")):("Delete",Url("delete")));
@@ -214,13 +216,28 @@ sealed partial class Classic
         {
             string Url(string action)=>KAuto+"?action="+action+"&index="+index;
             if(Action=="05") return KeyForm(null,rule);
-            if(Action is "toggle" or "delete" or "06")
+            if(Action=="test") return Buttons("Matches",Url("01"),guide.Shows.Where(p=>p.End>DateTimeOffset.Now&&rule.Accept(S,p))
+                .Take(50).Select(p=>($"{p.Start.LocalDateTime:g} {p.Channel} {p.Title}",KDetails(p))).Prepend(("Back",Url("01"))).ToArray());
+            if(Action=="lists") return Buttons("Match lists",Url("01"),S.Matches.Concat(rule.Names()).Distinct().Where(n=>n!=rule.Title)
+                .Select(n=>((rule.Names().Contains(n)?"Remove ":"Add ")+n,Url("link")+"&name="+U(n))).Prepend(("Back",Url("01"))).ToArray());
+            if(Action is "toggle" or "delete" or "06" or "up" or "down" or "link")
             {
-                if(!post) return ConfirmKey(Action+" "+rule.Title+"?",KAuto,Url(Action));
+                if(!post) return ConfirmKey(Action+" "+rule.Title+"?",KAuto,Url(Action)+"&name="+U(Q("name")));
                 store.Update(s=>{
                     if(s.Rules.ElementAtOrDefault(index)!=rule) throw new InvalidOperationException("Rule changed.");
                     var copy=s.Rules.ToList();
                     if(Action=="delete") copy.RemoveAt(index);
+                    else if(Action=="link")
+                    {
+                        var names=(rule.Additional??[]).ToList();
+                        if(!names.Remove(Q("name")) && s.Matches.Contains(Q("name"))) names.Add(Q("name"));
+                        copy[index]=rule with {Additional=names.ToArray()};
+                    }
+                    else if(Action is "up" or "down")
+                    {
+                        copy.RemoveAt(index);
+                        copy.Insert(Math.Clamp(index+(Action=="up"?-1:1),0,copy.Count),rule);
+                    }
                     else if(Action=="toggle") copy[index]=rule with {Enabled=!rule.Enabled};
                     else copy[index]=rule with {Before=Number("startbuffer",0,720),After=Number("endbuffer",0,720),Mode=Number("captype",-1,3),
                         TaskName=Q("task"),Pattern=Q("filenamePatterns"),PathIndex=N("capPath",-1),KeepDays=Q("autoDel")=="True"?Number("keepFor",1,999):0};
@@ -228,7 +245,7 @@ sealed partial class Classic
                 });
                 return Go(KAuto);
             }
-            return Buttons(rule.Title,KAuto,("Back",KAuto),("Edit",Url("05")),(rule.Enabled?"Disable":"Enable",Url("toggle")),("Delete",Url("delete")));
+            return Buttons(rule.Title,KAuto,("Back",KAuto),("Edit",Url("05")),("Test",Url("test")),("Match lists",Url("lists")),("Move up",Url("up")),("Move down",Url("down")),(rule.Enabled?"Disable":"Enable",Url("toggle")),("Delete",Url("delete")));
         }
         return Html(KView("kb-aa-list",new XElement("items",A("start",Offset(rules.Count)),A("show",PageSize),A("total",rules.Count),
             new XElement("mainurl",KAuto+"?"),rules.Select((r,i)=>new XElement("aaitem",new XElement("title",r.Title),

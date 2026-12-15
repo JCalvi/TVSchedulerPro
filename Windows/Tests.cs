@@ -45,6 +45,12 @@ static class Tests
         Check(refreshed.Jobs.Single().Show==moved && (refreshed with {Rules=[]}).ApplyRules([moved],now).Jobs.Count==0,"reschedule and remove obsolete timers");
         Check(state.ApplyRules([],now)==state && state.ApplyRules(guide,now).Jobs.Single().Id==job.Id,"protect empty feeds and stable IDs");
         Check(job.Start==now.AddMinutes(58) && job.End==now.AddMinutes(100),"deduplication and padding");
+        var interrupted=CaptureHistory.Interrupted(job with {Status="Recording"},now,"test");
+        Check(interrupted.Status=="Waiting" && interrupted.RetryAt>now && CaptureHistory.Interrupted(job,job.End,"test").Status=="Failed","restart within recording window");
+        var ts=new TransportCheck();
+        byte[] packet=new byte[188]; packet[0]=0x47;
+        foreach(int cc in new[]{15,0,1,3}) { packet[3]=(byte)(16+cc); ts.Packet(packet); }
+        Check(ts.Errors==1 && ts.Packets==4,"TS continuity wrap and loss");
         var temp=Directory.CreateTempSubdirectory();
         try
         {

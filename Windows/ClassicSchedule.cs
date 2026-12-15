@@ -117,6 +117,7 @@ sealed partial class Classic
         if(Action=="03") return Change(Sch,Save);
         if(Action=="14") return Change(Sch,()=>store.Update(s=>s with {HistoryHours=Math.Clamp(N("deleteafter"),0,999),DeleteHistory=N("deleteaction")==1}));
         if(Action=="13") return Change(Sch,()=>store.Update(s=>s.Cleanup(N("older"),N("deleteaction")==1,N("status",-1))));
+        if(job==null && Action is ("07" or "15") && Guid.TryParse(Q("id"),out var archived)) job=S.Archive.Find(j=>j.Id==archived);
         if(job==null) return Html(ScheduleList());
         return Action switch {
             "04"=>Change(Sch,()=>store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id || Running(j)).ToList()})),
@@ -124,8 +125,8 @@ sealed partial class Classic
             "06"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending && !Running(j)?j with {Status="Skipped"}:j)),
             "09"=>Change(Sch,()=>store.Set(job.Id,j=>j with {Status="Cancelled"})),
             "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
-                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",H(job.Status))+Row("File",H(job.File))+Row("Log",H(job.Error))+"</table>"))),
-            "15"=>Results.File(Encoding.UTF8.GetBytes($"{job.Show.Title}\n{job.Status}\n{job.File}\n{job.Error}"),"text/plain","schedule.txt"),
+                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",H(job.Status))+Row("File",H(job.File))+Row("Error",H(job.Error))+"</table>"+SignalChart(CaptureHistory.Lines(job.Id))+"<pre>"+H(string.Join("\n",CaptureHistory.Lines(job.Id).TakeLast(300)))+"</pre>"))),
+            "15"=>Results.File(CaptureHistory.Zip(job),"application/zip","TVSP-"+job.Id+".zip"),
             _=>Html(ScheduleList())
         };
     }

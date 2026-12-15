@@ -86,7 +86,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
               '28':'change this capture path','30':'change this filename pattern','37':'remove this theme mapping','43':'send a test email',
               '10':'delete this task',run:'run this task',keep:'keep this recording'},
             ChannelDataRes:{'06':'delete this channel'},
-            ArchiveDataRes:{deleteAllArchives:'delete all archives'},
+            ArchiveDataRes:{remove:'remove this archived schedule',deleteAllArchives:'delete all archives'},
             FileManagementDataRes:{'01':'permanently delete this recording'},
             TaskManagementDataRes:{'04':'remove finished tasks'}
           };
@@ -171,7 +171,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 Auto=>AutoPage(),
                 "/servlet/FileManagementDataRes"=>Files(),
                 "/servlet/ArchiveDataRes" when Action=="deleteAllArchives"=>Change(Sch,()=>store.Update(s=>s with {Archive=[]})),
-                "/servlet/ArchiveDataRes"=>Html(Template("ArchiveList",("ArchiveList",Rows(S.Archive,false)))),
+                "/servlet/ArchiveDataRes"=>ArchivePage(),
                 "/servlet/TaskManagementDataRes"=>TaskStatus(),
                 _=>Html(Unavailable())
             };

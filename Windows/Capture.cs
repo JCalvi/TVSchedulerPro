@@ -9,6 +9,7 @@ sealed class Graph : IAsyncDisposable
     public string Share {get;private set;} = "";
     public bool Exited => process.HasExited;
     public bool Clean {get;private set;}
+    public Guid? RecordingId;
     public string Signal {get;private set;} = "";
     Graph(Process p) => process=p;
 
@@ -60,8 +61,11 @@ sealed class Graph : IAsyncDisposable
     async Task Drain()
     {
         while(await process.StandardOutput.ReadLineAsync() is string line)
+        {
+            if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:"))) CaptureHistory.Write(id,line);
             if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
             else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
+        }
     }
     public async ValueTask DisposeAsync()
     {
@@ -142,7 +146,9 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
         store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
         var consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
+        consumer.RecordingId=j.Id;
         active.Add(j.Id,new(feed,consumer));
+        CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
         _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"));
         store.Set(j.Id,x=>x.Pending ? x with {Status="Recording"} : x);
     }
@@ -157,8 +163,17 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             active.Remove(id);
             await s.Consumer.DisposeAsync();
             var ok=!failed && s.Consumer.Clean && File.Exists(j.File) && new FileInfo(j.File).Length>0;
-            store.Set(id,x=>!x.Pending ? x : x with {Status=ok?"Finished":"Failed",
-                Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
+            var reason=s.Feed.Producer.Exited?"Tuner producer stopped":failed?"Consumer stopped or lost data":"No usable output";
+            store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished"}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+            CaptureHistory.Write(id,ok?"Closed "+j.File:reason+" "+j.File);
+            if(!ok && j.Pending)
+            {
+                Mail.Notify(store.Current,"onwarning",reason);
+                _=TaskQueue.Start(store,store.Current.Get("tasks.nodataerrortask"));
+                continue;
+            }
+            if(ok && j.File.EndsWith(".ts",StringComparison.OrdinalIgnoreCase))
+                _=TransportCheck.Analyse(j,ct);
             if(j.Status!="Recording") continue;
             var state=store.Current;
             if(ok) state.SaveDetails(j,log);
@@ -190,6 +205,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             try { await Start(j,ct); }
             catch(Exception e) when (!ct.IsCancellationRequested)
             {
+                CaptureHistory.Write(j.Id,"Start failed "+e.Message);
                 Mail.Notify(store.Current,"onwarning",e.Message);
                 _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
                 log.LogError(e,"Cannot record {Title}",j.Show.Title);

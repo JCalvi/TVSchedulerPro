@@ -44,7 +44,12 @@ sealed partial class Classic
                     Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete")))))));
             case "06":case "deleteMatch":return Change(Auto+"?action=05",()=>store.Update(s=>{
                 var name=Q("name").Trim();
-                return name==""?s:s with {Matches=Action=="06"?s.Matches.Append(name).Distinct().ToList():s.Matches.Where(n=>n!=name).ToList()};
+                if(name=="") return s;
+                if(Action=="06") return s with {Matches=s.Matches.Append(name).Distinct().ToList()};
+                if(s.Rules.Any(r=>r.Names().Contains(name))) throw new InvalidOperationException("Remove this match list from its Auto-Add rules first.");
+                var criteria=new Dictionary<string,List<Criterion>>(s.Criteria);
+                criteria.Remove(name);
+                return s with {Matches=s.Matches.Where(n=>n!=name).ToList(),Watch=s.Watch.Where(n=>n!=name).ToList(),Criteria=criteria};
             }));
             case "03":case "14":
                 var rule=rules.ElementAtOrDefault(index);
