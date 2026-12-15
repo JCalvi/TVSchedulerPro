@@ -66,6 +66,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
+        if(name is "templates/epg-matchListEdit" or "templates/epg-matchListEditText")
+            html=html.Replace("method=\"GET\"","method=\"POST\"").Replace("value\"\"","value=\"\"");
         if(name=="settings" || name.StartsWith("templates/"))
             html=WithActions(html);
         return html;
@@ -79,7 +81,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         <script>
         (()=>{
           const prompts={
-            EpgAutoAddDataRes:{toggle:'change this rule',up:'raise priority',down:'lower priority',delete:'delete this Auto-Add rule',deleteMatch:'delete this match list','35':'remove this watch list entry','15':'run the Auto-Add Scan'},
+            EpgAutoAddDataRes:{'13':'delete this match item',toggle:'change this rule',up:'raise priority',down:'lower priority',delete:'delete this Auto-Add rule',deleteMatch:'delete this match list','35':'remove this watch list entry','15':'run the Auto-Add Scan'},
             ScheduleDataRes:{'04':'delete this schedule','05':'extend this recording','06':'skip this schedule','09':'stop this recording'},
             EpgDataRes:{add:'schedule this programme','26':'change the ignore setting for this programme','03':'reload the EPG','07':'delete this channel mapping','24':'move this channel mapping'},
             SystemDataRes:{'13':'add this tuner','14':'remove this tuner','15':'move this tuner up','16':'move this tuner down',

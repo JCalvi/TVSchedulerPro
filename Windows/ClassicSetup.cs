@@ -16,10 +16,11 @@ sealed partial class Classic
             """;
         return html.Replace("</body>",form+"</body>");
     }
+    static HashSet<string> RecordingMasks(State state)=>state.Get("filebrowser.masks",State.Masks).Split([',',';'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
+            .Select(x=>"."+x.TrimStart('*','.')).ToHashSet(StringComparer.OrdinalIgnoreCase);
     IEnumerable<FileInfo> RecordingFiles()
     {
-        var masks=S.Get("filebrowser.masks",State.Masks).Split([',',';'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
-            .Select(x=>"."+x.TrimStart('*','.')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var masks=RecordingMasks(S);
         var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in S.Managed)
         {
@@ -60,28 +61,72 @@ sealed partial class Classic
             if(!f.Exists||f.LinkTarget!=null||entry.Size!=f.Length||entry.Modified!=f.LastWriteTimeUtc) return Results.NotFound();
             return Results.File(f.FullName,f.Extension==".ts"?"video/mp2t":"video/mpeg",enableRangeProcessing:true);
         }
-        var files=RecordingFiles().ToList();
-        var folders=files.Select(f=>f.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
-        var dir=Q("dir");
-        var links=new StringBuilder();
-        if(dir!="") links.Append(Row($"<a href='{route}'>All recordings</a>","","",""));
-        else foreach(var folder in folders)
-            links.Append(Row($"<a href='?dir={U(folder)}'>{H(folder)}</a>","Folder","",""));
-        var rows=new StringBuilder();
-        foreach(var f in files.Where(f=>dir==""||f.DirectoryName==dir))
+        var state=S;
+        var dir=Q("path",Q("dir"));
+        var roots=state.Paths.Select(Path.GetFullPath).Select(p=>Path.TrimEndingDirectorySeparator(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        string FolderLink(string folder,string title)=>$"<strong><a class='noUnder' href='{route}?path={U(folder)}'>{H(title)}</a></strong>";
+        string Layout(string header,string rows)=>Template("FileList",("tableHeader",header),("fileList",rows));
+        if(dir=="")
         {
-            string link="";
-            if(known.ContainsKey(f.FullName))
+            string PathRow(string root)
             {
-                if(S.OnDefaultPlay) link=$"<a href='?action=play&amp;file={U(f.FullName)}'>Play Now</a> ";
-                foreach(var task in S.Tasks.Where(t=>t.Value.Enabled))
-                    link+=$"<a href='?action=task&amp;task={U(task.Key)}&amp;file={U(f.FullName)}'>{H(task.Key)}</a> ";
-                link+=Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording");
+                string free="Unavailable";
+                try
+                {
+                    if(Directory.Exists(root))
+                    {
+                        long mb=new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace/1048576;
+                        free=$"{mb:N0} MB Free";
+                    }
+                }
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException) { }
+                return "<tr><td>"+FolderLink(root,$"{root} ({free})")+"</td></tr>";
             }
-            rows.Append(Row(H(f.Name),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));
+            return Html(Layout("<tr><td class='itemheading' nowrap><strong>Capture Paths</strong></td></tr>",
+                string.Concat(roots.Order(StringComparer.OrdinalIgnoreCase).Select(PathRow))));
         }
-        var list=S.Int("filebrowser.dirsattop",1)==1?links.ToString()+rows:rows.ToString()+links;
-        return Html(Template("FileList",("tableHeader",HeadingRow("Recording","Modified","Size","Action")),("fileList",list)));
+        if(!Path.IsPathFullyQualified(dir))return Results.NotFound();
+        var folder=new DirectoryInfo(dir);
+        var full=Path.TrimEndingDirectorySeparator(folder.FullName);
+        bool rootPath=roots.Contains(full,StringComparer.OrdinalIgnoreCase);
+        // Check the configured ancestor before accessing any user-supplied path.
+        var parents=new Stack<DirectoryInfo>();
+        for(var d=folder;!roots.Contains(Path.TrimEndingDirectorySeparator(d.FullName),StringComparer.OrdinalIgnoreCase);)
+        {
+            parents.Push(d);
+            if(d.Parent==null)return Results.NotFound();
+            d=d.Parent;
+        }
+        var back=rootPath?$"<strong><a class='noUnder' href='{route}'>..</a></strong>":FolderLink(folder.Parent!.FullName,"..");
+        var header=$"<tr><td colspan='3'>{back}</td></tr>";
+        try
+        {
+            if(parents.Any(d=>!d.Exists || (d.Attributes & FileAttributes.ReparsePoint)!=0) || !folder.Exists)
+                return Html(Layout(header,Row("Folder unavailable")));
+            var folders=folder.GetDirectories().Where(d=>(d.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
+                .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
+            var links=string.Concat(folders.Select(d=>$"<tr><td colspan='3'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
+            var masks=RecordingMasks(state);
+            var rows=new StringBuilder();
+            foreach(var f in folder.GetFiles().Where(f=>masks.Contains(f.Extension)&&(f.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
+                .OrderBy(f=>f.Name,StringComparer.OrdinalIgnoreCase))
+            {
+                string link="";
+                if(known.ContainsKey(f.FullName))
+                {
+                    link=Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording");
+                    foreach(var task in state.Tasks.Where(t=>t.Value.Enabled))
+                        link+=Icon(route+"?action=task&task="+U(task.Key)+"&file="+U(f.FullName),"RunTask",task.Key);
+                    if(state.OnDefaultPlay) link+=Icon(route+"?action=play&file="+U(f.FullName),"play","Play Now");
+                }
+                rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
+            }
+            return Html(Layout(header,state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links));
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+        {
+            return Html(Layout(header,Row("Folder unavailable")));
+        }
     }
     async Task<IResult> SystemPage()
     {

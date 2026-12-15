@@ -9,7 +9,8 @@ sealed partial class Classic
         string action=Action;
         switch(action)
         {
-            case "08": case "39": return Go(Auto+"?action=criteria&name="+U(Q("name"))+"&i="+N("index",-1));
+            case "08": return CriteriaPage();
+            case "39": return EditText(state);
             case "07":fields["action"]="deleteMatch";break;
             case "02": case "23": case "27":
                 int index=N("index",N("id",-1));

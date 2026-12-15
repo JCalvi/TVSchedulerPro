@@ -45,8 +45,9 @@ sealed partial class Classic
                         foreach(string side in new[]{"from","to"})
                         {
                             var key="span_"+side;
-                            a[key+"_hour"]=Number(key+"_hour",0,a["span_type"]=="0"?23:999).ToString();
-                            a[key+"_min"]=Number(key+"_min",0,59).ToString();
+                            a[key+"_hour"]=Number(key+"_hour",0,a["span_type"]=="0"?(side=="to"?24:23):999).ToString();
+                            int maxMinute=a["span_type"]=="0" && a[key+"_hour"]=="24"?0:59;
+                            a[key+"_min"]=Number(key+"_min",0,maxMinute).ToString();
                         }
                     }
                     else throw new InvalidDataException("Unknown match type.");
@@ -60,28 +61,77 @@ sealed partial class Classic
             var next=snapshot with {Criteria=map,Matches=snapshot.Matches.Append(name).Select(Rename).Distinct().ToList(),
                 Watch=snapshot.Watch.Select(Rename).ToList(),Rules=snapshot.Rules.Select(r=>r with {Title=Rename(r.Title),Additional=r.Additional?.Select(Rename).ToArray()}).ToList()};
             store.Update(s=>s==snapshot?next.ApplyRules(guide.Shows,DateTimeOffset.Now):throw new InvalidOperationException("Reload this list."));
-            return Go(Auto+"?action=criteria&name="+U(target));
+            if(Action=="40" && Flag("popup"))
+                return Html("<script>if(window.opener){window.opener.location.reload();window.close()}</script>Text match updated.");
+            return Go(Auto+"?action=08&name="+U(target));
         }
         string url=Auto+"?action=criteria&amp;name="+U(name);
-        string Val(string k,string fallback="0")=>current?.Attributes.GetValueOrDefault(k,fallback)??fallback;
-        string Pick(string k,params string[] values)=>$"<select name='{k}'>"+string.Concat(values.Select((v,i)=>Option(i.ToString(),v,Val(k)==i.ToString())))+"</select>";
-        string Yes(string k)=>$"<select name='{k}'>"+Option("true","Yes",Val(k,"true")=="true")+Option("false","No",Val(k)=="false")+"</select>";
+        string Val(string k)=>current?.Attributes.GetValueOrDefault(k,"0")??"0";
         string Input(string k)=>$"<input type='number' min='0' name='{k}' value='{H(Val(k))}' style='width:5em'>";
         string Time(string k)=>Input(k+"_hour")+":"+Input(k+"_min");
-        string rows=string.Concat(list.Select((c,i)=>Row(H(c.Kind),H(c.Text),H(string.Join(" ",c.Attributes.Select(p=>p.Key+"="+p.Value))),
-            $"<a href='{url}&amp;i={i}'>Edit</a> <form method='post' action='{url}&amp;i={i}' onsubmit=\"return confirm('Remove this condition?')\"><button name='op' value='remove'>Remove</button></form>")));
-        return Html(Page("Match List — "+H(name),$"""
-            <a href="?action=05">Match Lists</a>
-            <form method="post"><input name="newName" value="{H(name)}"><button name="op" value="rename">Rename</button></form>
-            <table>{rows}</table><form method="post">
-            Condition <select name="kind">{Options(["TEXT","FLAG","DAYS","SPAN"],current?.Kind??"TEXT")}</select>
-            <p>Text <input name="term" value="{H(current?.Text)}"> {Pick("field","Title","Description","Channel","Category","Subtitle","Combined","Actor")}
-            {Pick("flags","Exact","Ignore case","Regular expression")} Exists {Yes("exists")}</p>
-            <p>Flag {Pick("flagID","Repeat","Live","Widescreen","HD","Subtitles","Premiere")} {Yes("value")}</p>
-            <p>{string.Concat(Week.Select(d=>RadioDay(d,Val(d)=="true")))}</p>
-            <p>{Pick("span_type","Start time","Duration")} From {Time("span_from")} to {Time("span_to")}</p>
-            <button name="op" value="save">{(current==null?"Add":"Update")} condition</button></form>
-            """));
-        static string RadioDay(string d,bool on)=>$"<label><input type='checkbox' name='{d}' {Checked(on)}>{d}</label> ";
+        string Pick(string k,params string[] values)=>$"<select name='{k}'>"+string.Concat(values.Select((v,i)=>Option(i.ToString(),v,Val(k)==i.ToString())))+"</select>";
+        string Item(Criterion c,int i)
+        {
+            var remove=Icon(Auto+"?action=13&name="+U(name)+"&index="+i,"delete","Delete");
+            var edit=c.Kind=="TEXT"
+                ? $"<a href='?action=39&amp;name={U(name)}&amp;index={i}' onclick=\"editTextType('{U(name)}',{i});return false\"><img src='/images/edit.png' width='24' height='24' border='0' alt='Edit'></a>"
+                : Icon(Auto+"?action=criteria&name="+U(name)+"&i="+i,"edit","Edit");
+            var control=current!=null && index==i ? c.Kind switch {
+                "SPAN"=>Pick("span_type","Start time","Duration")+" From "+Time("span_from")+" to "+Time("span_to"),
+                "DAYS"=>string.Concat(Week.Select(d=>$"<label><input type='checkbox' name='{d}' {Checked(Val(d)=="true")}>{d}</label> ")),
+                "FLAG"=>Pick("flagID",FlagNames)+"<select name='value'>"+Options(["true","false"],Val("value"))+"</select>",
+                _=>""
+            }:"";
+            var label=control==""?Describe(c):$"<form method='post' action='{url}&amp;i={i}'><input type='hidden' name='kind' value='{H(c.Kind)}'>{control}<button name='op' value='save'>Update</button></form>";
+            return $"<tr><td>{label}</td><td nowrap>{remove} {edit}</td></tr>";
+        }
+        string results="";
+        if(Flag("show"))
+        {
+            var matches=guide.Shows.Where(p=>p.End>DateTimeOffset.Now && snapshot.MatchesShow(name,p)).OrderBy(p=>p.Start).ToList();
+            results=$"<p>{matches.Count} matches</p><table>"+string.Concat(matches.Select(p=>Row(Popup(p,p.Title),H(p.Channel),H(p.Start.LocalDateTime))))+"</table>";
+        }
+        return Html(Template("epg-matchListEdit",("title","Edit Epg Auto-Add Match List"),("name",H(name)),("URLname",U(name)),
+            ("matchItems",string.Concat(list.Select(Item))),("searchResult",results)));
+    }
+
+    static readonly string[] TextFields=["Title","Description","Channel","Category","Subtitle","Title, Subtitle Or Description","Actor"];
+    static readonly string[] FlagNames=["Repeat","Live","Wide Screen","High Definition","Closed Captions","Premiere"];
+    static string Describe(Criterion c)
+    {
+        int Num(string k)=>int.TryParse(c.Attributes.GetValueOrDefault(k),out var n)?n:0;
+        bool Yes(string k)=>bool.TryParse(c.Attributes.GetValueOrDefault(k),out var yes)&&yes;
+        string Time(string k)=>$"<b>{Num(k+"_hour"):00}:{Num(k+"_min"):00}</b>";
+        string[] modes=["Case","No Case","RegEx"];
+        return c.Kind switch {
+            "TEXT"=>$"TEXT : ({H(c.Text)}) in the {TextFields.ElementAtOrDefault(Num("field"))?.ToLowerInvariant()} must {(Yes("exists")?"":"NOT ")}exist ({modes.ElementAtOrDefault(Num("flags"))})",
+            "SPAN"=>$"SPAN : From {Time("span_from")} to {Time("span_to")} Type <b>{Num("span_type")}</b> ({(Num("span_type")==0?"Start":"Duration")})",
+            "FLAG"=>$"FLAG : {FlagNames.ElementAtOrDefault(Num("flagID"))} = {(Yes("value")?"TRUE":"FALSE")}",
+            "DAYS"=>"DAYS : "+string.Join(", ",Week.Where(Yes).Select(d=>char.ToUpperInvariant(d[0])+d[1..])),
+            _=>"Unknown Type"
+        };
+    }
+    IResult EditText(State state)
+    {
+        int i=N("index",-1);
+        var c=state.Criteria.GetValueOrDefault(Q("name"))?.ElementAtOrDefault(i);
+        if(c?.Kind!="TEXT") throw new InvalidDataException("Reload this match list.");
+        string Choices(string key,params string[] labels)=>string.Concat(labels.Select((label,j)=>Option(j.ToString(),label,c.Attributes.GetValueOrDefault(key)==j.ToString())));
+        return Html(Template("epg-matchListEditText",("title","Edit Text Match"),("name",H(Q("name"))),("index",i),("textValue",H(c.Text)),
+            ("fieldOptionData",Choices("field",TextFields)),("flagOtpionData",Choices("flags","Case Sensitive","Case Insensitive","RegEx")),
+            ("existsOptionData",Option("true","Exists",c.Attributes["exists"]=="true")+Option("false","Not Exists",c.Attributes["exists"]=="false")))
+            .Replace("</form>","<input type='hidden' name='popup' id='popup' value='0'><script>if(window.opener)document.getElementById('popup').value='1'</script></form>"));
+    }
+    IResult TextInserter(State state)
+    {
+        static string Links(IEnumerable<string> values)
+        {
+            var links=values.Where(v=>v.Length>0).Distinct().Order(StringComparer.OrdinalIgnoreCase)
+                .Select(v=>$"<a href='#' onclick=\"addText(encodeURIComponent(this.textContent));return false\">{H(v)}</a>");
+            return string.Join(", ",links.DefaultIfEmpty("none"));
+        }
+        return Html(Template("epg-textInsert",("channels",Links(state.Channels.Keys)),
+            ("categories",Links(guide.Shows.SelectMany(p=>p.Categories??[p.Category]))),("programs",Links(guide.Shows.Select(p=>p.Title))))
+            .Replace("unescape(String(text).replace(lsRegExp, \" \"))","decodeURIComponent(text)"));
     }
 }

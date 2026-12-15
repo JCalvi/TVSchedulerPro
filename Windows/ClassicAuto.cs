@@ -21,8 +21,8 @@ sealed partial class Classic
         var state=S;
         if(NumericAuto(state) is IResult result)return result;
         var rules=state.Rules;
-        var names=state.Matches.Concat(rules.SelectMany(r=>r.Names())).Distinct().Order().ToList();
-        int index=N("index",-1);
+        var names=state.Matches.Concat(rules.SelectMany(r=>r.Names())).Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+        int index=N("index",N("id",-1));
         switch(Action)
         {
             case "criteria":return CriteriaPage();
@@ -40,9 +40,13 @@ sealed partial class Classic
                 if(name=="") return s;
                 return s with {Watch=Action=="34"?s.Watch.Append(name).Distinct().ToList():s.Watch.Where(w=>w!=name).ToList()};
             }));
-            case "05":return Html(Template("epg-matchLists",("title","EPG Match Lists"),("list",
-                string.Concat(names.Select(n=>Row(H(n),Icon(Auto+"?action=criteria&name="+U(n),"edit","Edit criteria"),Icon(Epg+"?action=22&search=yes&typeMatch=1&kwMatch="+U(n),"search","Search"),
-                    Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete")))))));
+            case "05":
+                var uses=rules.SelectMany(r=>r.Names().Distinct()).CountBy(n=>n).ToDictionary();
+                return Html(Template("epg-matchLists",("title","Epg Match Lists"),("list",
+                    string.Concat(names.Select(n=>$"<tr><td nowrap>{uses.GetValueOrDefault(n)}</td><td nowrap>{H(n)}</td><td nowrap align='right'>"+
+                        Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete",item:n)+" "+
+                        Icon(Auto+"?action=08&name="+U(n),"edit","Edit criteria")+"</td></tr>")))));
+            case "19":return TextInserter(state);
             case "06":case "deleteMatch":return Change(Auto+"?action=05",()=>store.Update(s=>{
                 var name=Q("name").Trim();
                 if(name=="") return s;
@@ -63,13 +67,14 @@ sealed partial class Classic
                     Row("Duplicate check","<select name='checkType'>"+string.Concat(new[]{"Exact timer only","Same channel","All channels"}.Select((v,i)=>Option(i.ToString(),v,(rule?.CheckType??1)==i)))+"</select>")),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
                     ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:state.KeepDefault),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
                     ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
-            case "toggle":case "up":case "down":case "04":case "delete":
+            case "20":case "toggle":case "up":case "down":case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
                     var edited=s.Rules.ToList();
                     if(Action!="04" && (index<0 || index>=edited.Count || RuleKey(edited[index])!=Q("rule")))
                         throw new InvalidDataException("The Auto-Add list changed. Reload it and try again.");
                     var old=edited.ElementAtOrDefault(index);
                     if(index>=0) edited.RemoveAt(index);
+                    if(Action=="20") edited.Insert(Number("move",0,edited.Count),old!);
                     if(Action=="toggle") edited.Insert(index,old! with {Enabled=!old.Enabled});
                     if(Action is "up" or "down") edited.Insert(Math.Clamp(index+(Action=="up"?-1:1),0,edited.Count),old!);
                     if(Action=="04")
@@ -113,11 +118,32 @@ sealed partial class Classic
                 }
                 return Go(Auto+(matches?"?action=05":"?action=01"));
             case "01":case "":
-                return Html(Template("epg-auto-add",("list",string.Concat(rules.Select((r,i)=>Row((i+1).ToString(),H(r.Title),H(r.Channel),r.Before.ToString(),r.After.ToString(),
-                    $"<a href='?action=toggle&amp;index={i}&amp;rule={RuleKey(r)}'>{(r.Enabled?"Disable":"Enable")}</a> <a href='?action=test&amp;index={i}'>Test</a> "+
-                    (i>0?$"<a href='?action=up&amp;index={i}&amp;rule={RuleKey(r)}'>↑</a> ":"")+(i+1<rules.Count?$"<a href='?action=down&amp;index={i}&amp;rule={RuleKey(r)}'>↓</a> ":"")+
-                    Icon(Auto+"?action=03&index="+i,"edit","Edit")+Icon(Auto+"?action=delete&index="+i+"&rule="+RuleKey(r),"delete","Delete",item:r.Title)))))));
+                return Html(AutoList(rules));
             default:return Html(Unavailable());
         }
+    }
+
+    string AutoList(List<Rule> rules)
+    {
+        string RowFor(Rule r,int i)
+        {
+            var key=RuleKey(r);
+            string Link(string action)=>Auto+"?action="+action+"&index="+i+"&rule="+key;
+            var names=string.Join(", ",r.Names());
+            var toggle=Icon(Link("toggle"),r.Enabled?"tick":"stop",r.Enabled?"Disable":"Enable",item:r.Title);
+            var actions=Icon(Link("delete"),"delete","Delete",item:r.Title)+" "+Icon(Auto+"?action=03&index="+i,"edit","Edit")+" "+
+                Icon(Link("up"),"up01","Up",7)+Icon(Link("down"),"down01","Down",7);
+            var positions=string.Concat(Enumerable.Range(0,rules.Count).Select(j=>Option(j.ToString(),j.ToString(),j==i)));
+            return $"""
+                <tr><td align="center">{toggle}</td>
+                <td nowrap width="250"><a class="noUnder" title="Test rule" href="?action=test&amp;index={i}">{H(names)}</a></td>
+                <td nowrap align="center">{actions}
+                <form method="post" action="{H(Link("20"))}" style="display:inline;margin:0">
+                <select name="move" aria-label="Move rule {i}" onchange="this.form.submit()" style="background:white;color:black;border:1px solid white;font-size:10px">{positions}</select></form></td></tr>
+                """;
+        }
+        var rows=rules.Count==0?"<tr><td colspan='3' align='center'>No Auto-Add Items</td></tr>":string.Concat(rules.Select(RowFor));
+        return Template("epg-auto-add",("list","<tr><td nowrap class='itemheading'><strong>Enabled</strong></td>"+
+            "<td nowrap class='itemheading'><strong>Match Lists</strong></td><td nowrap class='itemheading' align='center'><strong>Action</strong></td></tr>"+rows));
     }
 }
