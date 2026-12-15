@@ -49,7 +49,9 @@ function Compare-Bundle([string]$name,[string]$folder) {
 }
 $baseline = Publish-Comparison 'baseline' @('-p:DebugType=embedded')
 Compare-Bundle 'baseline' $baseline
-Compare-Bundle 'compressed' 'Windows/dist'
+$compressed = Publish-Comparison 'compressed' @('-p:EnableCompressionInSingleFile=true','-p:DebugType=none')
+Compare-Bundle 'compressed' $compressed
+Compare-Bundle 'native-aot' 'Windows/dist'
 # Never ship the linker experiment from this job. Test it with reflection
 # enabled because the settings and HTTP endpoints use runtime JSON contracts.
 try {

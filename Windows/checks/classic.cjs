@@ -36,6 +36,17 @@ async function verify(){
         const t=start+(n-8)*1800000
         return '<programme channel="'+i+'" start="'+stamp(t)+'" stop="'+stamp(t+1800000)+'"><title>'+shows[(i+n)%shows.length]+'</title><category>News</category></programme>'
       })).join('')+'</tv>')
+    const readJson=async route=>{
+      const response=await fetch(base+'/'+route,{headers:{'X-TVSP':key}})
+      assert.equal(response.status,200)
+      return response.json()
+    }
+    const snapshot=await readJson('state')
+    assert.equal(snapshot.channels['ABC TV'].programId,1)
+    assert.deepEqual(snapshot.jobs,[])
+    const listing=await readJson('guide?q=News')
+    assert.ok(listing.shows.length>0 && listing.shows.every(s=>s.title==='News'))
+    console.log('Published state and guide JSON contracts passed')
     browser=await chromium.launch({channel:'msedge',headless:true})
     const page=await browser.newPage({viewport:{width:1440,height:900}})
     page.setDefaultTimeout(10000)

@@ -20,7 +20,7 @@ powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File
 
 Use the same local port as the service by appending `-Port 8421` with your configured port. Restart the tray after upgrading. Choose a local folder accessible to the recording service. The picker skips junctions and symbolic links.
 
-The Windows build compresses the bundled .NET assemblies and omits embedded debug symbols. The service remains self-contained. The package root contains **TVSchedulerPro.exe** (with its .NET runtime), **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Native runtime libraries are unpacked into the running account's .NET cache at startup. Settings and recordings stay in their existing locations.
+The native-windows preview compiles the recorder to x64 machine code using .NET 10 Native AOT. It uses Windows MSXML 6 for the XSL themes and the Windows Task Scheduler API for registered tasks. The package root contains **TVSchedulerPro.exe**, **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Settings and recordings stay in their existing locations. Keep the compressed build from main for rollback. Test any custom themes and scheduled tasks on the recording PC before unattended use.
 
 The default page uses the original status stylesheet. Select **Schedules → Add New** for the calendar and **Show EPG** for the Calvi grid. **System** opens the original settings menu. The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
 
