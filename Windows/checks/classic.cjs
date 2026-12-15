@@ -140,11 +140,11 @@ async function verify(){
     const menu=base+'/servlet/ApplyTransformRes?xml=root&xsl=kb-buttons'
     const kb=base+'/servlet/KB'
     await page.goto(base+'/servlet/ApplyTransformRes?xml=null&xsl=kb-root')
-    const frame=page.frameLocator('iframe')
-    await frame.locator('#item_0').waitFor()
+    assert.equal(page.frames().length,1)
+    await page.locator('#item_0').waitFor()
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
-    await frame.locator('[value*="KBScheduleDataRes"][value*="filter=1"]').first().waitFor()
+    await page.locator('[value*="KBScheduleDataRes"][value*="filter=1"]').first().waitFor()
     await capture('KeyboardSchedules')
     const destinations=['KBEpgDataRes','KBScheduleDataRes','KBEpgItemsRes','KBScheduleDataRes','KBAutoAddRes','KBFileManagerRes','ApplyTransformRes']
     const enter=async()=>Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
@@ -183,7 +183,21 @@ async function verify(){
         assert.match(await page.innerText('body'),/Computer/)
       }
     }
-    console.log('Keyboard menu, embedded navigation, EPG, calendar and system screens passed')
+    await page.goto(menu)
+    for(let round=0;round<20;round++){
+      for(let n=0;n<[1,4,5,0][round%4];n++) await page.keyboard.press('ArrowDown')
+      await enter()
+      assert.equal(new URL(page.url()).pathname,'/servlet/'+destinations[[1,4,5,0][round%4]])
+      if(round%4===0){
+        await page.goBack()
+        await page.goForward()
+      }
+      await Promise.all([page.waitForNavigation(),page.keyboard.press('Escape')])
+      assert.equal(page.url(),menu)
+      assert.equal(page.frames().length,1)
+      await page.locator('#item_0').waitFor()
+    }
+    console.log('Keyboard menu, 20 round trips, back/forward, EPG, calendar and system screens passed')
     await page.goto(base+'/settings.html')
     const scanLink='a[href="/servlet/EpgAutoAddDataRes?action=15"]'
     const prompts=[]

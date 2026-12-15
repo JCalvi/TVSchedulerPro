@@ -20,6 +20,7 @@ sealed partial class Classic
         var theme=KeyboardTheme();
         var xml=Q("xml") switch {"root"=>"root","sys-settings"=>"sys-settings",_=>"null"};
         var xsl=Q("xsl")=="kb-buttons"?"kb-buttons":"kb-root";
+        if(theme=="calvi" && xsl=="kb-root") { xml="root"; xsl="kb-buttons"; }
         return KView(xsl,XElement.Load(Path.Combine(Root,"themes",theme,"xml",xml+".xml")));
     }
     static string Checked(bool on)=>on?"checked":"";

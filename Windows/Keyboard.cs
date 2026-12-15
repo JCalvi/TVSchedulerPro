@@ -12,7 +12,8 @@ sealed partial class Classic
     int Offset(int total)=>Math.Clamp(N("start"),0,Math.Max(0,total-1)/PageSize*PageSize);
     string KView(string sheet,XElement doc,string back=KHome)
     {
-        var key="../themes/"+KeyboardTheme()+"/xsl/"+sheet;
+        var theme=KeyboardTheme();
+        var key="../themes/"+theme+"/xsl/"+sheet;
         var html=Transform(KSheets.GetOrAdd(key,k=>new(()=>Sheet(k))),doc);
         // Several original list templates omit the confirmation table assumed by kbbuttons.js.
         if(sheet is "kb-buttons" or "kb-schedules" or "kb-list" or "kb-aa-list" or "kb-showfiles" or "kb-showproginfo")
@@ -21,9 +22,23 @@ sealed partial class Classic
             html=html.Replace("</body>","<script>window.Initialize=function(){const home="+System.Text.Json.JsonSerializer.Serialize(back)+";"+MenuKeys+"}</script></body>");
         }
         if(sheet=="kb-root") html=html.Replace("<IFRAME ","<IFRAME onload='this.contentWindow.focus()' ",StringComparison.OrdinalIgnoreCase);
+        if(theme=="calvi")
+            html=html.Replace("</head>","""
+                <style>html{background:url('/themes/calvi/images/background.jpg') center top/cover no-repeat fixed}</style>
+                <script>
+                // Avoid holding Enter or Back across a series of page loads.
+                document.addEventListener('keydown',e=>{
+                  if(e.repeat && ['Enter','Escape','Home','Backspace'].includes(e.key)){
+                    e.preventDefault(); e.stopImmediatePropagation();
+                  }
+                },true);
+                </script></head>
+                """,StringComparison.OrdinalIgnoreCase);
         return html;
     }
     const string MenuKeys="""
+      if(window.menuInitialized)return;
+      window.menuInitialized=true;
       const items=Array.from(document.querySelectorAll('[id^="item_"][value]'));
       let current=0;
       function select(i){
@@ -49,14 +64,14 @@ sealed partial class Classic
       }
       items.forEach((el,i)=>{el.onclick=()=>{select(i);openItem(el)};el.style.cursor='pointer'});
       document.addEventListener('keydown',e=>{
-        if(e.key==='Escape'||e.key==='Home')location.assign(home);
+        if(e.key==='Escape'||e.key==='Home'){if(location.pathname+location.search!==home)location.assign(home);}
         else if(e.key==='Enter')openItem(items[current]);
         else if(['ArrowDown','ArrowRight'].includes(e.key))select(current+1);
         else if(['ArrowUp','ArrowLeft'].includes(e.key))select(current-1);
         else return;
         e.preventDefault();
       });
-      select(0);window.focus();
+      select(0);if(window!==window.top)window.focus();
     """;
     static XElement KButton(string label,string url)=>new("button",A("name",label),new XElement("url",url),new XElement("confirm","false"));
     IResult Buttons(string title,string back,params (string label,string url)[] items)=>Html(KView("kb-buttons",

@@ -51,7 +51,12 @@ app.Use(async (ctx,next)=>{
     var req=ctx.Request;
     var path=req.Path.Value ?? "";
     if(HttpMethods.IsGet(req.Method) && Classic.Asset(path) is IResult asset)
-    { await asset.ExecuteAsync(ctx); return; }
+    {
+        if(path.StartsWith("/themes/",StringComparison.Ordinal))
+            ctx.Response.Headers.CacheControl="private, max-age=300";
+        await asset.ExecuteAsync(ctx);
+        return;
+    }
     var settings=store.Current;
     if(settings.On("security.accesslog")) AccessLog.Record(req);
     bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
