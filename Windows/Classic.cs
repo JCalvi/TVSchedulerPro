@@ -105,12 +105,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/config.html"=>Html(Raw("config")),
                 "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
                 "/servlet/ApplyTransformRes"=>Html(Keyboard()),
-                "/servlet/KBEpgDataRes"=>Action=="03"?Go(Epg+"?action=03"):Action=="04"?Go(Auto+"?action=15"):Go(Epg+"?action=12&scrollto=-1"),
-                "/servlet/KBScheduleDataRes"=>Go(Sch+(Action=="01"?"?action=01":"")),
-                "/servlet/KBEpgItemsRes"=>Go(Epg+"?action=22"),
-                "/servlet/KBAutoAddRes"=>Go(Auto+"?action=01"),
-                "/servlet/KBFileManagerRes"=>Go("/servlet/FileManagementDataRes"),
-                "/servlet/KBSysInfoRes"=>Go(Sys),
+                KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!),
                 Sch=>Schedule(),
                 Epg=>await Guide(),
                 Sys=>await SystemPage(),
@@ -124,7 +119,10 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             };
         }
         catch(Exception e) when(e is ArgumentException or InvalidOperationException or InvalidDataException or IOException or XmlException or FormatException or System.ComponentModel.Win32Exception or OperationCanceledException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or HttpRequestException or OverflowException or System.Xml.Xsl.XsltException)
-        { return Html(Page("TV Scheduler Pro",H(e.Message)+"<p><a href='javascript:history.back()'>Back</a></p>")); }
+        {
+            if(req.Path.StartsWithSegments("/servlet") && req.Path.Value!.StartsWith("/servlet/KB",StringComparison.Ordinal))
+                return Buttons(e.Message,KHome,("Main Menu",KHome));
+            return Html(Page("TV Scheduler Pro",H(e.Message)+"<p><a href='javascript:history.back()'>Back</a></p>")); }
     }
     // Preserve the original link appearance without accepting state changes by GET.
     IResult Change(string destination,Action apply)

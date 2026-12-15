@@ -126,6 +126,42 @@ async function verify(){
     await page.goto(base+'/servlet/EpgDataRes?action=22&search=yes&kwMatch=News')
     await page.locator('td.epgSearchResults').first().waitFor()
     await capture('Search')
+    const menu=base+'/servlet/ApplyTransformRes?xml=root&xsl=kb-buttons'
+    const kb=base+'/servlet/KB'
+    await page.goto(base+'/servlet/ApplyTransformRes?xml=null&xsl=kb-root')
+    const frame=page.frameLocator('iframe')
+    await frame.locator('#item_0').waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await frame.locator('[value*="KBScheduleDataRes"]').first().waitFor()
+    await capture('KeyboardSchedules')
+    const destinations=['KBEpgDataRes','KBScheduleDataRes','KBEpgItemsRes','KBScheduleDataRes','KBAutoAddRes','KBFileManagerRes','ApplyTransformRes']
+    const enter=async()=>Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
+    for(const [i,destination] of destinations.entries()){
+      await page.goto(menu)
+      for(let n=0;n<i;n++)await page.keyboard.press('ArrowDown')
+      await enter()
+      assert.equal(new URL(page.url()).pathname,'/servlet/'+destination)
+      assert.ok(await page.locator('link[href*="/themes/calvi/"]').count(),destination)
+      if(i===0){
+        await page.keyboard.press('ArrowDown')
+        await enter()
+        await page.locator('.epgTable').first().waitFor()
+        await capture('KeyboardGuide')
+      }
+      if(i===3){
+        await enter()
+        await page.locator('#channel').waitFor()
+        await capture('KeyboardManual')
+      }
+      if(i===6){
+        await page.keyboard.press('ArrowDown')
+        await enter()
+        assert.ok(page.url().startsWith(kb+'SysInfoRes'))
+        assert.match(await page.innerText('body'),/Computer/)
+      }
+    }
+    console.log('Keyboard menu, embedded navigation, EPG, calendar and system screens passed')
     assert.deepEqual(errors,[])
     console.log('Classic UI smoke test passed')
   } finally {

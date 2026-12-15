@@ -5,9 +5,12 @@ function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)"
 if (!$HelpersOnly) {
     dotnet run --project TVSchedulerPro.csproj -c Release -- --self-test
     Check-Build
-    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -o dist
+    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist
     Check-Build
     Copy-Item install.ps1 dist/
+    $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win' }
+    if ($extra) { throw "Unexpected package files. Use a clean dist directory. $extra" }
+    if (!(Test-Path dist/Classic/themes/calvi/xsl/kb-buttons.xsl)) { throw 'Missing keyboard theme' }
 }
 msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build

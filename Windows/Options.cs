@@ -9,13 +9,18 @@ sealed partial class Classic
     static string[] Themes=>Directory.GetDirectories(Path.Combine(Root,"themes"))
         .Where(p=>File.Exists(Path.Combine(p,"xsl","kb-root.xsl"))).Select(p=>Path.GetFileName(p))
         .Where(n=>Regex.IsMatch(n,"^[a-zA-Z0-9_-]+$")).Order().ToArray();
-    string Keyboard()
+    string KeyboardTheme()
     {
         var theme=S.Agents.OrderByDescending(p=>p.Key.Length).FirstOrDefault(p=>agent.Contains(p.Key,StringComparison.OrdinalIgnoreCase)).Value??S.Get("path.theme");
         if(!Themes.Contains(theme)) theme="calvi";
+        return theme;
+    }
+    string Keyboard()
+    {
+        var theme=KeyboardTheme();
         var xml=Q("xml") switch {"root"=>"root","sys-settings"=>"sys-settings",_=>"null"};
         var xsl=Q("xsl")=="kb-buttons"?"kb-buttons":"kb-root";
-        return Transform(new(()=>Sheet("../themes/"+theme+"/xsl/"+xsl)),XElement.Load(Path.Combine(Root,"themes",theme,"xml",xml+".xml")));
+        return KView(xsl,XElement.Load(Path.Combine(Root,"themes",theme,"xml",xml+".xml")));
     }
     static string Checked(bool on)=>on?"checked":"";
     bool Flag(string key)=>Q(key) is "true" or "1" or "on";
