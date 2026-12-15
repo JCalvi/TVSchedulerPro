@@ -184,6 +184,21 @@ async function verify(){
       }
     }
     console.log('Keyboard menu, embedded navigation, EPG, calendar and system screens passed')
+    await page.goto(sys+'02')
+    await page.selectOption('select[name="security.authentication"]','1')
+    await page.selectOption('select[name="security.captcha"]','1')
+    await page.fill('input[name="security.username"]','test')
+    await page.fill('input[name="security.password"]','temporary-test')
+    await submit('input[type=submit]')
+    await page.fill('#key',key)
+    await page.fill('#user','test')
+    await page.fill('#password','temporary-test')
+    await page.click('#login input[type=submit]')
+    const numbers=(await page.innerText('#check')).match(/\d+/g).map(Number)
+    await page.fill('input[name=answer]',String(numbers[0]+numbers[1]))
+    await page.selectOption('select[name="security.captcha"]','0')
+    await submit('input[type=submit]')
+    assert.equal(await page.inputValue('select[name="security.captcha"]'),'0')
     assert.deepEqual(errors,[])
     console.log('Classic UI smoke test passed')
   } finally {

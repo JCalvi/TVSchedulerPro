@@ -66,21 +66,26 @@ sealed partial class Classic
                 html.Append($"<tr><td align='left'>{item.Label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
-        if(s.On("security.captcha"))
-        {
-            int a=RandomNumberGenerator.GetInt32(2,40),b=RandomNumberGenerator.GetInt32(2,40);
-            string proof=State.Seal($"general:{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}:{a+b}");
-            html.Append(Row($"Security check — {a} + {b} =",$"<input name='answer' required size='6'><input type='hidden' name='challenge' value='{H(proof)}'>"));
-        }
         return Template("serverproperties",("usingCAPTCHA","false"),("properties",html));
     }
+    static string Challenge(string form)
+    {
+        int a=RandomNumberGenerator.GetInt32(2,40),b=RandomNumberGenerator.GetInt32(2,40);
+        string proof=State.Seal($"form:{form}:{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}:{a+b}");
+        return $"<span id='check'>Security check — {a} + {b} = <input name='answer' required size='6'><input type='hidden' name='challenge' value='{H(proof)}'></span>";
+    }
+    void VerifyChallenge(string route)
+    {
+        var form=(route,Action) switch {
+            (Sys,"03")=>"serverproperties",(Sys,"39")=>"settings-data",(Sys,"23")=>"TaskEdit",
+            (Epg,"17")=>"epg-sourceSettings",(Chan,"import")=>"ImportForm",_=>""
+        };
+        if(form=="") return;
+        var parts=State.Reveal(Q("challenge")).Split(':');
+        if(parts.Length!=4||parts[0]!="form"||parts[1]!=form||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-long.Parse(parts[2]) is <0 or >900||parts[3]!=Q("answer").Trim())
+            throw new InvalidDataException("Incorrect or expired security check. Reload the form.");
+    }
     void SaveGeneral()=>store.Update(s=>{
-        if(s.On("security.captcha"))
-        {
-            var parts=State.Reveal(Q("challenge")).Split(':');
-            if(parts.Length!=3||parts[0]!="general"||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-long.Parse(parts[1]) is <0 or >900||parts[2]!=Q("answer").Trim())
-                throw new InvalidDataException("Incorrect or expired security check. Reload General Options.");
-        }
         var settings=new List<(string,string)>();
         foreach(var item in General.SelectMany(g=>g.rows))
         {

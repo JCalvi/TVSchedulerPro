@@ -64,10 +64,13 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string H(object? value)=>WebUtility.HtmlEncode(value?.ToString()??"");
     static string U(string value)=>Uri.EscapeDataString(value).Replace("'","%27");
     static string Raw(string name)=>File.ReadAllText(Path.Combine(Root,name+".html"));
-    static string Template(string name,params (string key,object? value)[] fields)
+    string Template(string name,params (string key,object? value)[] fields)
     {
         var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
-        return Regex.Replace(Raw("templates/"+name),@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
+        var text=Raw("templates/"+name);
+        if(S.On("security.captcha") && name is ("serverproperties" or "settings-data" or "TaskEdit" or "epg-sourceSettings" or "ImportForm"))
+            text=Regex.Replace(text,"<span id=\"captcha\"[^>]*>.*?</span>",_=>Challenge(name),RegexOptions.Singleline);
+        return Regex.Replace(text,@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
     }
     static string Icon(string url,string image,string label,int size=24)=>
         $"<a class='noUnder' href='{H(url)}'><img src='/images/{image}.png' align='absmiddle' border='0' width='{size}' height='{size}' title='{H(label)}' alt='{H(label)}'></a>";
@@ -106,6 +109,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
                 upload=form.Files.GetFile("file");
             }
+            if(post && S.On("security.captcha")) VerifyChallenge(req.Path.Value!);
             return req.Path.Value switch {
                 "/" => Html(Status()),
                 "/settings.html"=>Html(Raw("settings")),

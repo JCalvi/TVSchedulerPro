@@ -13,6 +13,7 @@ sealed partial class Classic
         ["Schedules"]="Times.sof",["AuthSettings"]="authentication.prop"
     };
     record MatchBackup(List<string> Names,Dictionary<string,List<Criterion>> Criteria);
+    record LoginBackup(string Access,string Username,string Password,bool Enabled);
     record SetupBackup(string Folder,Dictionary<string,string> Values,int Hours,bool Delete);
     record AutoBackup(List<Rule> Rules,List<string> Ignored,List<Show>? Shows=null);
     string[] SelectedGroups()
@@ -21,6 +22,7 @@ sealed partial class Classic
         if(selected.Length==0) throw new InvalidDataException("Select at least one group.");
         return selected;
     }
+    static readonly string[] LoginKeys=["security.username","security.password","security.authentication"];
     IResult SaveBackup()
     {
         var s=S;
@@ -33,8 +35,8 @@ sealed partial class Classic
                 "Channels"=>s.Channels.Values.ToArray(),"DeviceSelection"=>s.Tuners,"ChannelMapping"=>s.Mapping,
                 "WatchList"=>s.Watch,"MatchList"=>new MatchBackup(s.Matches,s.Criteria),
                 "AutoAdd"=>new AutoBackup(s.Rules,s.Ignored,s.IgnoredShows),"Tasks"=>s.Tasks,"AgentMapping"=>s.Agents,
-                "SystemProp"=>new SetupBackup(s.Folder,s.Options,s.HistoryHours,s.DeleteHistory),
-                "Schedules"=>s.Jobs,"AuthSettings"=>State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),
+                "SystemProp"=>new SetupBackup(s.Folder,s.Options.Where(p=>!LoginKeys.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value),s.HistoryHours,s.DeleteHistory),
+                "Schedules"=>s.Jobs,"AuthSettings"=>new LoginBackup(State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),s.WebCredentials.User,s.WebCredentials.Password,s.WebCredentials.Enabled),
                 _=>throw new InvalidDataException()
             };
             var data=JsonSerializer.SerializeToUtf8Bytes(part);
@@ -103,6 +105,11 @@ sealed partial class Classic
             case "SystemProp":
                 var setup=old?new SetupBackup(s.Folder,new Legacy(data).Map(),s.HistoryHours,s.DeleteHistory):Decode<SetupBackup>(data);
                 var map=setup.Values;
+                foreach(var keyName in LoginKeys)
+                {
+                    map.Remove(keyName);
+                    if(s.Options.TryGetValue(keyName,out var existing)) map[keyName]=existing;
+                }
                 if(old)
                 {
                     map["schedule.padding.version"]="2";
@@ -116,10 +123,10 @@ sealed partial class Classic
                 // Only authenticated settings from this installation can reactivate unattended operations.
                 if(!trusted)
                 {
-                foreach(string key in new[]{"security.username","security.password","security.authentication","security.accesslog","security.captcha","server.kbled"})
+                foreach(string securityKey in new[]{"security.accesslog","security.captcha","server.kbled"})
                 {
-                    map.Remove(key);
-                    if(s.Options.TryGetValue(key,out var existing)) map[key]=existing;
+                    map.Remove(securityKey);
+                    if(s.Options.TryGetValue(securityKey,out var existing)) map[securityKey]=existing;
                 }
                 foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled").ToList()) map[k]="0";
                 notes.Add("Review automatic email, guide downloads and space cleanup before enabling them again.");
@@ -132,11 +139,18 @@ sealed partial class Classic
                 return next with {HistoryHours=Math.Clamp(old?next.Int("sch.autodel.time"):setup.Hours,0,999),DeleteHistory=old?next.On("sch.autodel.action"):setup.Delete};
             case "AuthSettings":
                 if(!trusted) { notes.Add("Only a Windows backup from this installation can restore the access key. Kept existing login."); return s; }
-                var encrypted=Decode<string>(data);
+                var login=data[0]=='{'?Decode<LoginBackup>(data):null;
+                var encrypted=login?.Access??Decode<string>(data);
                 try
                 {
                     var access=State.Reveal(encrypted);
                     if(access.Length!=48 || !access.All(Uri.IsHexDigit)) throw new InvalidDataException("Invalid key.");
+                    if(login!=null)
+                    {
+                        State.Reveal(login.Password);
+                        s=s.SetOptions(("security.username",login.Username),("security.password",login.Password),
+                            ("security.authentication",login.Enabled?"1":"0"));
+                    }
                     return s with {Access=encrypted};
                 }
                 catch(CryptographicException) { notes.Add("Access key belongs to another installation. Kept existing login."); return s; }
