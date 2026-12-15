@@ -10,7 +10,7 @@ sealed partial class Classic
         switch(Action)
         {
             case "36":
-                var entries=guide.Shows.Where(s=>s.End>DateTimeOffset.Now && state.Watch.Contains(s.Title)).Select(s=>
+                var entries=guide.Shows.Where(s=>s.End>DateTimeOffset.Now && state.Watch.Any(w=>state.MatchesShow(w,s))).Select(s=>
                     Row(Popup(s,s.Title),H(s.Channel),H(s.Start.LocalDateTime)));
                 return Html(Template("epg-watchlist-report",("title","Watch List"),("list","<table>"+string.Concat(entries)+"</table>")));
             case "33":return Html(Template("epg-watchlist",("title","Edit Watch List"),("addItems",Options(names.Except(state.Watch))),
@@ -33,20 +33,19 @@ sealed partial class Classic
                 var title=show?.Title??rule?.Title??"";
                 var channel=show?.Channel??rule?.Channel??"";
                 var initial="<tr><td><strong>Match List</strong></td><td><input name='title' required list='names' value='"+H(title)+"'><datalist id='names'>"+Options(names)+"</datalist></td></tr>"+
-                    Row("Channel","<select name='channel'>"+Options(state.Channels.Keys.Order(),channel)+"</select>");
-                return Html(Template("epg-auto-addform",("initialMatchList",initial),("index",index),("startBuff",rule?.Before??5),("endBuff",rule?.After??10),
-                    ("keepFor",30),("captureTypes",Radio("captype",-1,"AutoSelect",true)),("fileNamePatterns",Radio("namePattern","default","default",true)),
-                    ("CapturePath",Radio("path",-1,"AutoSelect",true)),("tasks",Radio("task","none","none",true))));
+                    Row("Channel","<select name='channel'>"+Option("*","All channels",channel=="*")+Options(state.Channels.Keys.Order(),channel)+"</select>");
+                return Html(Template("epg-auto-addform",("initialMatchList",initial),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
+                    ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:30),("captureTypes",Radio("captype",-1,"AutoSelect",true)),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
+                    ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
             case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
                     var edited=s.Rules.ToList();
                     if(index>=0) edited.RemoveAt(index);
                     if(Action=="04")
                     {
-                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"));
-                        if(!s.Channels.ContainsKey(r.Channel) || r.Title=="" || r.Before is <0 or >720 || r.After is <0 or >720)
+                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"),true,N("captype",-1),Q("namePattern","default"),N("path",-1),Q("task"),Retention());
+                        if(r.Channel!="*"&&!s.Channels.ContainsKey(r.Channel) || r.Title=="" || r.Before is <0 or >720 || r.After is <0 or >720)
                             throw new InvalidDataException("Check channel, title and buffers.");
-                        if(Q("autoDel")=="true") throw new InvalidDataException("Automatic file deletion is unavailable.");
                         edited.Insert(index<0?edited.Count:index,r);
                     }
                     return (s with {Rules=edited.Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now);

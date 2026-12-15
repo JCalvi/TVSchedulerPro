@@ -13,15 +13,18 @@ sealed class WakeTimer(ILogger logger) : IDisposable
     static extern bool CancelWaitableTimer(SafeWaitHandle timer);
     readonly SafeWaitHandle handle=CreateTimer(IntPtr.Zero,false,IntPtr.Zero);
     DateTimeOffset? armed;
+    int lead;
     public void Refresh(State state)
     {
         var now=DateTimeOffset.UtcNow;
         var next=state.Jobs.Where(j=>j.Pending && j.Start>now).Select(j=>(DateTimeOffset?)j.Start).Min();
-        if(handle.IsInvalid || next==armed) return;
+        int seconds=Math.Clamp(state.Int("schedule.wake.system",120),0,3600);
+        if(handle.IsInvalid || next==armed&&seconds==lead) return;
+        lead=seconds;
         if(next==null) CancelWaitableTimer(handle);
         else
         {
-            var wake=next.Value.AddMinutes(-2);
+            var wake=next.Value.AddSeconds(-lead);
             var due=(wake>now?wake:next.Value).UtcDateTime.ToFileTimeUtc();
             if(!SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,true))
                 logger.LogWarning("Could not arm Windows wake timer ({Error})",Marshal.GetLastWin32Error());

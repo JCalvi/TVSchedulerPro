@@ -53,7 +53,7 @@ sealed partial class Classic
             if(job.Pending) Link("+","05");
             Link("L","07");
         }
-        return Transform(GridSheet,tv);
+        return Transform(state.Get("path.theme.epg") switch {"epg-Horizontal.xsl"=>Horizontal,"epg-Vertical.xsl"=>Vertical,_=>GridSheet},tv);
     }
     string Search()
     {
@@ -103,6 +103,8 @@ sealed partial class Classic
         var ignored=S.Ignored.Contains(Key(s));
         var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
             Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+" | "+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
+        var search=S.Get("guide.search.url").Replace("$TITLE",U(s.Title)).Replace("$SUB",U(s.Subtitle)).Replace("$CAT",U(s.Category));
+        if(Uri.TryCreate(search,UriKind.Absolute,out var link)&&link.Scheme is "http" or "https") buttons+=" | "+Icon(search,"search","Search online");
         var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+
             Field("Name",Name(s))+Field("Time",When(s.Start))+Field("Date",s.Start.LocalDateTime.ToLongDateString())+
             Field("Duration",Minutes(s.End-s.Start)+" min")+Field("Channel",s.Channel)+Field("Ignored",ignored?"Yes":"No")+
@@ -110,7 +112,7 @@ sealed partial class Classic
             $"<tr><td style='border:1px solid white' colspan='2'>{H(s.Description)}<br></td></tr></table>";
         return Template("epg-details",("details",body));
     }
-    IResult Guide()
+    async Task<IResult> Guide()
     {
         switch(Action)
         {
@@ -120,11 +122,11 @@ sealed partial class Classic
             case "06":return Html(Programme(Current()));
             case "add":
                 var show=Current();
-                return Change(Sch,()=>store.Update(s=>show.End>DateTimeOffset.Now?s.Add(show,5,10):throw new InvalidDataException("Programme has ended.")));
+                return Change(Sch,()=>store.Update(s=>show.End>DateTimeOffset.Now?s.Add(show,s.Int("schedule.buffer.start",5),s.Int("schedule.buffer.end.epg",10)):throw new InvalidDataException("Programme has ended.")));
             case "26":
                 var item=Current();
                 return Change(Details(item),()=>store.Update(s=>s with {Ignored=Toggle(s.Ignored,Key(item))}));
-            case "03":return Change("/",()=>guide.Reload());
+            case "03":if(!post) return Change("/",()=>{}); await guide.Fetch(); return Go("/");
             case "04":
                 return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select((k,i)=>Row(H(k.Value),H(k.Key),
                     Icon(Epg+"?action=07&id="+i,"delete","Delete")+" "+Icon(Epg+"?action=24&id="+i+"&dir=0","up01","Up",7)+" "+
@@ -154,7 +156,8 @@ sealed partial class Classic
                     guide.Reload();
                 });
             case "02":return Html(Template("epg-nownext",("result",string.Concat(guide.Shows.GroupBy(s=>s.Channel).Select(g=>Row(H(g.Key),g.Count().ToString(),H(g.First().Start.LocalDateTime),H(g.Last().End.LocalDateTime)))))));
-            case "16":return Html(Upload(ReadOnly("epg-sourceSettings",("usingCAPTCHA","false"),("FileSelected","checked"),("fileDIR",H(Path.Combine(Store.Root,"guide.xml"))),("scheduleHour","00"),("scheduleMin","00")),"guide","XMLTV"));
+            case "16":return Html(SourceForm());
+            case "17":return Change(Epg+"?action=16",SaveSource);
             default:return Html(Unavailable());
         }
     }

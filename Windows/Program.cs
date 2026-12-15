@@ -28,10 +28,20 @@ var app=builder.Build();
 using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("TVSchedulerPro.index.html")!);
 var page=reader.ReadToEnd();
 var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+var accessVersion=store.Current.Access;
 app.Use(async (ctx,next)=>{
+    lock(store)
+    {
+        if(accessVersion!=store.Current.Access)
+        {
+            accessVersion=store.Current.Access;
+            var updated=State.Reveal(accessVersion);
+            if(updated!=token) { token=updated; session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); }
+        }
+    }
     if(ctx.Request.Host.Host!="127.0.0.1") { ctx.Response.StatusCode=403; return; }
     ctx.Response.Headers["Cache-Control"]="no-store";
-    ctx.Response.Headers["X-Frame-Options"]="DENY";
+    ctx.Response.Headers["X-Frame-Options"]="SAMEORIGIN";
     var req=ctx.Request;
     var path=req.Path.Value ?? "";
     if(HttpMethods.IsGet(req.Method) && Classic.Asset(path) is IResult asset)
@@ -71,7 +81,7 @@ app.MapGet("/windows",()=>Results.Content(page,"text/html"));
 foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
     app.MapMethods(route,["GET","POST"], async (HttpContext ctx,Listings guide,Recorder recorder)=>
         await new Classic(store,guide,recorder,Devices).Render(ctx));
-app.MapGet("/state",()=>store.Current);
+app.MapGet("/state",()=>{var s=store.Current;return new {s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder};});
 app.MapGet("/tuners",async ()=>await Devices());
 app.MapPost("/tuners",async (string[] ids)=>{
     var devices=await Devices();
@@ -164,7 +174,7 @@ void Merge(Channel[] channels)
 }
 record Request(Show Show,int Before,int After,string Repeat,int Count);
 
-class Listings(Store store,ILogger<Listings> logger) : BackgroundService
+partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
 {
     readonly string path=Path.Combine(Store.Root,"guide.xml");
     readonly object gate=new();
@@ -186,17 +196,18 @@ class Listings(Store store,ILogger<Listings> logger) : BackgroundService
     List<Show> Parse(XElement tv)
     {
         if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
-        return Import.Guide(tv,store.Current);
+        return ProcessShows(Import.Guide(tv,store.Current));
     }
-    void Publish(XElement tv,List<Show> shows,DateTime stamp)
+    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true)
     {
-        store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow));
+        if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow));
         Shows=shows;
         Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
         Error="";
         loaded=stamp;
+        if(apply) Mail.Notify(store.Current,"epgloaded",$"{shows.Count} programmes loaded.");
     }
-    public void Reload(bool force=true)
+    public void Reload(bool force=true,bool apply=true)
     {
         lock(gate)
         {
@@ -204,15 +215,25 @@ class Listings(Store store,ILogger<Listings> logger) : BackgroundService
             if(!File.Exists(path) || (!force && stamp==loaded)) return;
             using var f=File.OpenRead(path);
             var tv=Import.Xml(f);
-            Publish(tv,Parse(tv),stamp);
+            Publish(tv,Parse(tv),stamp,apply);
         }
     }
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        Mail.Notify(store.Current,"serverstarted","Windows scheduler started.");
         using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {
-            try { Reload(false); }
+            try {
+                Reload(false);
+                await Scheduled(ct);
+                var s=store.Current;
+                if(s.On("email.send.weeklyreport")&&s.Get("mail.last")!=DateTime.Today.ToString("yyyyMMdd")&&DateTime.Today.DayOfWeek==DayOfWeek.Monday)
+                {
+                    store.Update(x=>x.SetOptions(("mail.last",DateTime.Today.ToString("yyyyMMdd"))));
+                    Mail.Notify(s,"weeklyreport",string.Join(Environment.NewLine,s.Jobs.Select(j=>$"{j.Start:g} {j.Show.Title} {j.Status}")));
+                }
+            }
             catch(Exception e) { Error=e.Message; logger.LogWarning(e,"Guide load failed"); }
         } while(await timer.WaitForNextTickAsync(ct));
     }

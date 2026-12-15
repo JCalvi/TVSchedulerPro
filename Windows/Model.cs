@@ -12,9 +12,9 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
             throw new InvalidDataException($"Invalid channel {Name}");
     }
 }
-record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="");
-record Rule(string Channel, string Title, int Before, int After);
-record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1)
+record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="",int[]? Flags=null);
+record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0);
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
     public DateTimeOffset End => Show.End.AddMinutes(After);
@@ -50,9 +50,12 @@ partial record State
         foreach (var show in shows.Where(s => s.End > now))
         {
             if(Ignored.Contains(Classic.Key(show))) continue;
-            var rule = Rules.Find(r => r.Channel == show.Channel && r.Title.Equals(show.Title,StringComparison.OrdinalIgnoreCase));
+            var rule = Rules.Find(r => r.Enabled && (r.Channel=="*" || r.Channel==show.Channel) && MatchesShow(r.Title,show));
             if (rule != null && !state.Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start))
-                state = state.Add(show,rule.Before,rule.After);
+                {
+                var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays);
+                state=state with {Jobs=[..state.Jobs,job]};
+            }
         }
         return state;
     }
@@ -73,7 +76,7 @@ class Store
         Update(s => s with { Jobs = s.Jobs.Select(j => j.Status is "Recording" or "Starting"
             ? j with {Status="Waiting", Error="Interrupted during previous run"} : j).ToList() });
     }
-    public void Update(Func<State,State> change)
+    public void Update(Func<State,State> change,bool backup=false)
     {
         lock(gate)
         {
@@ -84,7 +87,8 @@ class Store
                 JsonSerializer.Serialize(f,next);
                 f.Flush(true);
             }
-            File.Move(path+".tmp",path,true);
+            if(backup) File.Replace(path+".tmp",path,path+".before-restore");
+            else File.Move(path+".tmp",path,true);
             state = next;
         }
     }
@@ -141,7 +145,10 @@ static class Import
             if (!state.Channels.ContainsKey(name) || x.Attribute("stop")==null || x.Element("title")==null) continue;
             var show=new Show(name,x.Element("title")!.Value,Time((string)x.Attribute("start")!),
                 Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "", (string?)x.Element("category") ?? "", (string?)x.Element("sub-title") ?? "",
-                string.Join(", ",x.Elements("credits").Elements("actor").Select(a=>a.Value)));
+                string.Join(", ",x.Elements("credits").Elements("actor").Select(a=>a.Value)),
+                new[]{x.Element("previously-shown")!=null,x.Element("live")!=null,(string?)x.Element("video")?.Element("aspect")=="16:9",
+                    ((string?)x.Element("video")?.Element("quality"))?.Contains("HD")==true,x.Element("subtitles")!=null,x.Element("premiere")!=null}
+                    .Select((on,i)=>on?i:-1).Where(i=>i>=0).ToArray());
             if(show.End>show.Start) shows.Add(show);
         }
         return shows.OrderBy(s=>s.Start).ToList();

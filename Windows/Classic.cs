@@ -32,7 +32,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     public static bool IsPage(string path)=>path is "/" or "/settings.html" or "/config.html" or "/custom-channel.html" or "/windows" || path.StartsWith("/servlet/");
     public static IResult? Asset(string path)
     {
-        if(path!="/favicon.ico" && !Regex.IsMatch(path,@"^/(?:images|css|javascript|docs)/[a-zA-Z0-9_+ ./-]+$")) return null;
+        if(path!="/favicon.ico" && !Regex.IsMatch(path,@"^/(?:images|css|javascript|docs|themes/[A-Za-z0-9_-]+/(?:css|images|javascript))/[a-zA-Z0-9_+ ./-]+$")) return null;
         if(path.Contains("..") || !Types.TryGetContentType(path,out var type)) return null;
         var file=Path.Combine(Root,path[1..]);
         return File.Exists(file) ? Results.File(file,type) : null;
@@ -80,36 +80,50 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     State S=>store.Current;
     Job? Selected=>Guid.TryParse(Q("id"),out var id)?S.Jobs.Find(j=>j.Id==id):null;
     bool post;
+    string agent="";
+    IFormFile? upload;
     static IResult Html(string content)=>Results.Content(content,"text/html; charset=utf-8");
     static IResult Go(string url)=>Results.Redirect(url);
     static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
     public async Task<IResult> Render(HttpContext ctx)
     {
         var req=ctx.Request;
+        agent=req.Headers.UserAgent.ToString();
         post=HttpMethods.IsPost(req.Method);
         foreach(var item in req.Query) fields[item.Key]=item.Value.ToString();
-        if(post && req.HasFormContentType)
-            foreach(var item in await req.ReadFormAsync()) fields[item.Key]=item.Value.ToString();
         try
         {
+            if(post && req.HasFormContentType)
+            {
+                var form=await req.ReadFormAsync();
+                foreach(var item in form) fields[item.Key]=item.Value.ToString();
+                upload=form.Files.GetFile("file");
+            }
             return req.Path.Value switch {
                 "/" => Html(Status()),
                 "/settings.html"=>Html(Raw("settings")),
                 "/config.html"=>Html(Raw("config")),
                 "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
+                "/servlet/ApplyTransformRes"=>Html(Keyboard()),
+                "/servlet/KBEpgDataRes"=>Action=="03"?Go(Epg+"?action=03"):Action=="04"?Go(Auto+"?action=15"):Go(Epg+"?action=12&scrollto=-1"),
+                "/servlet/KBScheduleDataRes"=>Go(Sch+(Action=="01"?"?action=01":"")),
+                "/servlet/KBEpgItemsRes"=>Go(Epg+"?action=22"),
+                "/servlet/KBAutoAddRes"=>Go(Auto+"?action=01"),
+                "/servlet/KBFileManagerRes"=>Go("/servlet/FileManagementDataRes"),
+                "/servlet/KBSysInfoRes"=>Go(Sys),
                 Sch=>Schedule(),
-                Epg=>Guide(),
+                Epg=>await Guide(),
                 Sys=>await SystemPage(),
                 Chan=>await Channels(),
                 Auto=>AutoPage(),
                 "/servlet/FileManagementDataRes"=>Html(Files()),
                 "/servlet/ArchiveDataRes" when Action=="deleteAllArchives"=>Change(Sch,()=>store.Update(s=>s with {Archive=[]})),
                 "/servlet/ArchiveDataRes"=>Html(Template("ArchiveList",("ArchiveList",Rows(S.Archive,false)))),
-                "/servlet/TaskManagementDataRes"=>Html(Template("RunningTaskList")),
+                "/servlet/TaskManagementDataRes"=>TaskStatus(),
                 _=>Html(Unavailable())
             };
         }
-        catch(Exception e) when(e is ArgumentException or InvalidOperationException or InvalidDataException or IOException or XmlException or FormatException or System.ComponentModel.Win32Exception or OperationCanceledException)
+        catch(Exception e) when(e is ArgumentException or InvalidOperationException or InvalidDataException or IOException or XmlException or FormatException or System.ComponentModel.Win32Exception or OperationCanceledException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException or UnauthorizedAccessException or HttpRequestException or OverflowException or System.Xml.Xsl.XsltException)
         { return Html(Page("TV Scheduler Pro",H(e.Message)+"<p><a href='javascript:history.back()'>Back</a></p>")); }
     }
     // Preserve the original link appearance without accepting state changes by GET.

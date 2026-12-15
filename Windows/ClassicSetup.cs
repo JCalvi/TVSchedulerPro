@@ -46,19 +46,18 @@ sealed partial class Classic
                     }
                     return s with {Tuners=list};
                 }));
-            case "06":return Html(Template("AutoDelItems"));
-            case "08":return Html(ReadOnly("TaskList"));
-            case "19":return Html(ReadOnly("ShowThemes",("agentString","Windows"),("epg_themeList",Option("epg-Calvi.xsl","epg-Calvi.xsl",true)),("themeList",Option("calvi","calvi",true))));
-            case "27":return Html(ReadOnly("CapturePaths",("title","Paths and Names Settings"),("capturePaths",Row(H(S.Folder))),("fileNamePatterns",Row("default")),("AverageDataRate",7000000),("minSpaceSoft",1200),("minSpaceHard",200)));
-            case "41":return Html(ReadOnly("EmailOptions"));
-            case "45":return Html(Upload(ReadOnly("settings-data",("usingCAPTCHA","false")),"legacy","Times.sof or CaptureDevices.sof"));
-            case "02":return Html(ReadOnly("serverproperties",("usingCAPTCHA","false"),("properties",Row("capture.path",H(S.Folder))+Row("sch.autodel.time",S.HistoryHours.ToString()))));
+            case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Select(f=>Row(H(f.File),H(f.Expires.LocalDateTime))))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
+            case "45":return Html(Upload(Template("settings-data",("usingCAPTCHA","false"))
+                .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
+                .Replace("like to load form the settings file.","like to load from the settings file.")
+                .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")
+                .Replace("name=\"file\"","name=\"file\" required"),"legacy","Times.sof or CaptureDevices.sof"));
+            case "38" when post:return SaveBackup();
+            case "39" when post:return await LoadBackup();
             case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Operating System",H(Environment.OSVersion))+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
-            default:return Html(Unavailable());
+            default:return await OptionsPage();
         }
     }
-    static string ReadOnly(string template,params (string key,object? value)[] values)=>
-        Template(template,values).Replace("</body>","<script>document.querySelectorAll('form input,form button,form select,form textarea').forEach(e=>{e.disabled=true;e.title='Read only in this build'})</script></body>");
     async Task<string> Cards()
     {
         bool ids=Q("showid")=="true";

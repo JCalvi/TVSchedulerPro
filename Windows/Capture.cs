@@ -134,15 +134,15 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             feeds[c.Mux]=feed=new(tuner,producer);
         }
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
-        Directory.CreateDirectory(config.Folder);
-        var title=Regex.Replace(j.Show.Title,"[^a-zA-Z0-9 _.-]","_");
+        _=TaskQueue.Start(store,config.Get("tasks.pretask"));
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
-        var path=Path.Combine(config.Folder,$"{j.Show.Start.LocalDateTime:yyyyMMdd-HHmm} {title[..Math.Min(title.Length,72)]} {Guid.NewGuid():N}.{ext}");
+        var path=config.RecordingPath(store,j,ext);
         if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
         store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path} : x);
         var consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
         active.Add(j.Id,new(feed,consumer));
+        _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"));
         store.Set(j.Id,x=>x.Pending ? x with {Status="Recording"} : x);
     }
     DateTimeOffset nextCleanup;
@@ -158,11 +158,21 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             var ok=!failed && s.Consumer.Clean && File.Exists(j.File) && new FileInfo(j.File).Length>0;
             store.Set(id,x=>!x.Pending ? x : x with {Status=ok?"Finished":"Failed",
                 Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
+            if(j.Status!="Recording") continue;
+            var state=store.Current;
+            if(ok&&j.KeepDays is >0 and <=999)
+            {
+                var file=new FileInfo(j.File);
+                store.Update(x=>x with {Managed=[..x.Managed,new(j.File,DateTimeOffset.Now.AddDays(j.KeepDays),file.Length,file.LastWriteTimeUtc)]});
+            }
+            Mail.Notify(state,ok?"capfinished":"onwarning",j.Show.Title+" "+j.File);
+            _=TaskQueue.Start(store,ok?(j.TaskName==""&&j.Repeat==5?state.Get("tasks.deftask"):j.TaskName):state.Get("tasks.nodataerrortask"));
         }
         await ReleaseUnused();
         store.Update(s=>s.Advance(DateTimeOffset.Now));
         if(DateTimeOffset.UtcNow>=nextCleanup)
         {
+            store.Update(s=>s.Purge());
             store.Update(s=>s.HistoryHours>0?s.Cleanup(s.HistoryHours*60,s.DeleteHistory,-1):s);
             nextCleanup=DateTimeOffset.UtcNow.AddMinutes(1);
         }
@@ -177,6 +187,8 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             try { await Start(j,ct); }
             catch(Exception e) when (!ct.IsCancellationRequested)
             {
+                Mail.Notify(store.Current,"onwarning",e.Message);
+                _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
                 log.LogError(e,"Cannot record {Title}",j.Show.Title);
                 store.Set(j.Id,x=>x.Pending ? x with {Status="Failed",Error=e.Message} : x);
             }

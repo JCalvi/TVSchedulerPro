@@ -18,6 +18,8 @@ sealed class Legacy(byte[] data)
     }
     readonly List<object> handles=[];
     readonly List<Item> items=[];
+    readonly List<string[]> pairs=[];
+    readonly List<string> strings=[];
     int position,depth,budget=4000000;
     static InvalidDataException Invalid()=>new("Unsupported or damaged TV Scheduler Pro object stream");
     ReadOnlySpan<byte> Read(int n)
@@ -60,6 +62,7 @@ sealed class Legacy(byte[] data)
         while(position<data.Length && data[position]!=0x78)
         {
             var block=Token();
+            if(item?.Class=="java.util.HashMap" && depth==1 && block is string str) strings.Add(str);
             if(item?.Class=="java.util.Date" && block is byte[] {Length:8} bytes)
                 item["milliseconds"]=BinaryPrimitives.ReadInt64BigEndian(bytes);
         }
@@ -129,7 +132,13 @@ sealed class Legacy(byte[] data)
                     var marker=Track(new object());
                     int length=Int();
                     if(length<0 || length>budget || array.Name.Length<2) throw Invalid();
-                    for(int i=0;i<length;i++) Field(array.Name[1]);
+                    string[]? pair=array.Name=="[Ljava.lang.String;" && length==2 ? new string[2] : null;
+                    for(int i=0;i<length;i++)
+                    {
+                        var field=Field(array.Name[1]);
+                        if(pair!=null) pair[i]=field as string ?? throw Invalid();
+                    }
+                    if(pair!=null) pairs.Add(pair);
                     return marker;
                 case 0x76: Token(); return Track(new object());
                 case 0x77: return Read(Byte()).ToArray();
@@ -147,6 +156,22 @@ sealed class Legacy(byte[] data)
     static DateTimeOffset Date(object? obj) =>
         obj is Item date && date.GetValueOrDefault("milliseconds") is long ms ?
             DateTimeOffset.FromUnixTimeMilliseconds(ms) : throw Invalid();
+    public Dictionary<string,string> Map(bool channel=false)
+    {
+        if(Short()!=0xaced || Short()!=5 || Token() is not Item root ||
+            root.Class!=(channel?"java.util.Vector":"java.util.HashMap") || position!=data.Length || strings.Count%2!=0) throw Invalid();
+        Dictionary<string,string> result=new();
+        if(channel) foreach(var p in pairs) result[p[1]]=p[0];
+        else for(int i=0;i<strings.Count;i+=2) result[strings[i]]=strings[i+1];
+        return result;
+    }
+    public List<Job> Timers()
+    {
+        var (shows,_)=Load();
+        return items.Where(i=>i.Class=="ScheduleItem" && i.GetValueOrDefault("state") is 0 or 2 or 6)
+            .Zip(shows,(i,s)=>new Job(Guid.NewGuid(),s,0,0,Repeat:i.GetValueOrDefault("type") as int? ?? 0,
+                Mode:i.GetValueOrDefault("capType") as int? ?? -1)).ToList();
+    }
     public (List<Show> Shows,List<string> Devices) Load()
     {
         if(Short()!=0xaced || Short()!=5 || Token() is not Item root ||

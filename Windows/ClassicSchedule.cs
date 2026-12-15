@@ -81,14 +81,14 @@ sealed partial class Classic
         var start=job?.Start.LocalDateTime??DateTime.Now;
         var fieldsHtml=string.Concat(new[]{"day","month","year"}.Select(k=>$"<input type='hidden' name='{k}' value='{N(k)}'>"));
         if(job!=null) fieldsHtml+=$"<input type='hidden' name='id' value='{job.Id}'>";
-        var paths=Radio("path",-1,"AutoSelect",true)+Radio("path",0,S.Folder,false);
+        var paths=PathChoices(job?.PathIndex??-1);
         var modes=Radio("captype",-1,"AutoSelect",(job?.Mode??-1)==-1)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,job?.Mode==i)));
         return Template("itemdetails",("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
-            ("duration",job==null?1:Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
+            ("duration",job==null?S.Int("schedule.duration",1):Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
             ("channels",string.Concat(S.Channels.Keys.Order().Select(c=>Radio("channel",c,c,c==job?.Show.Channel)))),
             ("item_type",string.Concat(Kinds.Select((k,i)=>Radio("type",i,k,(job?.Repeat??0)==i)))),
-            ("item_captype",modes),("keepfor",30),("tasks",Radio("task","none","none",true)),
-            ("pattern",Radio("namePattern","default","default",true)),("CapturePaths",paths));
+            ("item_captype",modes),("keepfor",job?.KeepDays>0?job.KeepDays:30),("adtrue",Checked(job?.KeepDays>0)),("tasks",TaskChoices(job?.TaskName??"")),
+            ("pattern",PatternChoices(job?.Pattern??"default")),("CapturePaths",paths));
     }
     void Save()
     {
@@ -97,7 +97,6 @@ sealed partial class Classic
         var channel=Q("channel");
         if(end<=start || end<=DateTimeOffset.Now || N("type") is <0 or >5 || N("captype",-1) is <-1 or >3)
             throw new InvalidDataException("Check schedule times and type.");
-        if(Q("autoDel")=="true") throw new InvalidDataException("Automatic recording file deletion is unavailable. Clear Auto Deletable to save.");
         var show=new Show(channel,string.IsNullOrWhiteSpace(Q("name"))?channel:Q("name"),start,end,"");
         store.Update(s=>{
             var jobs=s.Jobs.ToList();
@@ -106,7 +105,7 @@ sealed partial class Classic
                 throw new InvalidDataException("Schedule is no longer editable.");
             if(!s.Channels.ContainsKey(channel) || jobs.Any(j=>j.Pending && j.Start==start && j.Show.Channel==channel))
                 throw new InvalidDataException("Unknown channel or duplicate schedule.");
-            jobs.Add(new Job(id,show,0,0,Repeat:N("type"),Mode:N("captype",-1)));
+            jobs.Add(new Job(id,show,0,0,Repeat:N("type"),Mode:N("captype",-1),Pattern:Q("namePattern","default"),PathIndex:N("path",-1),TaskName:Q("task"),KeepDays:Retention()));
             return s with {Jobs=jobs};
         });
     }
@@ -121,7 +120,7 @@ sealed partial class Classic
         if(job==null) return Html(ScheduleList());
         return Action switch {
             "04"=>Change(Sch,()=>store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id || Running(j)).ToList()})),
-            "05"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending?j with {After=j.After+5}:j)),
+            "05"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending?j with {After=j.After+S.Int("schedule.extend",5)}:j)),
             "06"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending && !Running(j)?j with {Status="Skipped"}:j)),
             "09"=>Change(Sch,()=>store.Set(job.Id,j=>j with {Status="Cancelled"})),
             "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
@@ -159,7 +158,7 @@ partial record State
                     new DateTimeOffset(date)+(j.Show.End-j.Show.Start)<=now);
             var start=new DateTimeOffset(date);
             if(!jobs.Any(x=>x.Pending && x.Show.Channel==j.Show.Channel && x.Show.Start==start))
-                jobs.Add(new Job(Guid.NewGuid(),j.Show with {Start=start,End=start+(j.Show.End-j.Show.Start)},j.Before,0,Repeat:j.Repeat,Mode:j.Mode));
+                jobs.Add(new Job(Guid.NewGuid(),j.Show with {Start=start,End=start+(j.Show.End-j.Show.Start)},j.Before,0,Repeat:j.Repeat,Mode:j.Mode,Pattern:j.Pattern,PathIndex:j.PathIndex,TaskName:j.TaskName,KeepDays:j.KeepDays));
         }
         return jobs==Jobs?this:this with {Jobs=jobs};
     }
