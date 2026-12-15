@@ -1,0 +1,141 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+
+record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Video, int Audio, int AudioType, int Mode)
+{
+    public (int,int) Mux => (Frequency,Bandwidth);
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || Frequency <= 0 || Bandwidth <= 0 || ProgramId is < 1 or > 65535)
+            throw new InvalidDataException($"Invalid channel {Name}");
+    }
+}
+record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description);
+record Rule(string Channel, string Title, int Before, int After);
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "")
+{
+    public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
+    public DateTimeOffset End => Show.End.AddMinutes(After);
+    public bool Pending => Status is "Waiting" or "Recording" or "Starting" or "Conflict";
+}
+record State
+{
+    public Dictionary<string,Channel> Channels {get; init;} = new();
+    public Dictionary<string,string> Mapping {get; init;} = new();
+    public List<Job> Jobs {get; init;} = [];
+    public List<Rule> Rules {get; init;} = [];
+    public List<string> Tuners {get; init;} = [];
+    public string Folder {get; init;} = Path.Combine(Store.Root,"Recordings");
+
+    public State Add(Show show, int before, int after)
+    {
+        if (!Channels.ContainsKey(show.Channel) || string.IsNullOrWhiteSpace(show.Title) ||
+            show.End <= show.Start || before is < 0 or > 720 || after is < 0 or > 720)
+            throw new InvalidDataException("Check channel, title, times and padding.");
+        if (Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start && j.Status != "Cancelled"))
+            return this;
+        return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)] };
+    }
+    public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now)
+    {
+        var state = this;
+        foreach (var show in shows.Where(s => s.End > now))
+        {
+            var rule = Rules.Find(r => r.Channel == show.Channel && r.Title.Equals(show.Title,StringComparison.OrdinalIgnoreCase));
+            if (rule != null && !state.Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start))
+                state = state.Add(show,rule.Before,rule.After);
+        }
+        return state;
+    }
+}
+
+class Store
+{
+    public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"TV Scheduler Pro Windows");
+    readonly object gate = new();
+    readonly string path;
+    volatile State state;
+    public State Current => state;
+    public Store(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        path = Path.Combine(directory,"schedule.json");
+        state = File.Exists(path) ? JsonSerializer.Deserialize<State>(File.ReadAllBytes(path))! : new();
+        Update(s => s with { Jobs = s.Jobs.Select(j => j.Status is "Recording" or "Starting"
+            ? j with {Status="Waiting", Error="Interrupted during previous run"} : j).ToList() });
+    }
+    public void Update(Func<State,State> change)
+    {
+        lock(gate)
+        {
+            var next = change(state);
+            if (ReferenceEquals(next,state)) return;
+            using (var f = File.Create(path+".tmp"))
+            {
+                JsonSerializer.Serialize(f,next);
+                f.Flush(true);
+            }
+            File.Move(path+".tmp",path,true);
+            state = next;
+        }
+    }
+    public void Set(Guid id, Func<Job,Job> change) => Update(s => {
+        var jobs = s.Jobs.ToList();
+        var i = jobs.FindIndex(j=>j.Id==id);
+        if (i < 0) throw new InvalidDataException("Unknown recording");
+        var job = change(jobs[i]);
+        if (job == jobs[i]) return s;
+        jobs[i] = job;
+        return s with {Jobs=jobs};
+    });
+}
+
+static class Import
+{
+    public static XElement Xml(Stream stream)
+    {
+        using var reader = XmlReader.Create(stream,new XmlReaderSettings {
+            DtdProcessing=DtdProcessing.Ignore, XmlResolver=null, MaxCharactersInDocument=128*1024*1024 });
+        return XElement.Load(reader);
+    }
+    public static Channel Legacy(XElement x) => new((string)x.Attribute("name")!, (int)x.Element("frequency")!,
+        (int)x.Element("bandwidth")!, (int)x.Element("program_id")!, (int)x.Element("video_id")!,
+        (int)x.Element("audio_id")!, (int)x.Element("audio_id")!.Attribute("type")!,
+        (int?)x.Element("capture_type") is int mode && mode >= 0 ? mode : 2);
+    public static Channel Scan(XElement x,int freq,int band)
+    {
+        var streams=x.Elements("stream");
+        var video=streams.FirstOrDefault(e=>(int)e.Element("type")! == 0);
+        var audio=streams.FirstOrDefault(e=>(int)e.Element("type")! is 1 or 2);
+        return new((string)x.Element("name")!,freq,band,(int)x.Element("id")!,
+            (int?)video?.Element("id") ?? -1,(int?)audio?.Element("id") ?? -1,(int?)audio?.Element("type") ?? -1,2);
+    }
+    public static DateTimeOffset Time(string value)
+    {
+        var parts=value.Trim().Split(' ',StringSplitOptions.RemoveEmptyEntries);
+        var date=DateTime.ParseExact(parts[0],["yyyyMMddHHmmss","yyyyMMddHHmm"],CultureInfo.InvariantCulture,DateTimeStyles.None);
+        if (parts.Length==1) return new DateTimeOffset(date);
+        var zone=parts[1];
+        if (zone is "Z" or "UTC" or "GMT") return new(date,TimeSpan.Zero);
+        if (zone.Length!=5 || zone[0] is not ('+' or '-')) throw new FormatException("Expected XMLTV numeric UTC offset");
+        return new(date,TimeSpan.ParseExact(zone[1..],"hhmm",CultureInfo.InvariantCulture)*(zone[0]=='-'?-1:1));
+    }
+    public static List<Show> Guide(XElement tv,State state)
+    {
+        var names=tv.Elements("channel").ToDictionary(c=>(string)c.Attribute("id")!,
+            c=>c.Elements("display-name").Select(n=>n.Value).FirstOrDefault(state.Channels.ContainsKey));
+        var shows=new List<Show>();
+        foreach(var x in tv.Elements("programme"))
+        {
+            var id=(string)x.Attribute("channel")!;
+            var name=state.Mapping.GetValueOrDefault(id) ?? names.GetValueOrDefault(id) ?? id;
+            if (!state.Channels.ContainsKey(name) || x.Attribute("stop")==null || x.Element("title")==null) continue;
+            var show=new Show(name,x.Element("title")!.Value,Time((string)x.Attribute("start")!),
+                Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "");
+            if(show.End>show.Start) shows.Add(show);
+        }
+        return shows.OrderBy(s=>s.Start).ToList();
+    }
+}
