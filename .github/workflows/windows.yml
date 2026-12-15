@@ -19,6 +19,16 @@ jobs:
           node-version: 24
       - run: node Windows/checks/interface.cjs
       - run: ./Windows/build.ps1
+      - name: Test published interface in Edge
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node Windows/checks/classic.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Classic-interface
+          path: classic-previews
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: TVSchedulerPro-win-x64

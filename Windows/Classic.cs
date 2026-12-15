@@ -119,7 +119,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         return Go(destination);
     }
     static XAttribute A(string key,object value)=>new(key,value);
-    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("h",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
+    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("%h",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
     static long Id(Show show)=>show.Start.ToUnixTimeMilliseconds();
     static string Details(Show show)=>$"{Epg}?action=06&id={Id(show)}&channel={U(show.Channel)}";
     static int Minutes(TimeSpan span)=>(int)span.TotalMinutes;

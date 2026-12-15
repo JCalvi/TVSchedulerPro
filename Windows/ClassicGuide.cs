@@ -139,7 +139,7 @@ sealed partial class Classic
                     guide.Reload();
                 });
             case "02":return Html(Template("epg-nownext",("result",string.Concat(guide.Shows.GroupBy(s=>s.Channel).Select(g=>Row(H(g.Key),g.Count().ToString(),H(g.First().Start.LocalDateTime),H(g.Last().End.LocalDateTime)))))));
-            case "16":return Html(Upload(Template("epg-sourceSettings",("usingCAPTCHA","false"),("FileSelected","checked"),("fileDIR",H(Path.Combine(Store.Root,"guide.xml"))),("scheduleHour","00"),("scheduleMin","00")),"guide","XMLTV"));
+            case "16":return Html(Upload(ReadOnly("epg-sourceSettings",("usingCAPTCHA","false"),("FileSelected","checked"),("fileDIR",H(Path.Combine(Store.Root,"guide.xml"))),("scheduleHour","00"),("scheduleMin","00")),"guide","XMLTV"));
             default:return Html(Unavailable());
         }
     }
