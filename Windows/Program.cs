@@ -163,7 +163,8 @@ app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
         rule.Before is <0 or >720 || rule.After is <0 or >720) throw new InvalidDataException("Invalid rule");
     return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.UtcNow);
 }));
-app.MapPost("/remove-rule",(Rule rule)=>store.Update(s=>s with {Rules=s.Rules.Where(r=>r!=rule).ToList()}));
+static string RuleJson(Rule r)=>System.Text.Json.JsonSerializer.Serialize(r);
+app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
 Console.WriteLine($"Open http://127.0.0.1:8421 using the key in {tokenFile}");
 app.Run();

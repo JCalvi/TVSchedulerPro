@@ -99,7 +99,7 @@ partial class Listings
     List<Show> ProcessShows(List<Show> shows)
     {
         var s=store.Current;
-        if(s.On("guide.clip.start")) shows.RemoveAll(p=>p.End<=DateTimeOffset.Now);
+        if(s.On("guide.clip.start")) shows.RemoveAll(p=>p.Start<DateTimeOffset.Now);
         if(!s.On("guide.action.name")&&!s.On("guide.warn.overlap")) return shows;
         var result=new List<Show>();
         foreach(var group in shows.GroupBy(p=>p.Channel))

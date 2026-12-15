@@ -57,12 +57,16 @@ sealed partial class Classic
     static Dictionary<string,WorkItem> TaskXml(byte[] bytes)=>Xml(bytes,"tasks").Elements("task").ToDictionary(e=>Attr(e,"name"),
         e=>new WorkItem((string?)e.Element("command")??"",false,(int?)e.Element("delay")??0,(bool?)e.Element("whenNotCapturing")??false,
             Math.Max(1,(int?)e.Element("concurrent")??1),(int?)e.Element("timeToNextSchedule")??0,(bool?)e.Element("autoRemove")??false));
-    static List<Rule> RulesXml(byte[] bytes)=>Xml(bytes,"auto-add").Elements("item").SelectMany(e=>
-        e.Descendants("matchListName").Select(name=>new Rule("*",name.Value,
+    static List<Rule> RulesXml(byte[] bytes)=>Xml(bytes,"auto-add").Elements("item").Select(e=>{
+        var names=e.Descendants("matchListName").Select(x=>x.Value).ToArray();
+        return new Rule("*",names.FirstOrDefault()??"",
             (int?)e.Element("buffer")?.Attribute("start")??0,(int?)e.Element("buffer")?.Attribute("end")??0,
             (bool?)e.Attribute("enabled")??true,(int?)e.Attribute("captureType")??-1,
             (string?)e.Element("fileNamePattern")??"default",(int?)e.Element("capturePathIndex")??-1,
-            (string?)e.Element("postTask")??""))).ToList();
+            (string?)e.Element("postTask")??"",
+            (bool?)e.Element("autoDel")?.Attribute("enabled")==true?(int?)e.Element("autoDel")?.Attribute("keepFor")??30:0,
+            Additional:names.Skip(1).ToArray(),CheckType:(int?)e.Element("existingCheckType")??1);
+    }).ToList();
     static MatchBackup MatchesXml(byte[] bytes)
     {
         var matches=Xml(bytes,"match-list").Elements("MatchList").ToDictionary(e=>Attr(e,"name"),

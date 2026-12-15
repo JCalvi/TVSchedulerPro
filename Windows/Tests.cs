@@ -40,6 +40,10 @@ static class Tests
         state=state.ApplyRules(guide,now,firstScan).ApplyRules(guide,now,secondScan);
         Check(firstScan.Added.Count==1 && secondScan.Added.Count==0 && secondScan.Existing==1,"auto-add scan results");
         var job=state.Jobs.Single();
+        var moved=job.Show with {Start=job.Show.Start.AddHours(1),End=job.Show.End.AddHours(1)};
+        var refreshed=state.ApplyRules([moved],now);
+        Check(refreshed.Jobs.Single().Show==moved && (refreshed with {Rules=[]}).ApplyRules([moved],now).Jobs.Count==0,"reschedule and remove obsolete timers");
+        Check(state.ApplyRules([],now)==state && state.ApplyRules(guide,now).Jobs.Single().Id==job.Id,"protect empty feeds and stable IDs");
         Check(job.Start==now.AddMinutes(58) && job.End==now.AddMinutes(100),"deduplication and padding");
         var temp=Directory.CreateTempSubdirectory();
         try

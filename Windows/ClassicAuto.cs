@@ -13,17 +13,21 @@ sealed partial class Classic
         return "<tr><td colspan='9'><br><span class='areaTitle'>Auto-Add Scan Results</span><p>"+
             DetailsFor(report.Added,"ADDED","#00ff00")+DetailsFor(report.Conflicts,"ERROR - Item overlapped","#800000")+
             $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
-            $"Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
+            $"Removed obsolete timers: {report.Removed} &nbsp; Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
     }
     static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rule)));
     IResult AutoPage()
     {
         var state=S;
         var rules=state.Rules;
-        var names=state.Matches.Concat(rules.Select(r=>r.Title)).Distinct().Order().ToList();
+        var names=state.Matches.Concat(rules.SelectMany(r=>r.Names())).Distinct().Order().ToList();
         int index=N("index",-1);
         switch(Action)
         {
+            case "criteria":return CriteriaPage();
+            case "test":
+                var test=rules.ElementAtOrDefault(index)??throw new InvalidDataException("Unknown rule");
+                return Html(Page("Auto-Add Test","<table>"+string.Concat(guide.Shows.Where(p=>p.End>DateTimeOffset.Now&&test.Accept(state,p)).Select(p=>Row(H(p.Title),H(p.Channel),H(p.Start.LocalDateTime),state.IsIgnored(p)?"Ignored":"Match")))+"</table>"));
             case "36":
                 var entries=guide.Shows.Where(s=>s.End>DateTimeOffset.Now && state.Watch.Any(w=>state.MatchesShow(w,s))).Select(s=>
                     Row(Popup(s,s.Title),H(s.Channel),H(s.Start.LocalDateTime)));
@@ -36,7 +40,7 @@ sealed partial class Classic
                 return s with {Watch=Action=="34"?s.Watch.Append(name).Distinct().ToList():s.Watch.Where(w=>w!=name).ToList()};
             }));
             case "05":return Html(Template("epg-matchLists",("title","EPG Match Lists"),("list",
-                string.Concat(names.Select(n=>Row(H(n),Icon(Epg+"?action=22&search=yes&typeMatch=1&kwMatch="+U(n),"search","Search"),
+                string.Concat(names.Select(n=>Row(H(n),Icon(Auto+"?action=criteria&name="+U(n),"edit","Edit criteria"),Icon(Epg+"?action=22&search=yes&typeMatch=1&kwMatch="+U(n),"search","Search"),
                     Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete")))))));
             case "06":case "deleteMatch":return Change(Auto+"?action=05",()=>store.Update(s=>{
                 var name=Q("name").Trim();
@@ -49,18 +53,22 @@ sealed partial class Classic
                 var channel=show!=null?(state.Get("schedule.aachan","1")=="1"?show.Channel:"*"):rule?.Channel??"";
                 var initial="<tr><td><strong>Match List</strong></td><td><input name='title' required list='names' value='"+H(title)+"'><datalist id='names'>"+Options(names)+"</datalist></td></tr>"+
                     Row("Channel","<select name='channel'>"+Option("*","All channels",channel=="*")+Options(state.Channels.Keys.Order(),channel)+"</select>");
-                return Html(Template("epg-auto-addform",("exists",$"<label><input type='checkbox' name='noRepeat' {Checked(rule?.ExcludeRepeats??state.On("schedule.aarpt"))}>Exclude repeats</label>"),("initialMatchList",initial),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
+                return Html(Template("epg-auto-addform",("exists",$"<label><input type='checkbox' name='noRepeat' {Checked(rule?.ExcludeRepeats??state.On("schedule.aarpt"))}>Exclude repeats</label>"),("initialMatchList",initial+Row("Additional match lists (one per line)",$"<textarea name='additional'>{H(string.Join("\n",rule?.Additional??[]))}</textarea>")+
+                    Row("Duplicate check","<select name='checkType'>"+string.Concat(new[]{"Exact timer only","Same channel","All channels"}.Select((v,i)=>Option(i.ToString(),v,(rule?.CheckType??1)==i)))+"</select>")),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
                     ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:state.KeepDefault),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
                     ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
-            case "04":case "delete":
+            case "toggle":case "up":case "down":case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
                     var edited=s.Rules.ToList();
-                    if(Action=="delete" && (index<0 || index>=edited.Count || RuleKey(edited[index])!=Q("rule")))
+                    if(Action!="04" && (index<0 || index>=edited.Count || RuleKey(edited[index])!=Q("rule")))
                         throw new InvalidDataException("The Auto-Add list changed. Reload it and try again.");
+                    var old=edited.ElementAtOrDefault(index);
                     if(index>=0) edited.RemoveAt(index);
+                    if(Action=="toggle") edited.Insert(index,old! with {Enabled=!old.Enabled});
+                    if(Action is "up" or "down") edited.Insert(Math.Clamp(index+(Action=="up"?-1:1),0,edited.Count),old!);
                     if(Action=="04")
                     {
-                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"),true,N("captype",-1),Q("namePattern","default"),N("path",-1),Q("task"),Retention(),Flag("noRepeat"));
+                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"),old?.Enabled??true,N("captype",-1),Q("namePattern","default"),N("path",-1),Q("task"),Retention(),Flag("noRepeat"),Q("additional").Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray(),Number("checkType",0,2));
                         if(r.Channel!="*"&&!s.Channels.ContainsKey(r.Channel) || r.Title=="" || r.Before is <0 or >720 || r.After is <0 or >720)
                             throw new InvalidDataException("Check channel, title and buffers.");
                         edited.Insert(index<0?edited.Count:index,r);
@@ -73,7 +81,7 @@ sealed partial class Classic
                     store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now,report));
                     lastScan=report;
                 });
-            case "25":return Html(Template("epg-conflicts",("title","Auto-Add Conflicts"),("list",Rows(state.Jobs.Where(j=>j.Status=="Conflict"),true))));
+            case "25":return Html(Template("epg-conflicts",("title","Auto-Add Conflicts"),("list","<table>"+string.Concat(state.ScanConflicts.Select(p=>Row(H(p.Title),H(p.Channel),H(p.Start.LocalDateTime),"Not enough tuners",H(string.Join(", ",state.Jobs.Where(j=>j.Pending&&j.Start<p.End&&p.Start<j.End).Select(j=>j.Show.Title))))))+Rows(state.Jobs.Where(j=>j.Status=="Conflict"),true)+"</table>")));
             case "37":
                 var item=Current();
                 return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("programDetails",H(item.Title)),
@@ -100,6 +108,8 @@ sealed partial class Classic
                 return Go(Auto+(matches?"?action=05":"?action=01"));
             case "01":case "":
                 return Html(Template("epg-auto-add",("list",string.Concat(rules.Select((r,i)=>Row((i+1).ToString(),H(r.Title),H(r.Channel),r.Before.ToString(),r.After.ToString(),
+                    $"<a href='?action=toggle&amp;index={i}&amp;rule={RuleKey(r)}'>{(r.Enabled?"Disable":"Enable")}</a> <a href='?action=test&amp;index={i}'>Test</a> "+
+                    (i>0?$"<a href='?action=up&amp;index={i}&amp;rule={RuleKey(r)}'>↑</a> ":"")+(i+1<rules.Count?$"<a href='?action=down&amp;index={i}&amp;rule={RuleKey(r)}'>↓</a> ":"")+
                     Icon(Auto+"?action=03&index="+i,"edit","Edit")+Icon(Auto+"?action=delete&index="+i+"&rule="+RuleKey(r),"delete","Delete",item:r.Title)))))));
             default:return Html(Unavailable());
         }

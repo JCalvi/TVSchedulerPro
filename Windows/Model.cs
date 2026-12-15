@@ -13,7 +13,12 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
     }
 }
 record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="",int[]? Flags=null);
-record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0,bool ExcludeRepeats=false);
+record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0,bool ExcludeRepeats=false,string[]? Additional=null,int CheckType=1)
+{
+    public IEnumerable<string> Names()=>new[]{Title}.Concat(Additional??[]);
+    public bool Accept(State s,Show p)=> (!ExcludeRepeats||p.Flags?.Contains(0)!=true) &&
+        (Channel=="*"||Channel==p.Channel) && Names().Any(n=>s.MatchesShow(n,p));
+}
 record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
@@ -44,16 +49,22 @@ partial record State
             return this;
         return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)] };
     }
+    public List<Show> ScanConflicts {get;init;}=[];
     public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now, ScanReport? report=null)
     {
-        var state = this;
-        foreach (var show in shows.Where(s => s.End > now))
+        var candidates=shows.Where(p=>p.End>now && Channels.ContainsKey(p.Channel)).OrderBy(p=>p.Start).ToArray();
+        // Never discard timers on an empty, expired or unmapped feed.
+        if(candidates.Length==0) return this;
+        var previous=Jobs.Where(j=>j.Status=="Waiting"&&j.Repeat==5&&j.FromGuide&&j.Start>now&&j.File==""&&j.RetryAt==null).ToList();
+        var state=this with {Jobs=Jobs.Except(previous).ToList(),ScanConflicts=[]};
+        var handled=new HashSet<(string,DateTimeOffset)>();
+        foreach(var rule in Rules.Where(r=>r.Enabled))
+        foreach(var show in candidates)
         {
-            if(report==null && IsIgnored(show)) continue;
-            var rule = Rules.Find(r => r.Enabled && (!r.ExcludeRepeats||show.Flags?.Contains(0)!=true) && (r.Channel=="*" || r.Channel==show.Channel) && MatchesShow(r.Title,show));
-            if(rule==null) continue;
-            if(report!=null && IsIgnored(show)) { report.Ignored++; continue; }
-            var existing=state.Jobs.Find(j => (j.Show.Channel == show.Channel && j.Show.Start == show.Start)||SameProgramme(j.Show,show));
+            if(!rule.Accept(this,show)||!handled.Add((show.Channel,show.Start))) continue;
+            if(IsIgnored(show)) { if(report!=null) report.Ignored++; continue; }
+            var existing=state.Jobs.Find(j => (j.Show.Channel==show.Channel && j.Show.Start==show.Start) ||
+                rule.CheckType!=0 && SameProgramme(rule.CheckType==2?j.Show with {Channel=show.Channel}:j.Show,show));
             if(existing!=null)
             {
                 if(report!=null)
@@ -64,10 +75,18 @@ partial record State
                 continue;
             }
             var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays,FromGuide:true);
-            if(!state.CanAutoAdd(job)) { report?.Conflicts.Add(show); continue; }
+            if(!state.CanAutoAdd(job)) { state.ScanConflicts.Add(show); report?.Conflicts.Add(show); continue; }
+            var prior=previous.Find(j=>j.Show.Channel==show.Channel&&j.Show.Start==show.Start&&j.Show.Title==show.Title);
+            if(prior!=null)
+            {
+                job=job with {Id=prior.Id};
+                previous.Remove(prior);
+                if(report!=null) report.Existing++;
+            }
+            else report?.Added.Add(show);
             state=state with {Jobs=[..state.Jobs,job]};
-            report?.Added.Add(show);
         }
+        if(report!=null) report.Removed=previous.Count;
         return state;
     }
 }
@@ -77,7 +96,7 @@ sealed class ScanReport
     public string Id {get;}=Guid.NewGuid().ToString("N");
     public List<Show> Added {get;}=[];
     public List<Show> Conflicts {get;}=[];
-    public int Existing, Ignored, Cancelled;
+    public int Removed, Existing, Ignored, Cancelled;
     public int Matched=>Added.Count+Conflicts.Count+Existing+Ignored+Cancelled;
 }
 
