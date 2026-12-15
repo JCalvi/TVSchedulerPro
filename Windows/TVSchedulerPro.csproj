@@ -11,4 +11,12 @@
     <Content ExcludeFromSingleFile="true" Include="../scheduler/http/**/*" Link="Classic/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content ExcludeFromSingleFile="true" Include="../scheduler/data/list/stationdata.list" Link="Classic/stationdata.list" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The SDK host loads the managed entry point and hostfxr together in Runtime.
+       Keep the SCM executable at its existing path, with no wrapper process. -->
+  <Target Name="CreateServiceHost" AfterTargets="Publish" Condition="'$(TVSPFolderLayout)' == 'true'">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(PublishDir)/../$(AssemblyName).exe"
+                   AppBinaryName="Runtime\$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" />
+  </Target>
 </Project>

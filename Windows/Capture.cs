@@ -14,8 +14,8 @@ sealed class Graph : IAsyncDisposable
 
     static Process Launch(string name, params object[] args)
     {
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"win",name+".exe")) {
-            WorkingDirectory=AppContext.BaseDirectory, UseShellExecute=false,
+        var info = new ProcessStartInfo(Path.Combine(Installation.Root,"win",name+".exe")) {
+            WorkingDirectory=Installation.Root, UseShellExecute=false,
             CreateNoWindow=true, RedirectStandardOutput=true };
         foreach(var arg in args) info.ArgumentList.Add(arg.ToString()!);
         return Process.Start(info) ?? throw new IOException("Cannot start "+name);

@@ -33,3 +33,6 @@ jobs:
         with:
           name: TVSchedulerPro-win-x64
           path: Windows/dist
+      - name: Compare folder and single-file packaging
+        if: contains(github.event.head_commit.message, '[compare-packages]')
+        run: ./Windows/checks/compare.ps1
