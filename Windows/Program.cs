@@ -6,7 +6,9 @@ using System.Xml;
 
 if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
-var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
+var builder=WebApplication.CreateSlimBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
+builder.WebHost.UseKestrelHttpsConfiguration();
+builder.Services.ConfigureHttpJsonOptions(o=>o.SerializerOptions.TypeInfoResolverChain.Insert(0,Contracts.Default));
 builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
 var listener=Listener.Load();
 builder.WebHost.ConfigureKestrel(o=>{
@@ -90,7 +92,7 @@ app.Use(async (ctx,next)=>{
     {
         if(ctx.Response.HasStarted) throw;
         ctx.Response.StatusCode=400;
-        await ctx.Response.WriteAsJsonAsync(new {error=ex.Message});
+        await ctx.Response.WriteAsJsonAsync(new ErrorResponse(ex.Message),Contracts.Web.ErrorResponse);
     }
 });
 app.MapPost("/session",(HttpContext ctx)=>{
@@ -101,10 +103,12 @@ app.MapPost("/session",(HttpContext ctx)=>{
 });
 app.MapGet("/windows",()=>Results.Content(page,"text/html"));
 foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
-    app.MapMethods(route,["GET","POST"], async (HttpContext ctx,Listings guide,Recorder recorder)=>
-        await new Classic(store,guide,recorder,Devices).Render(ctx));
-app.MapPost("/capture-folder",(Delegate)Classic.PickCaptureFolder);
-app.MapGet("/state",()=>{var s=store.Current;return new {s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder};});
+    app.MapMethods(route,["GET","POST"], async (HttpContext ctx)=>{
+        var ui=new Classic(store,ctx.RequestServices.GetRequiredService<Listings>(),ctx.RequestServices.GetRequiredService<Recorder>(),Devices);
+        await (await ui.Render(ctx)).ExecuteAsync(ctx);
+    });
+app.MapPost("/capture-folder",async (HttpContext ctx)=>{await (await Classic.PickCaptureFolder(ctx)).ExecuteAsync(ctx);});
+app.MapGet("/state",()=>{var s=store.Current;return new StateResponse(s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder);});
 app.MapGet("/tuners",async ()=>await Devices());
 app.MapPost("/tuners",async (string[] ids)=>{
     var devices=await Devices();
@@ -142,7 +146,7 @@ app.MapPost("/legacy",async (HttpRequest request)=>{
         added=next.Jobs.Count-s.Jobs.Count;
         return next;
     });
-    return new {added,skipped,tuners=tuners.Count};
+    return new LegacyResponse(added,skipped,tuners.Count);
 });
 app.MapPost("/map",(string id,string channel,Listings guide)=>{
     store.Update(s=>{
@@ -158,7 +162,7 @@ app.MapPost("/guide",async (HttpRequest request,Listings guide)=>{
 app.MapGet("/guide",(Listings guide,string? q,string? channel,int? offset)=>{
     var list=guide.Shows.Where(s=>s.End>DateTimeOffset.UtcNow && (string.IsNullOrEmpty(channel)||s.Channel==channel)
         && (string.IsNullOrEmpty(q)||s.Title.Contains(q,StringComparison.OrdinalIgnoreCase)));
-    return new {guide.Ids,guide.Error,shows=list.Skip(offset??0).Take(100)};
+    return new GuideResponse(guide.Ids,guide.Error,list.Skip(offset??0).Take(100).ToArray());
 });
 app.MapPost("/record",(Request r)=>store.Update(s=>{
     if(r.Show.End<=DateTimeOffset.UtcNow) throw new InvalidDataException("Recording has already ended");
@@ -177,7 +181,7 @@ app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
         rule.Before is <0 or >720 || rule.After is <0 or >720) throw new InvalidDataException("Invalid rule");
     return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.UtcNow);
 }));
-static string RuleJson(Rule r)=>System.Text.Json.JsonSerializer.Serialize(r);
+static string RuleJson(Rule r)=>Contracts.Text(r);
 app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
 Console.WriteLine($"Open http://127.0.0.1:{listener.LocalPort} using the key in {tokenFile}");

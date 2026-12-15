@@ -7,7 +7,7 @@ sealed partial class Classic
     const string KHome="/servlet/ApplyTransformRes?xml=root&xsl=kb-buttons", KSystem="/servlet/ApplyTransformRes?xml=sys-settings&xsl=kb-buttons",
         KGuide="/servlet/KBEpgDataRes",KSearch="/servlet/KBEpgItemsRes",KSchedule="/servlet/KBScheduleDataRes",
         KAuto="/servlet/KBAutoAddRes",KFiles="/servlet/KBFileManagerRes",KInfo="/servlet/KBSysInfoRes";
-    static readonly ConcurrentDictionary<string,Lazy<XslCompiledTransform>> KSheets=new();
+    static readonly ConcurrentDictionary<string,Lazy<ThemeSheet>> KSheets=new();
     int PageSize=>Math.Clamp(N("show",14),1,60);
     int Offset(int total)=>Math.Clamp(N("start"),0,Math.Max(0,total-1)/PageSize*PageSize);
     string KView(string sheet,XElement doc,string back=KHome)
@@ -19,7 +19,7 @@ sealed partial class Classic
         if(sheet is "kb-buttons" or "kb-schedules" or "kb-list" or "kb-aa-list" or "kb-showfiles" or "kb-showproginfo")
         {
             if(doc.Attribute("back") is XAttribute b) back=b.Value;
-            html=html.Replace("</body>","<script>window.Initialize=function(){const home="+System.Text.Json.JsonSerializer.Serialize(back)+";"+MenuKeys+"}</script></body>");
+            html=html.Replace("</body>","<script>window.Initialize=function(){const home="+Contracts.Text(back)+";"+MenuKeys+"}</script></body>");
         }
         if(sheet=="kb-root") html=html.Replace("<IFRAME ","<IFRAME onload='this.contentWindow.focus()' ",StringComparison.OrdinalIgnoreCase);
         if(theme=="calvi")
@@ -216,7 +216,7 @@ sealed partial class Classic
             KNumber("duration",job==null?S.Int("schedule.duration",60):Minutes(job.End-job.Start),9999,1,5),
             KOptions("channel",job?.Show.Channel??"",S.Channels.Keys.Order()),KNumber("type",job?.Repeat??0,5));
         string title=job?.Show.Title??"";
-        return Html(KView("kb-details",root).Replace("\"__TVSP_TITLE__\"",System.Text.Json.JsonSerializer.Serialize(title)).Replace("__TVSP_TITLE__",H(title)));
+        return Html(KView("kb-details",root).Replace("\"__TVSP_TITLE__\"",Contracts.Text(title)).Replace("__TVSP_TITLE__",H(title)));
     }
     IResult KeyRules()
     {
@@ -317,7 +317,7 @@ sealed partial class Classic
         var to=from.AddHours(hours);
         var root=new XElement("tv",A("title",from.ToString("ddd dd MMM")),A("year",from.Year),A("month",from.Month),A("day",from.Day),A("start",from.Hour),A("show",hours),
             new XElement("navigation",new XElement("previous",KTime(from.AddHours(-hours))+"&span="+hours),new XElement("next",KTime(to)+"&span="+hours),
-            new XElement("selected",System.Text.Json.JsonSerializer.Serialize(Q("selected"))[1..^1])),
+            new XElement("selected",Contracts.Text(Q("selected"))[1..^1])),
             Enumerable.Range(0,hours*2).Select(n=>new XElement("time",from.AddMinutes(n*30).ToString("HH:mm"))));
         if(now>=from&&now<to) root.Add(new XElement("now_pointer",A("min",Minutes(now-from))));
         var state=S;

@@ -3,7 +3,7 @@ using System.Text;
 sealed partial class Classic
 {
     static SavedFile[] FolderEntries(State s,string folder)=>s.Managed.Where(f=>Path.GetDirectoryName(f.File)==folder).OrderBy(f=>f.File,StringComparer.Ordinal).ToArray();
-    static string FolderStamp(SavedFile[] entries)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(entries))));
+    static string FolderStamp(SavedFile[] entries)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Contracts.Text(entries))));
     static bool Subfolder(State s,string folder)
     {
         var d=new DirectoryInfo(folder);

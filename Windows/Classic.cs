@@ -1,3 +1,8 @@
+#if NATIVE_PREVIEW
+global using ThemeSheet = System.String;
+#else
+global using ThemeSheet = System.Xml.Xsl.XslCompiledTransform;
+#endif
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -11,23 +16,31 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
 {
     static readonly string Root=Path.Combine(AppContext.BaseDirectory,"Classic");
     static readonly FileExtensionContentTypeProvider Types=new();
-    static readonly Lazy<XslCompiledTransform> StatusSheet=new(()=>Sheet("status"));
-    static readonly Lazy<XslCompiledTransform> GridSheet=new(()=>Sheet("epg-Calvi"));
-    static XslCompiledTransform Sheet(string file)
+    static readonly Lazy<ThemeSheet> StatusSheet=new(()=>Sheet("status"));
+    static readonly Lazy<ThemeSheet> GridSheet=new(()=>Sheet("epg-Calvi"));
+    static ThemeSheet Sheet(string file)
     {
         // Only trusted bundled sheets use internal DTD entities. External access is disabled.
         using var input=XmlReader.Create(Path.Combine(Root,"xsl",file+".xsl"),
             new XmlReaderSettings {DtdProcessing=DtdProcessing.Parse,XmlResolver=null,MaxCharactersFromEntities=100000});
+#if NATIVE_PREVIEW
+        return XElement.Load(input,LoadOptions.PreserveWhitespace).ToString(SaveOptions.DisableFormatting);
+#else
         var sheet=new XslCompiledTransform();
         sheet.Load(input,XsltSettings.Default,null);
         return sheet;
+#endif
     }
-    static string Transform(Lazy<XslCompiledTransform> sheet,XElement xml)
+    static string Transform(Lazy<ThemeSheet> sheet,XElement xml)
     {
+#if NATIVE_PREVIEW
+        return NativeServices.Render(sheet.Value,xml.ToString(SaveOptions.DisableFormatting));
+#else
         using var reader=xml.CreateReader();
         using var output=new MemoryStream();
         sheet.Value.Transform(reader,null,output);
         return Encoding.UTF8.GetString(output.ToArray()).TrimStart('\ufeff');
+#endif
     }
     public static bool IsPage(string path)=>path is "/" or "/settings.html" or "/config.html" or "/custom-channel.html" or "/windows" || path.StartsWith("/servlet/");
     public static IResult? Asset(string path)

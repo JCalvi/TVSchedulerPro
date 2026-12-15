@@ -5,7 +5,7 @@ using System.Xml.Xsl;
 sealed partial class Classic
 {
     static readonly string[] Sheets=["epg-Calvi.xsl","epg-Horizontal.xsl","epg-Vertical.xsl"];
-    static readonly Lazy<XslCompiledTransform> Horizontal=new(()=>Sheet("epg-Horizontal")), Vertical=new(()=>Sheet("epg-Vertical"));
+    static readonly Lazy<ThemeSheet> Horizontal=new(()=>Sheet("epg-Horizontal")), Vertical=new(()=>Sheet("epg-Vertical"));
     static string[] Themes=>Directory.GetDirectories(Path.Combine(Root,"themes"))
         .Where(p=>File.Exists(Path.Combine(p,"xsl","kb-root.xsl"))).Select(p=>Path.GetFileName(p))
         .Where(n=>Regex.IsMatch(n,"^[a-zA-Z0-9_-]+$")).Order().ToArray();

@@ -111,7 +111,7 @@ class Store
     {
         Directory.CreateDirectory(directory);
         path = Path.Combine(directory,"schedule.json");
-        state = File.Exists(path) ? JsonSerializer.Deserialize<State>(File.ReadAllBytes(path))! : new();
+        state = File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllBytes(path),Contracts.For<State>())! : new();
         Update(s => s with { Jobs = s.Jobs.Select(j => j.Status is "Recording" or "Starting"
             ? j with {Status="Waiting", Error="Interrupted during previous run"} : j).ToList() });
     }
@@ -123,7 +123,7 @@ class Store
             if (ReferenceEquals(next,state)) return;
             using (var f = File.Create(path+".tmp"))
             {
-                JsonSerializer.Serialize(f,next);
+                JsonSerializer.Serialize(f,next,Contracts.Default.State);
                 f.Flush(true);
             }
             if(backup) File.Replace(path+".tmp",path,path+".before-restore");

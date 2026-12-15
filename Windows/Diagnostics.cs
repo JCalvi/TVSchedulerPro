@@ -38,7 +38,7 @@ static class CaptureHistory
                 using var writer=new StreamWriter(zip.CreateEntry(name).Open());
                 writer.Write(body);
             }
-            Add("schedule.json",JsonSerializer.Serialize(j,new JsonSerializerOptions{WriteIndented=true}));
+            Add("schedule.json",JsonSerializer.Serialize(j,new Contracts(new JsonSerializerOptions{WriteIndented=true}).Job));
             Add("recording.log",string.Join(Environment.NewLine,Lines(j.Id)));
             Add("signal.csv","Time,Locked,Strength,Quality\n"+string.Join("\n",Lines(j.Id).Where(l=>l.Contains(" SIGNAL_DATA:")).Select(l=>l.Replace(" SIGNAL_DATA:",","))));
         }

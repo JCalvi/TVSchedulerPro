@@ -107,10 +107,10 @@ sealed partial class Classic
             {
                 var path=System.Text.Encoding.UTF8.GetString(data,0,count);
                 if(path=="-" || State.Local(path))
-                    return Results.Json(new {available=true,path=path=="-"?"":path});
+                    return Results.Json(new PickerResponse(true,path=="-"?"":path),Contracts.Web.PickerResponse);
             }
         }
         catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException) { }
-        return Results.Json(new {available=false});
+        return Results.Json(new PickerResponse(false),Contracts.Web.PickerResponse);
     }
 }

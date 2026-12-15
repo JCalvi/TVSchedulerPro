@@ -12,10 +12,10 @@ sealed partial class Classic
         ["AgentMapping"]="AgentMap.sof",["Tasks"]="Tasks.xml",["SystemProp"]="ServerProperties.sof",
         ["Schedules"]="Times.sof",["AuthSettings"]="authentication.prop"
     };
-    record MatchBackup(List<string> Names,Dictionary<string,List<Criterion>> Criteria);
-    record LoginBackup(string Access,string Username,string Password,bool Enabled,string Groups="");
-    record SetupBackup(string Folder,Dictionary<string,string> Values,int Hours,bool Delete);
-    record AutoBackup(List<Rule> Rules,List<string> Ignored,List<Show>? Shows=null);
+    internal record MatchBackup(List<string> Names,Dictionary<string,List<Criterion>> Criteria);
+    internal record LoginBackup(string Access,string Username,string Password,bool Enabled,string Groups="");
+    internal record SetupBackup(string Folder,Dictionary<string,string> Values,int Hours,bool Delete);
+    internal record AutoBackup(List<Rule> Rules,List<string> Ignored,List<Show>? Shows=null);
     string[] SelectedGroups()
     {
         var selected=Groups.Keys.Where(k=>Q(k)=="true").ToArray();
@@ -39,14 +39,14 @@ sealed partial class Classic
                 "Schedules"=>s.Jobs,"AuthSettings"=>new LoginBackup(State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),s.WebCredentials.User,s.WebCredentials.Password,s.WebCredentials.Enabled,s.Get("security.groups")),
                 _=>throw new InvalidDataException()
             };
-            var data=JsonSerializer.SerializeToUtf8Bytes(part);
+            var data=Contracts.Bytes(part);
             using(var output=zip.CreateEntry("Windows/"+key+".json").Open()) output.Write(data);
             using var proof=zip.CreateEntry("Windows/"+key+".proof").Open();
             proof.Write(Encoding.UTF8.GetBytes(State.Seal(key+Convert.ToHexString(SHA256.HashData(data)))));
         }
         return Results.File(buffer.ToArray(),"application/zip","TV Scheduler Pro Settings.zip");
     }
-    static T Decode<T>(byte[] bytes) where T:class=>JsonSerializer.Deserialize<T>(bytes)??throw new InvalidDataException("Empty backup group.");
+    static T Decode<T>(byte[] bytes) where T:class=>JsonSerializer.Deserialize(bytes,Contracts.For<T>())??throw new InvalidDataException("Empty backup group.");
     static XElement Xml(byte[] bytes,string root)
     {
         var xml=Import.Xml(new MemoryStream(bytes));

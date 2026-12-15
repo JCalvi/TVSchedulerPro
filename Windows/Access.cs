@@ -8,7 +8,7 @@ sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string
     public static Listener Load()
     {
         string file=Path.Combine(Store.Root,"listener.json");
-        return File.Exists(file)?JsonSerializer.Deserialize<Listener>(File.ReadAllText(file))??throw new InvalidDataException("Empty listener configuration"):new();
+        return File.Exists(file)?JsonSerializer.Deserialize(File.ReadAllText(file),Contracts.For<Listener>())??throw new InvalidDataException("Empty listener configuration"):new();
     }
     public void Bind(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions options)
     {

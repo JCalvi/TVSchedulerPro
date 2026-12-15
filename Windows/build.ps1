@@ -5,16 +5,21 @@ function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)"
 if (!$HelpersOnly) {
     dotnet run --project TVSchedulerPro.csproj -c Release -- --self-test
     Check-Build
-    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'Missing MSVC x64 build tools' }
+    $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\NativeServices.obj NativeServices.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj'
+    cmd.exe /d /c $compile
+    Check-Build
+    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -o dist
     Check-Build
     # Kestrel serves Classic files explicitly. No IIS config or static-assets manifest is used.
-    foreach ($name in 'web.config','TVSchedulerPro.staticwebassets.endpoints.json') {
+    foreach ($name in 'web.config','TVSchedulerPro.staticwebassets.endpoints.json','TVSchedulerPro.pdb') {
         $generated = Join-Path $PSScriptRoot "dist/$name"
         if (Test-Path -LiteralPath $generated) { Remove-Item -LiteralPath $generated }
     }
     Copy-Item install.ps1 dist/
     $size = (Get-Item dist/TVSchedulerPro.exe).Length
-    Write-Host "Service host $size bytes (self-contained bundle)"
+    Write-Host "Service host $size bytes (Native AOT)"
     $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win' }
     if ($extra) { throw "Unexpected package files. Use a clean dist directory. $extra" }
     if (!(Test-Path dist/Classic/themes/calvi/xsl/kb-buttons.xsl)) { throw 'Missing keyboard theme' }

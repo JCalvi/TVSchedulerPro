@@ -12,7 +12,7 @@ static class TaskQueue
     static readonly string History=Path.Combine(Store.Root,"tasks-history.json");
     static TaskQueue()
     {
-        try { if(File.Exists(History)) foreach(var run in JsonSerializer.Deserialize<Run[]>(File.ReadAllText(History))??[]) Archive.Enqueue(run); }
+        try { if(File.Exists(History)) foreach(var run in JsonSerializer.Deserialize(File.ReadAllText(History),Contracts.For<Run[]>())??[]) Archive.Enqueue(run); }
         catch(Exception e) { Console.Error.WriteLine(e.Message); }
     }
     internal static void Stop(Guid id) { if(Stops.TryGetValue(id,out var c)) c.Cancel(); }
@@ -28,14 +28,14 @@ static class TaskQueue
             }
             if(run!=null) Archive.Enqueue(run);
             while(Archive.Count>200) Archive.TryDequeue(out _);
-            File.WriteAllText(History+".tmp",JsonSerializer.Serialize(Archive.ToArray()));
+            File.WriteAllText(History+".tmp",Contracts.Text(Archive.ToArray()));
             File.Move(History+".tmp",History,true);
         }
     }
     static Tool? Approved(string command)
     {
         var path=Path.Combine(Store.Root,"commands.json");
-        return File.Exists(path)?JsonSerializer.Deserialize<Dictionary<string,Tool>>(File.ReadAllText(path))?.GetValueOrDefault(command):null;
+        return File.Exists(path)?JsonSerializer.Deserialize(File.ReadAllText(path),Contracts.For<Dictionary<string,Tool>>())?.GetValueOrDefault(command):null;
     }
     static async Task<string> Output(StreamReader reader)
     {
@@ -94,6 +94,9 @@ static class TaskQueue
                 else
                 {
                 // Only invoke existing tasks provisioned by the Windows administrator.
+#if NATIVE_PREVIEW
+                result="Finished, result "+NativeServices.Run(work.Command,stop.Token);
+#else
                 dynamic scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;
                 scheduler.Connect();
                 dynamic task=scheduler.GetFolder(@"\TVSP").GetTask(work.Command);
@@ -101,6 +104,7 @@ static class TaskQueue
                 try { while((int)instance.State is 2 or 4) { await Task.Delay(1000,stop.Token); instance.Refresh(); } }
                 catch(OperationCanceledException) { instance.Stop(); throw; }
                 result="Finished, result "+task.LastTaskResult;
+#endif
                 }
             }
             catch(OperationCanceledException) { result="Stopped"; }

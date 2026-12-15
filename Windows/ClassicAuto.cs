@@ -15,7 +15,7 @@ sealed partial class Classic
             $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
             $"Removed obsolete timers: {report.Removed} &nbsp; Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
     }
-    static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rule)));
+    static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Contracts.Bytes(rule)));
     IResult AutoPage()
     {
         var state=S;
@@ -98,8 +98,8 @@ sealed partial class Classic
                 var item=Current();
                 return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("programDetails",H(item.Title)),
                     ("list",string.Concat(names.Where(n=>state.MatchesShow(n,item)).Select(n=>Row(H(n)))))));
-            case "26":if(Q("format")!="json")return DownloadRules(state,true);return Results.File(JsonSerializer.SerializeToUtf8Bytes(rules),"application/json","AutoAdd.json");
-            case "18":if(Q("format")!="json")return DownloadRules(state,false);return Results.File(JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");
+            case "26":if(Q("format")!="json")return DownloadRules(state,true);return Results.File(Contracts.Bytes(rules),"application/json","AutoAdd.json");
+            case "18":if(Q("format")!="json")return DownloadRules(state,false);return Results.File(Contracts.Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");
             case "28":case "30":
                 bool matches=Action=="30";
                 string label=matches?"Matches.json or MatchList.xml":"AutoAdd.json or EpgAutoAdd.xml";
@@ -111,8 +111,8 @@ sealed partial class Classic
                     upload.CopyTo(data);
                     var bytes=data.ToArray();
                     bool xml=upload.FileName.EndsWith(".xml",StringComparison.OrdinalIgnoreCase);
-                    if(!xml&&matches&&bytes.FirstOrDefault()=='[') bytes=JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(Decode<List<string>>(bytes),new()));
-                    if(!xml&&!matches) bytes=JsonSerializer.SerializeToUtf8Bytes(new AutoBackup(Decode<List<Rule>>(bytes),state.Ignored,state.IgnoredShows));
+                    if(!xml&&matches&&bytes.FirstOrDefault()=='[') bytes=Contracts.Bytes(new MatchBackup(Decode<List<string>>(bytes),new()));
+                    if(!xml&&!matches) bytes=Contracts.Bytes(new AutoBackup(Decode<List<Rule>>(bytes),state.Ignored,state.IgnoredShows));
                     var next=ApplyPart(state,matches?"MatchList":"AutoAdd",bytes,xml,[]);
                     ValidateBackup(next);
                     store.Update(x=>ReferenceEquals(x,state)?next:throw new InvalidOperationException("Settings changed, retry import."),true);
