@@ -39,4 +39,4 @@ foreach ($i in 0..5) {
         Write-Host "Startup sample $i layout $idx $ms ms"
     }
 }
-Write-Host "Package bytes folder $(Get-Bytes $folders[0]) bundle $(Get-Bytes $unbundled) extraction $(Get-Bytes $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR)"
+Write-Host "Package bytes folder $(Get-Bytes $folders[0]) bundle $(Get-Bytes $folders[1]) extraction $(Get-Bytes $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR)"
