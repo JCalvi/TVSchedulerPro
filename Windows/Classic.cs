@@ -67,17 +67,19 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
         if(name=="settings" || name.StartsWith("templates/"))
-            html=html.Replace("</head>",ActionScript+"</head>",StringComparison.OrdinalIgnoreCase);
+            html=WithActions(html);
         return html;
     }
 
-    // Only intercept known mutation links. Original inline confirmations run
-    // first, so a cancelled click is ignored and an accepted one posts once.
+    static string WithActions(string html)=>html.Replace("</head>",ActionScript+"</head>",StringComparison.OrdinalIgnoreCase);
+
+    // Handle mutation links before the original inline handlers. Guide cells
+    // stop bubbling and the status page also has its own confirmation.
     const string ActionScript="""
         <script>
         (()=>{
           const prompts={
-            EpgAutoAddDataRes:{delete:'delete this Auto-Add rule',deleteMatch:'delete this match list','35':'remove this watch list entry','15':'run the Auto-Add scan'},
+            EpgAutoAddDataRes:{delete:'delete this Auto-Add rule',deleteMatch:'delete this match list','35':'remove this watch list entry','15':'run the Auto-Add Scan'},
             ScheduleDataRes:{'04':'delete this schedule','05':'extend this recording','06':'skip this schedule','09':'stop this recording'},
             EpgDataRes:{add:'schedule this programme','26':'change the ignore setting for this programme','03':'reload the EPG','07':'delete this channel mapping','24':'move this channel mapping'},
             SystemDataRes:{'13':'add this tuner','14':'remove this tuner','15':'move this tuner up','16':'move this tuner down',
@@ -96,15 +98,16 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             const action=query.get('action');
             if(!actions || !Object.hasOwn(actions,action))return;
             event.preventDefault();
+            event.stopImmediatePropagation();
             const label=link.dataset.item || query.get('file') || '';
             const message='Are you sure you want to '+actions[action]+(label?' "'+label+'"':'')+'?';
-            if(!link.getAttribute('onclick')?.includes('return confirm(') && !window.confirm(message))return;
+            if(!window.confirm(message))return;
             const form=document.createElement('form');
             form.method='post';
             form.action=link.href;
             document.body.appendChild(form);
             form.submit();
-          });
+          },true);
         })();
         </script>
         """;
@@ -225,6 +228,6 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             new XElement("freeSpace",new XElement("drive",A("path",state.Folder),A("free",free))),
             new XElement("version",A("scheduler",typeof(Classic).Assembly.GetName().Version!.ToString()),A("capture_engine","Windows x64")),
             Clock("time",now.LocalDateTime));
-        return Transform(StatusSheet,root);
+        return WithActions(Transform(StatusSheet,root));
     }
 }

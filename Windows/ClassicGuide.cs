@@ -54,7 +54,7 @@ sealed partial class Classic
             if(job.Pending) Link("+","05");
             Link("L","07");
         }
-        return Transform(state.Get("path.theme.epg") switch {"epg-Horizontal.xsl"=>Horizontal,"epg-Vertical.xsl"=>Vertical,_=>GridSheet},tv);
+        return WithActions(Transform(state.Get("path.theme.epg") switch {"epg-Horizontal.xsl"=>Horizontal,"epg-Vertical.xsl"=>Vertical,_=>GridSheet},tv));
     }
     string Search()
     {

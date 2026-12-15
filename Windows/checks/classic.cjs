@@ -23,7 +23,7 @@ async function verify(){
     }
     const key = fs.readFileSync(path.join(data,'access.txt'),'utf8').trim()
     const seed = async (route,body)=>{
-      const r=await fetch(base+'/'+route,{method:'POST',headers:{'X-TVSP':key},body})
+      const r=await fetch(base+'/'+route,{method:'POST',headers:{'X-TVSP':key,...(route==='rules'?{'Content-Type':'application/json'}:{})},body})
       assert.equal(r.status,200,await r.text())
     }
     const channels=['ABC TV','Seven','Nine','10','SBS']
@@ -240,6 +240,17 @@ async function verify(){
     assert.equal(await page.locator(remove).count(),0)
     console.log('Auto-Add deletion: read-only GET, cancel and single confirmation passed')
     console.log('Single confirmation, cancellation and Auto-Add results passed')
+    await page.goto(base+'/servlet/ScheduleDataRes')
+    const delSchedule='a[href*="ScheduleDataRes?action=04&"]'
+    prompts.length=0
+    page.on('dialog',handleDialog)
+    await page.click(delSchedule)
+    assert.equal(prompts.length,1)
+    await submit(delSchedule)
+    page.off('dialog',handleDialog)
+    assert.equal(prompts.length,2)
+    assert.equal(await page.locator(delSchedule).count(),0)
+    console.log('Schedule deletion confirmation passed')
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')
     await page.selectOption('select[name="security.captcha"]','1')
