@@ -6,7 +6,7 @@ using System.Xml;
 
 if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
-var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=Installation.Root});
+var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
 builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
 builder.WebHost.ConfigureKestrel(o=>{
     o.Listen(IPAddress.Loopback,8421);
@@ -246,13 +246,4 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
             catch(Exception e) { Error=e.Message; logger.LogWarning(e,"Guide load failed"); }
         } while(await timer.WaitForNextTickAsync(ct));
     }
-}
-
-static class Installation
-{
-    // AppContext.BaseDirectory follows the managed DLL. Development builds
-    // have the Classic assets beside it, published builds one level above.
-    public static readonly string Root=Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))
-        .Equals("Runtime",StringComparison.OrdinalIgnoreCase)
-        ? Path.GetFullPath("..",AppContext.BaseDirectory) : AppContext.BaseDirectory;
 }

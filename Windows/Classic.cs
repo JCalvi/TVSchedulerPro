@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.StaticFiles;
 
 sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<Task<Dictionary<string,string>>> devices)
 {
-    static readonly string Root=Path.Combine(Installation.Root,"Classic");
+    static readonly string Root=Path.Combine(AppContext.BaseDirectory,"Classic");
     static readonly FileExtensionContentTypeProvider Types=new();
     static readonly Lazy<XslCompiledTransform> StatusSheet=new(()=>Sheet("status"));
     static readonly Lazy<XslCompiledTransform> GridSheet=new(()=>Sheet("epg-Calvi"));

@@ -1,11 +1,11 @@
 # Optional packaging comparison on a disposable Windows runner after the Edge test.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'Use an isolated GitHub runner' }
-$bundle = Join-Path $env:RUNNER_TEMP 'TVSP bundled'
+$unbundled = Join-Path $env:RUNNER_TEMP 'TVSP unbundled'
 $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'TVSP cache'
-dotnet publish Windows/TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o $bundle
-if ($LASTEXITCODE) { throw 'Could not publish comparison bundle' }
-Copy-Item Windows/dist/win $bundle -Recurse
+dotnet publish Windows/TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=embedded -o $unbundled
+if ($LASTEXITCODE) { throw 'Could not publish comparison folder' }
+Copy-Item Windows/dist/win $unbundled -Recurse
 function Measure-Startup([string]$folder) {
     $proc = [Diagnostics.Process]::new()
     $proc.StartInfo.FileName = (Resolve-Path (Join-Path $folder 'TVSchedulerPro.exe')).Path
@@ -32,11 +32,11 @@ function Get-Bytes([string]$folder) {
 }
 # Warm up PowerShell's HTTP client. Alternate the order to reduce timing bias.
 try { Invoke-WebRequest http://127.0.0.1:8421/ -TimeoutSec 1 -NoProxy | Out-Null } catch {}
-$folders = @('Windows/dist',$bundle)
+$folders = @($unbundled,'Windows/dist')
 foreach ($i in 0..5) {
     foreach ($idx in @(($i % 2), (1 - ($i % 2)))) {
         $ms = Measure-Startup $folders[$idx]
         Write-Host "Startup sample $i layout $idx $ms ms"
     }
 }
-Write-Host "Package bytes folder $(Get-Bytes $folders[0]) bundle $(Get-Bytes $bundle) extraction $(Get-Bytes $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR)"
+Write-Host "Package bytes folder $(Get-Bytes $folders[0]) bundle $(Get-Bytes $unbundled) extraction $(Get-Bytes $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR)"
