@@ -13,8 +13,8 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
     }
 }
 record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="",int[]? Flags=null);
-record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0);
-record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0)
+record Rule(string Channel, string Title, int Before, int After, bool Enabled=true,int Mode=-1,string Pattern="default",int PathIndex=-1,string TaskName="",int KeepDays=0,bool ExcludeRepeats=false);
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
     public DateTimeOffset End => Show.End.AddMinutes(After);
@@ -49,11 +49,12 @@ partial record State
         var state = this;
         foreach (var show in shows.Where(s => s.End > now))
         {
-            if(Ignored.Contains(Classic.Key(show))) continue;
-            var rule = Rules.Find(r => r.Enabled && (r.Channel=="*" || r.Channel==show.Channel) && MatchesShow(r.Title,show));
-            if (rule != null && !state.Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start))
+            if(IsIgnored(show)) continue;
+            var rule = Rules.Find(r => r.Enabled && (!r.ExcludeRepeats||show.Flags?.Contains(0)!=true) && (r.Channel=="*" || r.Channel==show.Channel) && MatchesShow(r.Title,show));
+            if (rule != null && !state.Jobs.Any(j => (j.Show.Channel == show.Channel && j.Show.Start == show.Start)||SameProgramme(j.Show,show)))
                 {
-                var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays);
+                var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays,FromGuide:true);
+                if(!state.CanAutoAdd(job)) continue;
                 state=state with {Jobs=[..state.Jobs,job]};
             }
         }
@@ -114,14 +115,14 @@ static class Import
     public static Channel Legacy(XElement x) => new((string)x.Attribute("name")!, (int)x.Element("frequency")!,
         (int)x.Element("bandwidth")!, (int)x.Element("program_id")!, (int)x.Element("video_id")!,
         (int)x.Element("audio_id")!, (int)x.Element("audio_id")!.Attribute("type")!,
-        (int?)x.Element("capture_type") is int mode && mode >= 0 ? mode : 2);
+        (int?)x.Element("capture_type") is int mode ? mode : -1);
     public static Channel Scan(XElement x,int freq,int band)
     {
         var streams=x.Elements("stream");
         var video=streams.FirstOrDefault(e=>(int)e.Element("type")! == 0);
         var audio=streams.FirstOrDefault(e=>(int)e.Element("type")! is 1 or 2);
         return new((string)x.Element("name")!,freq,band,(int)x.Element("id")!,
-            (int?)video?.Element("id") ?? -1,(int?)audio?.Element("id") ?? -1,(int?)audio?.Element("type") ?? -1,2);
+            (int?)video?.Element("id") ?? -1,(int?)audio?.Element("id") ?? -1,(int?)audio?.Element("type") ?? -1,-1);
     }
     public static DateTimeOffset Time(string value)
     {

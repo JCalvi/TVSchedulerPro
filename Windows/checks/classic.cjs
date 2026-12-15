@@ -86,6 +86,17 @@ async function verify(){
       await page.reload()
       assert.equal(await input.inputValue(),value,field)
     }
+    await page.goto(sys+'02')
+    await capture('GeneralOptions')
+    const options={'capture.deftype':'0','capture.capturefailedtimeout':'180','schedule.overlap':'1','guide.item.cfmatch.inexact':'1','filebrowser.dirsattop':'0','security.accesslog':'1'}
+    for(const [name,value] of Object.entries(options)) await page.selectOption('select[name="'+name+'"]',value)
+    await page.fill('input[name="autodel.keepfor"]','17')
+    await submit('input[type=submit]')
+    await page.reload()
+    for(const [name,value] of Object.entries(options)) assert.equal(await page.inputValue('select[name="'+name+'"]'),value)
+    assert.equal(await page.inputValue('input[name="autodel.keepfor"]'),'17')
+    assert.ok(fs.existsSync(path.join(data,'access.log')))
+    await page.goto(sys+'27')
     await page.fill('input[name=pattern]','%n - %c')
     await submit('form[name=newPattern] input[type=submit]')
     assert.match(await page.innerText('body'),/%n - %c/)

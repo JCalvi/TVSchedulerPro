@@ -1,0 +1,142 @@
+using System.Text;
+using System.Security.Cryptography;
+
+sealed partial class Classic
+{
+    record Setting(string Key,string Label,string Default="",int Max=0,string[]? Choices=null,int Min=0);
+    static Setting ToggleSetting(string key,string label,bool on=false)=>new(key,label,on?"1":"0",Choices:["False","True"]);
+    static readonly (string title,Setting[] rows)[] General=[
+        ("Capture Settings",[
+            new("capture.deftype","Default Capture Type","2",Choices:["TS-Full","DVR-MS","TS-Mux","Cyberlink MpgMux"]),
+            new("capture.capturefailedtimeout","Failed Capture Timeout","060",Choices:["1 minute","2 minutes","3 minutes","4 minutes"]),
+            new("capture.path.details","Capture Details Path","none"),
+            new("capture_tvnfo.path.details","Capture TvShow NFO Details Path","none"),
+            new("capture_epnfo.path.details","Capture Episode NFO Details Path","none"),
+            new("capture_art.path.details","Capture NFO Art Details Path","none")]),
+        ("Schedule Settings",[
+            ToggleSetting("schedule.overlap","Allow Schedule Overlaps"),
+            ToggleSetting("epg.showunlinked","Show Unlinked Schedules"),
+            ToggleSetting("schedule.aachan","Add Channel to Auto-Add Matchlists",true),
+            ToggleSetting("schedule.aarpt","Add Repeat=False to Auto-Add Matchlists"),
+            new("autodel.keepfor","Default keep for","30",999,Min:1),
+            new("schedule.buffer.start","Start Buffer Time","5",720),
+            new("schedule.buffer.end","End Buffer Time","10",720),
+            new("schedule.buffer.end.epg","End Buffer EPG Addition","0",720),
+            new("schedule.extend","Extend recording by (minutes)","5",720,Min:1),
+            new("schedule.duration","Manual recording length (minutes)","1",9999,Min:1)]),
+        ("Guide Settings",[
+            ToggleSetting("guide.item.cfmatch.inexact","Apply Inexact Matching to Created From Titles"),
+            new("guide.item.cftol.start","Start Tolerance for Created From Guide Items (Minutes)","0",1440),
+            new("guide.item.cftol.duration","Duration Tolerance for Created From Guide Items (Minutes)","0",1440),
+            ToggleSetting("guide.item.igmatch.inexact","Apply Inexact Matching to Ignored Titles"),
+            new("guide.item.igtol.start","Start Tolerance for Ignored Guide Items (Minutes)","0",1440),
+            new("guide.item.igtol.duration","Duration Tolerance for Ignored Guide Items (Minutes)","0",1440)]),
+        ("File Browser Settings",[
+            ToggleSetting("filebrowser.showwsplay","Show Play Now Link",true),
+            new("filebrowser.dirsattop","Directories Shown At","1",Choices:["Bottom","Top"]),
+            new("filebrowser.masks","Show Extensions",State.Masks)]),
+        ("Server Settings",[
+            new("server.kbled","Keyboard LED Control","0",Choices:["Disabled","Enabled"]),
+            new("schedule.wake.system","Seconds for system wake up","120",3600)]),
+        ("Security Settings",[
+            ToggleSetting("security.captcha","Use security CAPTCHA"),
+            new("security.highsecurity","Limit high security settings","0",Choices:["Localhost Only"]),
+            new("security.accesslog","Log access requests","0",Choices:["Disabled","Enabled"]),
+            new("security.authentication","Authentication","0",Choices:["Access key","Access key and password"]),
+            new("security.username","Authentication Username"),
+            new("security.password","Authentication Password")])];
+    static string Choice(Setting item,int i)=>item.Key=="capture.capturefailedtimeout"?((i+1)*60).ToString("000"):i.ToString();
+    string GeneralPage()
+    {
+        var html=new StringBuilder();
+        var s=S;
+        foreach(var section in General)
+        {
+            html.Append($"<tr><td colspan='3' style='border:1px solid white'><span class='areaTitle'>{section.title}</span></td></tr>");
+            foreach(var item in section.rows)
+            {
+                var key=item.Key;
+                var value=s.Get(key,item.Default);
+                if(key=="schedule.buffer.end.epg"&&s.Get("schedule.padding.version")!="2") value="0";
+                string input=item.Choices!=null?"<select name='"+key+"'>"+string.Concat(item.Choices.Select((v,i)=>Option(Choice(item,i),v,Choice(item,i)==value)))+"</select>":
+                    key=="security.password"?"<input type='password' name='security.password' autocomplete='new-password' placeholder='Leave blank to keep current password' size='50'>":
+                    item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
+                    $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
+                var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?$"<img src='/images/help.png' width='24' height='24' style='cursor:pointer' onclick=\"showHelp('{key}')\" alt='Help'>":"";
+                html.Append($"<tr><td align='left'>{item.Label}</td><td>{input}</td><td>{help}</td></tr>");
+            }
+        }
+        if(s.On("security.captcha"))
+        {
+            int a=RandomNumberGenerator.GetInt32(2,40),b=RandomNumberGenerator.GetInt32(2,40);
+            string proof=State.Seal($"general:{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}:{a+b}");
+            html.Append(Row($"Security check — {a} + {b} =",$"<input name='answer' required size='6'><input type='hidden' name='challenge' value='{H(proof)}'>"));
+        }
+        return Template("serverproperties",("usingCAPTCHA","false"),("properties",html));
+    }
+    void SaveGeneral()=>store.Update(s=>{
+        if(s.On("security.captcha"))
+        {
+            var parts=State.Reveal(Q("challenge")).Split(':');
+            if(parts.Length!=3||parts[0]!="general"||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-long.Parse(parts[1]) is <0 or >900||parts[2]!=Q("answer").Trim())
+                throw new InvalidDataException("Incorrect or expired security check. Reload General Options.");
+        }
+        var settings=new List<(string,string)>();
+        foreach(var item in General.SelectMany(g=>g.rows))
+        {
+            string key=item.Key,v=Q(key).Trim();
+            if(item.Choices!=null&&!Enumerable.Range(0,item.Choices.Length).Any(i=>Choice(item,i)==v)) throw new InvalidDataException("Check "+item.Label);
+            if(item.Max>0) v=Number(key,item.Min,item.Max).ToString();
+            if(key=="security.password")
+            {
+                if(Q(key)=="") continue;
+                v=State.Seal(Q(key));
+            }
+            if(key.EndsWith(".path.details"))
+            {
+                if(v==""||v.Equals("none",StringComparison.OrdinalIgnoreCase)) v="none";
+                else if(v.Equals("same",StringComparison.OrdinalIgnoreCase)) v="same";
+                else if(!State.Local(v)) throw new InvalidDataException("Choose a local folder, same or none for "+item.Label);
+            }
+            settings.Add((key,v));
+        }
+        var next=s.SetOptions(settings.ToArray()).SetOptions(("schedule.padding.version","2"));
+        if(s.Get("schedule.padding.version")!="2" && next.Int("schedule.buffer.end.epg")==0 &&
+           next.Int("schedule.buffer.end")==s.Int("schedule.buffer.end",10) && s.Int("schedule.buffer.end.epg",10)!=next.Int("schedule.buffer.end"))
+            next=next.SetOptions(("schedule.padding.version","1"),("schedule.buffer.end.epg",s.Int("schedule.buffer.end.epg",10).ToString()));
+        if(next.On("security.authentication")&&(next.Get("security.username")==""||next.Get("security.password")==""))
+            throw new InvalidDataException("Enter a username and password before enabling authentication.");
+        return next;
+    });
+}
+
+partial record State
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (bool Enabled,string User,string Password) WebCredentials=>(On("security.authentication"),Get("security.username"),Get("security.password"));
+    public bool VerifyWebLogin(HttpRequest request)
+    {
+        var login=WebCredentials;
+        if(!login.Enabled) return true;
+        if(login.User==""||login.Password==""||Uri.UnescapeDataString(request.Headers["X-TVSP-User"].ToString())!=login.User) return false;
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(Uri.UnescapeDataString(request.Headers["X-TVSP-Password"].ToString())),
+            Encoding.UTF8.GetBytes(Reveal(login.Password)));
+    }
+}
+static class AccessLog
+{
+    static readonly object Gate=new();
+    public static void Record(HttpRequest req)
+    {
+        var file=Path.Combine(Store.Root,"access.log");
+        lock(Gate)
+        {
+            try
+            {
+                if(new FileInfo(file) is {Exists:true,Length:>5242880}) File.Move(file,file+".old",true);
+                File.AppendAllText(file,$"{DateTimeOffset.Now:O} {req.Method} {Uri.EscapeDataString(req.Path.Value??"")}\r\n");
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine(e.Message); }
+        }
+    }
+}

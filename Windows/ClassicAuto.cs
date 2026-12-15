@@ -31,11 +31,11 @@ sealed partial class Classic
                 var rule=rules.ElementAtOrDefault(index);
                 var show=Action=="14"?Current():null;
                 var title=show?.Title??rule?.Title??"";
-                var channel=show?.Channel??rule?.Channel??"";
+                var channel=show!=null?(state.Get("schedule.aachan","1")=="1"?show.Channel:"*"):rule?.Channel??"";
                 var initial="<tr><td><strong>Match List</strong></td><td><input name='title' required list='names' value='"+H(title)+"'><datalist id='names'>"+Options(names)+"</datalist></td></tr>"+
                     Row("Channel","<select name='channel'>"+Option("*","All channels",channel=="*")+Options(state.Channels.Keys.Order(),channel)+"</select>");
-                return Html(Template("epg-auto-addform",("initialMatchList",initial),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
-                    ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:30),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
+                return Html(Template("epg-auto-addform",("exists",$"<label><input type='checkbox' name='noRepeat' {Checked(rule?.ExcludeRepeats??state.On("schedule.aarpt"))}>Exclude repeats</label>"),("initialMatchList",initial),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
+                    ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:state.KeepDefault),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
                     ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
             case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
@@ -43,7 +43,7 @@ sealed partial class Classic
                     if(index>=0) edited.RemoveAt(index);
                     if(Action=="04")
                     {
-                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"),true,N("captype",-1),Q("namePattern","default"),N("path",-1),Q("task"),Retention());
+                        var r=new Rule(Q("channel"),Q("title").Trim(),N("startbuffer"),N("endbuffer"),true,N("captype",-1),Q("namePattern","default"),N("path",-1),Q("task"),Retention(),Flag("noRepeat"));
                         if(r.Channel!="*"&&!s.Channels.ContainsKey(r.Channel) || r.Title=="" || r.Before is <0 or >720 || r.After is <0 or >720)
                             throw new InvalidDataException("Check channel, title and buffers.");
                         edited.Insert(index<0?edited.Count:index,r);
@@ -70,7 +70,7 @@ sealed partial class Classic
                     var bytes=data.ToArray();
                     bool xml=upload.FileName.EndsWith(".xml",StringComparison.OrdinalIgnoreCase);
                     if(!xml&&matches&&bytes.FirstOrDefault()=='[') bytes=JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(Decode<List<string>>(bytes),new()));
-                    if(!xml&&!matches) bytes=JsonSerializer.SerializeToUtf8Bytes(new AutoBackup(Decode<List<Rule>>(bytes),state.Ignored));
+                    if(!xml&&!matches) bytes=JsonSerializer.SerializeToUtf8Bytes(new AutoBackup(Decode<List<Rule>>(bytes),state.Ignored,state.IgnoredShows));
                     var next=ApplyPart(state,matches?"MatchList":"AutoAdd",bytes,xml,[]);
                     ValidateBackup(next);
                     store.Update(x=>ReferenceEquals(x,state)?next:throw new InvalidOperationException("Settings changed, retry import."),true);

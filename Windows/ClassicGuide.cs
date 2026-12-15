@@ -36,11 +36,12 @@ sealed partial class Classic
             var stop=s.End>end?end:s.End.LocalDateTime;
             tv.Add(new XElement("programme",A("channel",s.Channel),A("start",start.ToString("yyyyMMddHHmmss")),
                 new XElement("title",s.Title),new XElement("sub-title",s.Subtitle),new XElement("category",s.Category),
-                new XElement("desc",s.Description),new XElement("detailsUrl",Details(s)),new XElement("ignored",state.Ignored.Contains(Key(s))?1:0),
+                new XElement("desc",s.Description),new XElement("detailsUrl",Details(s)),new XElement("ignored",state.IsIgnored(s)?1:0),
                 new XElement("length",Math.Max(1,Minutes(stop-start)))));
         }
         foreach(var job in state.Jobs.Where(j=>j.Start<end && j.End>day))
         {
+            if(!state.On("epg.showunlinked")&&(job.FromGuide||job.Repeat==5)&&!shows.Any(p=>state.SameProgramme(job.Show,p))) continue;
             var start=job.Start<day?day:job.Start.LocalDateTime;
             var stop=job.End>end?end:job.End.LocalDateTime;
             int code=job.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed"=>5,_=>0};
@@ -71,7 +72,7 @@ sealed partial class Classic
                 var text=N("typeMatch") switch {1=>s.Title,2=>s.Subtitle,3=>s.Description,4=>s.Actors,_=>s.Title+" "+s.Subtitle+" "+s.Description};
                 return (channel=="any"||s.Channel==channel) && (cat=="any"||s.Category==cat) &&
                     (lo<=hi?time>=lo && time<=hi:time>=lo || time<=hi) &&
-                    (N("ignored",2)==2 || S.Ignored.Contains(Key(s))==(N("ignored")==1)) &&
+                    (N("ignored",2)==2 || S.IsIgnored(s)==(N("ignored")==1)) &&
                     text.Contains(kw,StringComparison.OrdinalIgnoreCase);
             }).ToList();
             result.Append($"Your quick search for ({H(kw)}) returned {matches.Count} results.<p>");
@@ -100,7 +101,7 @@ sealed partial class Classic
     {
         string Field(string label,string text)=>$"<tr><td style='border: 1px solid #FFFFFF;' align='right' valign='top'><b>{label}:</b></td><td>{H(text)}</td></tr>";
         var args=Args(s);
-        var ignored=S.Ignored.Contains(Key(s));
+        var ignored=S.IsIgnored(s);
         var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
             Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+" | "+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
         var search=S.Get("guide.search.url").Replace("$TITLE",U(s.Title)).Replace("$SUB",U(s.Subtitle)).Replace("$CAT",U(s.Category));
@@ -122,10 +123,10 @@ sealed partial class Classic
             case "06":return Html(Programme(Current()));
             case "add":
                 var show=Current();
-                return Change(Sch,()=>store.Update(s=>show.End>DateTimeOffset.Now?s.Add(show,s.Int("schedule.buffer.start",5),s.Int("schedule.buffer.end.epg",10)):throw new InvalidDataException("Programme has ended.")));
+                return Change(Sch,()=>store.Update(s=>show.End>DateTimeOffset.Now?s.AddGuide(show):throw new InvalidDataException("Programme has ended.")));
             case "26":
                 var item=Current();
-                return Change(Details(item),()=>store.Update(s=>s with {Ignored=Toggle(s.Ignored,Key(item))}));
+                return Change(Details(item),()=>store.Update(s=>s.ToggleIgnored(item)));
             case "03":if(!post) return Change("/",()=>{}); await guide.Fetch(); return Go("/");
             case "04":
                 return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select((k,i)=>Row(H(k.Value),H(k.Key),

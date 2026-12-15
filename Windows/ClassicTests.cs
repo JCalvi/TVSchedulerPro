@@ -18,6 +18,12 @@ sealed partial class Classic
                     throw new Exception("Missing classic HTML: "+v);
             }
             Check(ui.Status(),"TV Scheduler Pro System Status","/images/logo.png","No running captures","No pending schedules","No EPG items");
+            var general=ui.GeneralPage();
+            foreach(var section in General)
+            {
+                Check(general,section.title);
+                foreach(var setting in section.rows) Check(general,setting.Key);
+            }
             Check(ui.Calendar(),"calendarTitle","calendarToday");
             Check(ui.ScheduleList(),"No Schedule Items","Show Overlaps");
             Check(Raw("settings"),"System Options and Settings");
@@ -25,6 +31,17 @@ sealed partial class Classic
             var show=new Show("ABC & One","News <live>",now.AddMinutes(-1),now.AddMinutes(29),"Studio");
             guide.Shows.Add(show);
             db.Update(s=>(s with {Channels=new(){[show.Channel]=new Channel(show.Channel,226500,7,1,2,3,1,2)}}).Add(show,0,0));
+            var config=(db.Current with {Jobs=[]}).SetOptions(("schedule.padding.version","2"),("schedule.buffer.end","9"),
+                ("schedule.buffer.end.epg","3"),("guide.item.igmatch.inexact","1"),("guide.item.igtol.start","2"),
+                ("capture.path.details","same"),("capture_epnfo.path.details","same"),("capture_tvnfo.path.details","same"));
+            var longShow=show with {End=show.Start.AddMinutes(130)};
+            var timer=config.AddGuide(longShow).Jobs.Single();
+            if(timer.After!=15||timer.Before!=5||!config.ToggleIgnored(show).IsIgnored(show with {Title=show.Title+" Extended",
+                Start=show.Start.AddMinutes(1),End=show.End.AddMinutes(1)})) throw new Exception("Guide options");
+            config.SaveDetails(timer with {File=Path.Combine(temp.FullName,"sample.ts")},NullLogger.Instance);
+            foreach(var f in new[]{"sample.ts.xml","sample.nfo","tvshow.nfo"})
+                System.Xml.Linq.XElement.Load(Path.Combine(temp.FullName,f));
+            Console.WriteLine("General settings, EPG padding, ignored title tolerances and XML/NFO output passed");
             Check(ui.Status(),"News &lt;live&gt;","ABC%20%26%20One");
             Check(ui.Grid(),"News &lt;live&gt;","/css/category.css","showTitle");
             Check(ui.ScheduleList(),"Pending Schedules","News &lt;live&gt;");

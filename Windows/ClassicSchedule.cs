@@ -87,7 +87,7 @@ sealed partial class Classic
             ("duration",job==null?S.Int("schedule.duration",1):Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
             ("channels",string.Concat(S.Channels.Keys.Order().Select(c=>Radio("channel",c,c,c==job?.Show.Channel)))),
             ("item_type",string.Concat(Kinds.Select((k,i)=>Radio("type",i,k,(job?.Repeat??0)==i)))),
-            ("item_captype",modes),("keepfor",job?.KeepDays>0?job.KeepDays:30),("adtrue",Checked(job?.KeepDays>0)),("tasks",TaskChoices(job?.TaskName??"")),
+            ("item_captype",modes),("keepfor",job?.KeepDays>0?job.KeepDays:S.KeepDefault),("adtrue",Checked(job?.KeepDays>0)),("tasks",TaskChoices(job?.TaskName??"")),
             ("pattern",PatternChoices(job?.Pattern??"default")),("CapturePaths",paths));
     }
     void Save()

@@ -14,7 +14,7 @@ sealed partial class Classic
     };
     record MatchBackup(List<string> Names,Dictionary<string,List<Criterion>> Criteria);
     record SetupBackup(string Folder,Dictionary<string,string> Values,int Hours,bool Delete);
-    record AutoBackup(List<Rule> Rules,List<string> Ignored);
+    record AutoBackup(List<Rule> Rules,List<string> Ignored,List<Show>? Shows=null);
     string[] SelectedGroups()
     {
         var selected=Groups.Keys.Where(k=>Q(k)=="true").ToArray();
@@ -32,7 +32,7 @@ sealed partial class Classic
             object part=key switch {
                 "Channels"=>s.Channels.Values.ToArray(),"DeviceSelection"=>s.Tuners,"ChannelMapping"=>s.Mapping,
                 "WatchList"=>s.Watch,"MatchList"=>new MatchBackup(s.Matches,s.Criteria),
-                "AutoAdd"=>new AutoBackup(s.Rules,s.Ignored),"Tasks"=>s.Tasks,"AgentMapping"=>s.Agents,
+                "AutoAdd"=>new AutoBackup(s.Rules,s.Ignored,s.IgnoredShows),"Tasks"=>s.Tasks,"AgentMapping"=>s.Agents,
                 "SystemProp"=>new SetupBackup(s.Folder,s.Options,s.HistoryHours,s.DeleteHistory),
                 "Schedules"=>s.Jobs,"AuthSettings"=>State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),
                 _=>throw new InvalidDataException()
@@ -88,7 +88,7 @@ sealed partial class Classic
             case "AutoAdd":
                 var auto=old?new AutoBackup(RulesXml(data),[]):Decode<AutoBackup>(data);
                 if(auto.Rules.Any(r=>string.IsNullOrWhiteSpace(r.Title)||r.Before is <0 or >720||r.After is <0 or >720)) throw new InvalidDataException("Invalid rule.");
-                return s with {Rules=auto.Rules,Ignored=auto.Ignored??throw new InvalidDataException()};
+                return s with {Rules=auto.Rules,IgnoredShows=auto.Shows??[],Ignored=auto.Ignored??throw new InvalidDataException()};
             case "Schedules":
                 var jobs=old?new Legacy(data).Timers():Decode<List<Job>>(data);
                 if(old) jobs.RemoveAll(j=>j.End<=DateTimeOffset.UtcNow);
@@ -105,6 +105,7 @@ sealed partial class Classic
                 var map=setup.Values;
                 if(old)
                 {
+                    map["schedule.padding.version"]="2";
                     map["email.server.address"]=map.GetValueOrDefault("email.server",map.GetValueOrDefault("email.server.address",""));
                     foreach(var k in State.Secrets) if(map.TryGetValue(k,out var value)) map[k]=State.Seal(value);
                 }
@@ -115,6 +116,11 @@ sealed partial class Classic
                 // Only authenticated settings from this installation can reactivate unattended operations.
                 if(!trusted)
                 {
+                foreach(string key in new[]{"security.username","security.password","security.authentication","security.accesslog","security.captcha","server.kbled"})
+                {
+                    map.Remove(key);
+                    if(s.Options.TryGetValue(key,out var existing)) map[key]=existing;
+                }
                 foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled").ToList()) map[k]="0";
                 notes.Add("Review automatic email, guide downloads and space cleanup before enabling them again.");
                 }
@@ -196,7 +202,7 @@ sealed partial class Classic
     }
     static void ValidateBackup(State next)
     {
-        if(next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
+        if(next.IgnoredShows.Any(p=>p?.Title==null||p.Channel==null)||next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
            next.Rules.Any(r=>r.Channel==null||r.TaskName==null||r.Pattern==null)||next.Tasks.Values.Any(t=>t?.Command==null)||
            next.Agents.Values.Concat(next.Mapping.Values).Concat(next.Watch).Concat(next.Matches).Concat(next.Ignored).Any(v=>v==null))
             throw new InvalidDataException("Incomplete backup data.");

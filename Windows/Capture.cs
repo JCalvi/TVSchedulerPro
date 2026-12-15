@@ -136,10 +136,11 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
         _=TaskQueue.Start(store,config.Get("tasks.pretask"));
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
+        else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
         var path=config.RecordingPath(store,j,ext);
         if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
-        store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path} : x);
+        store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
         var consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
         active.Add(j.Id,new(feed,consumer));
         _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"));
@@ -160,6 +161,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
             if(j.Status!="Recording") continue;
             var state=store.Current;
+            if(ok) state.SaveDetails(j,log);
             if(ok)
             {
                 var file=new FileInfo(j.File);
@@ -184,13 +186,15 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 store.Set(j.Id,x=>x.Pending ? x with {Status="Missed"} : x);
                 continue;
             }
+            if(j.RetryAt>DateTimeOffset.UtcNow) continue;
             try { await Start(j,ct); }
             catch(Exception e) when (!ct.IsCancellationRequested)
             {
                 Mail.Notify(store.Current,"onwarning",e.Message);
                 _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
                 log.LogError(e,"Cannot record {Title}",j.Show.Title);
-                store.Set(j.Id,x=>x.Pending ? x with {Status="Failed",Error=e.Message} : x);
+                var retry=DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(store.Current.Int("capture.capturefailedtimeout",60),60,240));
+                store.Set(j.Id,x=>x.Pending ? x with {Status=retry<x.End?"Waiting":"Failed",RetryAt=retry,Error=e.Message} : x);
             }
             finally { await ReleaseUnused(); }
         }
@@ -201,10 +205,11 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         {
             using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
             using var wake=new WakeTimer(log);
+            using var indicators=new CaptureIndicators(log);
             do
             {
                 await access.WaitAsync(ct);
-                try { wake.Refresh(store.Current); await Tick(ct); }
+                try { wake.Refresh(store.Current); await Tick(ct); indicators.Update(store.Current.On("server.kbled"),active.Count); }
                 catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Scheduler tick failed"); }
                 finally { access.Release(); }
             } while(await timer.WaitForNextTickAsync(ct));

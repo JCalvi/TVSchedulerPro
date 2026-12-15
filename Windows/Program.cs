@@ -29,9 +29,15 @@ using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestRes
 var page=reader.ReadToEnd();
 var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var accessVersion=store.Current.Access;
+var credentials=store.Current.WebCredentials;
 app.Use(async (ctx,next)=>{
     lock(store)
     {
+        if(credentials!=store.Current.WebCredentials)
+        {
+            credentials=store.Current.WebCredentials;
+            session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        }
         if(accessVersion!=store.Current.Access)
         {
             accessVersion=store.Current.Access;
@@ -46,14 +52,17 @@ app.Use(async (ctx,next)=>{
     var path=req.Path.Value ?? "";
     if(HttpMethods.IsGet(req.Method) && Classic.Asset(path) is IResult asset)
     { await asset.ExecuteAsync(ctx); return; }
-    if(req.Headers["X-TVSP"].ToString()!=token)
+    var settings=store.Current;
+    if(settings.On("security.accesslog")) AccessLog.Record(req);
+    bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
+    if(!headerAuth)
     {
-        if(req.Cookies["tvsp-session"]!=session)
+        if(path=="/session"||req.Cookies["tvsp-session"]!=session)
         {
             if(HttpMethods.IsGet(req.Method) && Classic.IsPage(path))
             {
                 ctx.Response.ContentType="text/html; charset=utf-8";
-                await ctx.Response.WriteAsync(Classic.Login);
+                await ctx.Response.WriteAsync(Classic.LoginPage(settings.On("security.authentication")));
                 return;
             }
             ctx.Response.StatusCode=401;

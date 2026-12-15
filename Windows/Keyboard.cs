@@ -175,7 +175,7 @@ sealed partial class Classic
             new XElement(auto?"capturePaths":"capturePath",A("value",job?.PathIndex??rule?.PathIndex??-1),S.Paths.Prepend("AutoSelect").Select((v,i)=>new XElement("option",A("value",i-1),v))),
             KOptions("posttask",job?.TaskName??rule?.TaskName??"",S.Tasks.Keys.Prepend("none")),
             KOptions(auto?"filenamePatterns":"pattern",job?.Pattern??rule?.Pattern??"default",S.Patterns),
-            KNumber("keepfor",days>0?days:30,999,1),new XElement("autoDel",A("value",auto?(days>0?"True":"False"):(days>0?"1":"0"))));
+            KNumber("keepfor",days>0?days:S.KeepDefault,999,1),new XElement("autoDel",A("value",auto?(days>0?"True":"False"):(days>0?"1":"0"))));
         if(rule!=null)
         {
             root.Add(new XElement("start",0),new XElement("show",PageSize),new XElement("referrer",KAuto),
@@ -245,15 +245,15 @@ sealed partial class Classic
             var p=Current();
             string Url(string op)=>KGuide+"?action="+op+"&"+Args(p);
             var date=p.Start.LocalDateTime;
-            var job=S.Jobs.FirstOrDefault(j=>j.Pending&&j.Show.Channel==p.Channel&&j.Show.Start==p.Start);
+            var job=S.Jobs.FirstOrDefault(j=>j.Pending&&j.Show.Channel==p.Channel&&S.SameProgramme(j.Show,p));
             if(Action!="05")
             {
                 if(!post) return ConfirmKey((Action=="add"?"Record ":"Auto-add ")+p.Title+"?",KDetails(p),Url(Action));
                 if(p.End<=DateTimeOffset.Now) throw new InvalidOperationException("Programme has ended.");
                 store.Update(s=>{
                     int before=s.Int("schedule.buffer.start",5);
-                    if(Action=="add") return s.Add(p,before,s.Int("schedule.buffer.end.epg",10));
-                    var rule=new Rule(p.Channel,p.Title,before,s.Int("schedule.buffer.end",10));
+                    if(Action=="add") return s.AddGuide(p);
+                    var rule=new Rule(s.Get("schedule.aachan","1")=="1"?p.Channel:"*",p.Title,before,s.Int("schedule.buffer.end",10),ExcludeRepeats:s.On("schedule.aarpt"));
                     return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now);
                 });
                 return Go(Action=="add"?KSchedule:KAuto);
@@ -287,7 +287,7 @@ sealed partial class Classic
             void Cell(DateTime end,Show? p)
             {
                 if(end<=cursor) return;
-                var job=jobs.FirstOrDefault(j=>j.Show.Start==p?.Start);
+                var job=jobs.FirstOrDefault(j=>p!=null&&state.SameProgramme(j.Show,p));
                 root.Add(new XElement("programme",A("channel",channel),A("start",(p?.Start.LocalDateTime??cursor).ToString("HH:mm")),
                     A("stop",(p?.End.LocalDateTime??end).ToString("HH:mm")),new XElement("title",p?.Title??"No programme"),
                     new XElement("sub-title",p?.Subtitle),new XElement("desc",p?.Description),
@@ -298,6 +298,7 @@ sealed partial class Classic
             }
             foreach(var p in shows[channel]) { Cell(p.Start.LocalDateTime,null); Cell(p.End>to?to:p.End.LocalDateTime,p); }
             Cell(to,null);
+            if(!state.On("epg.showunlinked")) jobs.RemoveAll(j=>(j.FromGuide||j.Repeat==5)&&!shows[channel].Any(p=>state.SameProgramme(j.Show,p)));
             var ends=Enumerable.Repeat(from,4).ToArray();
             foreach(var j in jobs)
             {

@@ -26,7 +26,7 @@ static class Tests
             <stream><id>512</id><type>0</type></stream>
             <stream><id>650</id><type>1</type></stream></item>
             """),226500,7);
-        Check(scan==channel && channel.Mode==2,"legacy XML and scan agree");
+        Check(scan==channel && channel.Mode==-1,"legacy XML and scan agree");
         var now=DateTimeOffset.Parse("2026-12-15T07:00:00Z");
         var state=new State {Channels={{"ABC",channel}}, Rules=[new("ABC","News",2,10)]};
         var guide=Import.Guide(XElement.Parse("""

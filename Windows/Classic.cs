@@ -37,21 +37,28 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         var file=Path.Combine(Root,path[1..]);
         return File.Exists(file) ? Results.File(file,type) : null;
     }
-    public const string Login="""
+    public static string LoginPage(bool auth)=>Login.Replace("<!--credentials-->",auth?
+        "<tr><td>Username</td><td><input id='user' required autocomplete='username'></td></tr><tr><td>Password</td><td><input type='password' required id='password' autocomplete='current-password'></td></tr>":"");
+    const string Login="""
         <html><head><title>TV Scheduler Pro</title><link rel="stylesheet" href="/css/main.css"></head>
         <body><center><br><br><img src="/images/logo.png" align="absmiddle" width="64" height="64">
         <span class="pageTitle"> TV Scheduler Pro</span><br><br>
         <form id="login"><table><tr><td class="itemheading">Access key</td>
-        <td><input id="key" type="password" size="48" autofocus required></td><td><input type="submit" value="Connect"></td></tr></table>
+        <td><input id="key" type="password" size="48" autofocus required></td><td><input type="submit" value="Connect"></td></tr><!--credentials--></table>
         <p>%ProgramData%\TV Scheduler Pro Windows\access.txt</p><p id="error"></p></form></center>
         <script>
         async function connect(key){
-          const result=await fetch('/session',{method:'POST',headers:{'X-TVSP':key}});
+          const headers={'X-TVSP':key};
+          if(document.getElementById('user')){
+            headers['X-TVSP-User']=encodeURIComponent(document.getElementById('user').value);
+            headers['X-TVSP-Password']=encodeURIComponent(document.getElementById('password').value);
+          }
+          const result=await fetch('/session',{method:'POST',headers});
           if(result.ok) location.reload();
-          else document.getElementById('error').textContent='Check the access key.';
+          else document.getElementById('error').textContent='Check your sign-in details.';
         }
         document.getElementById('login').onsubmit=e=>{e.preventDefault();connect(document.getElementById('key').value.trim())};
-        if(sessionStorage.tvsp)connect(sessionStorage.tvsp);
+        if(sessionStorage.tvsp&&!document.getElementById("user"))connect(sessionStorage.tvsp);
         </script></body></html>
         """;
     static string H(object? value)=>WebUtility.HtmlEncode(value?.ToString()??"");

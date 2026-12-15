@@ -18,15 +18,17 @@ sealed partial class Classic
     }
     IEnumerable<FileInfo> RecordingFiles()
     {
+        var masks=S.Get("filebrowser.masks",State.Masks).Split([',',';'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
+            .Select(x=>"."+x.TrimStart('*','.')).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in S.Managed)
         {
             var f=new FileInfo(item.File);
-            if(f.Exists && listed.Add(f.FullName)) yield return f;
+            if(f.Exists && masks.Contains(f.Extension) && listed.Add(f.FullName)) yield return f;
         }
         foreach(var dir in S.Paths.Where(Directory.Exists))
             foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
-                if(f.Extension.ToLowerInvariant() is (".ts" or ".mpg" or ".dvr-ms") && listed.Add(f.FullName)) yield return f;
+                if(masks.Contains(f.Extension) && listed.Add(f.FullName)) yield return f;
     }
     IResult Files()
     {
@@ -43,14 +45,35 @@ sealed partial class Classic
                 return s with {Managed=s.Managed.Where(x=>x!=target).ToList()};
             }));
         }
-        var rows=new StringBuilder();
         var known=S.Managed.ToDictionary(x=>x.File,StringComparer.OrdinalIgnoreCase);
-        foreach(var f in RecordingFiles())
+        if(Action=="play")
         {
-            var link=known.ContainsKey(f.FullName)?Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording"):"";
-            rows.Append(Row(H(f.FullName),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));
+            // Only locally tracked completed recordings may be streamed by the service.
+            if(!S.OnDefaultPlay||!known.TryGetValue(Q("file"),out var entry)) return Results.NotFound();
+            var f=new FileInfo(entry.File);
+            if(!f.Exists||f.LinkTarget!=null||entry.Size!=f.Length||entry.Modified!=f.LastWriteTimeUtc) return Results.NotFound();
+            return Results.File(f.FullName,f.Extension==".ts"?"video/mp2t":"video/mpeg",enableRangeProcessing:true);
         }
-        return Html(Template("FileList",("tableHeader",HeadingRow("Recording","Modified","Size","Action")),("fileList",rows)));
+        var files=RecordingFiles().ToList();
+        var folders=files.Select(f=>f.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        var dir=Q("dir");
+        var links=new StringBuilder();
+        if(dir!="") links.Append(Row($"<a href='{route}'>All recordings</a>","","",""));
+        else foreach(var folder in folders)
+            links.Append(Row($"<a href='?dir={U(folder)}'>{H(folder)}</a>","Folder","",""));
+        var rows=new StringBuilder();
+        foreach(var f in files.Where(f=>dir==""||f.DirectoryName==dir))
+        {
+            string link="";
+            if(known.ContainsKey(f.FullName))
+            {
+                if(S.OnDefaultPlay) link=$"<a href='?action=play&amp;file={U(f.FullName)}'>Play Now</a> ";
+                link+=Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording");
+            }
+            rows.Append(Row(H(f.Name),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));
+        }
+        var list=S.Int("filebrowser.dirsattop",1)==1?links.ToString()+rows:rows.ToString()+links;
+        return Html(Template("FileList",("tableHeader",HeadingRow("Recording","Modified","Size","Action")),("fileList",list)));
     }
     async Task<IResult> SystemPage()
     {
@@ -162,7 +185,7 @@ sealed partial class Classic
                     };
                     store.Update(s=>{
                         var copy=new Dictionary<string,Channel>(s.Channels);
-                        foreach(var c in input) { c.Validate(); copy[c.Name]=c.Mode<0?c with {Mode=2}:c; }
+                        foreach(var c in input) { c.Validate(); copy[c.Name]=c; }
                         if(Action=="11" && Q("oldName")!="" && Q("oldName")!=Q("name"))
                         {
                             if(s.Jobs.Any(j=>j.Pending && j.Show.Channel==Q("oldName"))) throw new InvalidDataException("Channel has pending schedules.");
@@ -187,7 +210,7 @@ sealed partial class Classic
                 return Html(Template("channel-details",("name",H(current.Name)),("chanOldName",H(current.Name)),("frequency",current.Frequency),("bandwidth",current.Bandwidth),
                     ("programid",current.ProgramId),("videopid",current.Video),("audiopid",current.Audio),
                     ("audioType",Option("1","MPEG",current.AudioType==1)+Option("2","AC3",current.AudioType==2)),
-                    ("captureType",string.Concat(Modes.Select((m,i)=>Option(i.ToString(),m,current.Mode==i))))));
+                    ("captureType",Option("-1","AutoSelect",current.Mode==-1)+string.Concat(Modes.Select((m,i)=>Option(i.ToString(),m,current.Mode==i))))));
             case "10":return Results.File(Encoding.UTF8.GetBytes(new XElement("channels",channels.Values.Select(ChannelXml)).ToString()),"application/xml","Channels.xml");
             case "12":return Html(Upload(Template("ImportForm",("title","Import Channels"),("action",Chan+"?action=import"),("usingCAPTCHA","false")),"channels","Channels.xml"));
             default:

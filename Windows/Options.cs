@@ -30,21 +30,13 @@ sealed partial class Classic
         int n=N(key,int.MinValue);
         return n>=min&&n<=max?n:throw new InvalidDataException($"Enter {min} to {max} for {key}.");
     }
-    static readonly (string key,string label,int def,int max)[] General=[
-        ("schedule.buffer.start","Start buffer (minutes)",5,720),
-        ("schedule.buffer.end","End buffer for auto-add (minutes)",10,720),
-        ("schedule.buffer.end.epg","End buffer for EPG schedules (minutes)",10,720),
-        ("schedule.wake.system","Wake before capture (seconds)",120,3600),
-        ("schedule.extend","Extend recording by (minutes)",5,720),
-        ("schedule.duration","Manual recording length (minutes)",1,9999)];
     async Task<IResult> OptionsPage()
     {
         var s=S;
         switch(Action)
         {
-            case "02":return Html(Template("serverproperties",("usingCAPTCHA","false"),("properties",string.Concat(General.Select(p=>
-                Row(p.label,$"<input type='number' min='0' max='{p.max}' required name='{p.key}' value='{s.Int(p.key,p.def)}'>"))))));
-            case "03":return Change(Sys+"?action=02",()=>store.Update(x=>x.SetOptions(General.Select(p=>(p.key,Number(p.key,p.key is "schedule.duration" or "schedule.extend"?1:0,p.max).ToString())).ToArray())));
+            case "02":return Html(GeneralPage());
+            case "03":return Change(Sys+"?action=02",SaveGeneral);
             case "19":return Html(Template("ShowThemes",("agentString",H(agent)),("themeList",Options(Themes,s.Get("path.theme","calvi"))),
                 ("epg_themeList",Options(Sheets,s.Get("path.theme.epg",Sheets[0]))),("themeMappings",string.Concat(s.Agents.Select(p=>
                 Row(H(p.Key),H(p.Value),$"<a href='?action=37&amp;agent={U(p.Key)}'>Remove</a>")))))
