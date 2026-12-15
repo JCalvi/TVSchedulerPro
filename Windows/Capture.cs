@@ -136,6 +136,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
         Directory.CreateDirectory(config.Folder);
         var title=Regex.Replace(j.Show.Title,"[^a-zA-Z0-9 _.-]","_");
+        if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
         var path=Path.Combine(config.Folder,$"{j.Show.Start.LocalDateTime:yyyyMMdd-HHmm} {title[..Math.Min(title.Length,72)]} {Guid.NewGuid():N}.{ext}");
         if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
@@ -144,6 +145,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         active.Add(j.Id,new(feed,consumer));
         store.Set(j.Id,x=>x.Pending ? x with {Status="Recording"} : x);
     }
+    DateTimeOffset nextCleanup;
     async Task Tick(CancellationToken ct)
     {
         foreach(var (id,s) in active.ToArray())
@@ -158,6 +160,12 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
         }
         await ReleaseUnused();
+        store.Update(s=>s.Advance(DateTimeOffset.Now));
+        if(DateTimeOffset.UtcNow>=nextCleanup)
+        {
+            store.Update(s=>s.HistoryHours>0?s.Cleanup(s.HistoryHours*60,s.DeleteHistory,-1):s);
+            nextCleanup=DateTimeOffset.UtcNow.AddMinutes(1);
+        }
         foreach(var j in store.Current.Jobs.Where(j=>j.Pending && j.Start<=DateTimeOffset.UtcNow).OrderBy(j=>j.Start))
         {
             if(active.ContainsKey(j.Id)) continue;

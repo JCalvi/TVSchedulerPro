@@ -1,0 +1,161 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+using System.Xml.Xsl;
+using Microsoft.AspNetCore.StaticFiles;
+
+sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<Task<Dictionary<string,string>>> devices)
+{
+    static readonly string Root=Path.Combine(AppContext.BaseDirectory,"Classic");
+    static readonly FileExtensionContentTypeProvider Types=new();
+    static readonly Lazy<XslCompiledTransform> StatusSheet=new(()=>Sheet("status"));
+    static readonly Lazy<XslCompiledTransform> GridSheet=new(()=>Sheet("epg-Calvi"));
+    static XslCompiledTransform Sheet(string file)
+    {
+        // Only trusted bundled sheets use internal DTD entities. External access is disabled.
+        using var input=XmlReader.Create(Path.Combine(Root,"xsl",file+".xsl"),
+            new XmlReaderSettings {DtdProcessing=DtdProcessing.Parse,XmlResolver=null,MaxCharactersFromEntities=100000});
+        var sheet=new XslCompiledTransform();
+        sheet.Load(input,XsltSettings.Default,null);
+        return sheet;
+    }
+    static string Transform(Lazy<XslCompiledTransform> sheet,XElement xml)
+    {
+        using var reader=xml.CreateReader();
+        using var output=new MemoryStream();
+        sheet.Value.Transform(reader,null,output);
+        return Encoding.UTF8.GetString(output.ToArray()).TrimStart('\ufeff');
+    }
+    public static bool IsPage(string path)=>path is "/" or "/settings.html" or "/config.html" or "/custom-channel.html" or "/windows" || path.StartsWith("/servlet/");
+    public static IResult? Asset(string path)
+    {
+        if(path!="/favicon.ico" && !Regex.IsMatch(path,@"^/(?:images|css|javascript|docs)/[a-zA-Z0-9_+ ./-]+$")) return null;
+        if(path.Contains("..") || !Types.TryGetContentType(path,out var type)) return null;
+        var file=Path.Combine(Root,path[1..]);
+        return File.Exists(file) ? Results.File(file,type) : null;
+    }
+    public const string Login="""
+        <html><head><title>TV Scheduler Pro</title><link rel="stylesheet" href="/css/main.css"></head>
+        <body><center><br><br><img src="/images/logo.png" align="absmiddle" width="64" height="64">
+        <span class="pageTitle"> TV Scheduler Pro</span><br><br>
+        <form id="login"><table><tr><td class="itemheading">Access key</td>
+        <td><input id="key" type="password" size="48" autofocus required></td><td><input type="submit" value="Connect"></td></tr></table>
+        <p>%ProgramData%\TV Scheduler Pro Windows\access.txt</p><p id="error"></p></form></center>
+        <script>
+        async function connect(key){
+          const result=await fetch('/session',{method:'POST',headers:{'X-TVSP':key}});
+          if(result.ok) location.reload();
+          else document.getElementById('error').textContent='Check the access key.';
+        }
+        document.getElementById('login').onsubmit=e=>{e.preventDefault();connect(document.getElementById('key').value.trim())};
+        if(sessionStorage.tvsp)connect(sessionStorage.tvsp);
+        </script></body></html>
+        """;
+    static string H(object? value)=>WebUtility.HtmlEncode(value?.ToString()??"");
+    static string U(string value)=>Uri.EscapeDataString(value).Replace("'","%27");
+    static string Raw(string name)=>File.ReadAllText(Path.Combine(Root,name+".html"));
+    static string Template(string name,params (string key,object? value)[] fields)
+    {
+        var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
+        return Regex.Replace(Raw("templates/"+name),@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
+    }
+    static string Icon(string url,string image,string label,int size=24)=>
+        $"<a class='noUnder' href='{H(url)}'><img src='/images/{image}.png' align='absmiddle' border='0' width='{size}' height='{size}' title='{H(label)}' alt='{H(label)}'></a>";
+    static string Option(string value,string text,bool selected=false)=>$"<option value='{H(value)}' {(selected?"selected":"")}>{H(text)}</option>";
+    static string Options(IEnumerable<string> items,string selected="")=>string.Concat(items.Select(i=>Option(i,i,i==selected)));
+    static string Page(string title,string body)=>"""
+        <html><head><title>TV Scheduler Pro</title><link rel="stylesheet" href="/css/main.css"><script src="/javascript/main.js"></script></head>
+        <body><center><br><br><a href="/"><img border="0" src="/images/logo.png" align="absmiddle" width="64" height="64"></a>
+        <span class="pageTitle"> TV Scheduler Pro</span><br><br><table class="areaHeading"><tr><td><span class="areaTitle">
+        """+H(title)+"</span></td><td align='right'>"+Icon("/","home","Home")+" <a href='/settings.html' class='areaTitle'>System</a></td></tr><tr><td colspan='2'>"+body+"</td></tr></table></center></body></html>";
+    const string Sch="/servlet/ScheduleDataRes", Epg="/servlet/EpgDataRes", Auto="/servlet/EpgAutoAddDataRes",
+                 Sys="/servlet/SystemDataRes", Chan="/servlet/ChannelDataRes";
+    readonly Dictionary<string,string> fields=new(StringComparer.OrdinalIgnoreCase);
+    string Q(string key,string fallback="")=>fields.GetValueOrDefault(key,fallback);
+    int N(string key,int fallback=0)=>int.TryParse(Q(key),out var i)?i:fallback;
+    string Action=>Q("action");
+    State S=>store.Current;
+    Job? Selected=>Guid.TryParse(Q("id"),out var id)?S.Jobs.Find(j=>j.Id==id):null;
+    bool post;
+    static IResult Html(string content)=>Results.Content(content,"text/html; charset=utf-8");
+    static IResult Go(string url)=>Results.Redirect(url);
+    static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
+    public async Task<IResult> Render(HttpContext ctx)
+    {
+        var req=ctx.Request;
+        post=HttpMethods.IsPost(req.Method);
+        foreach(var item in req.Query) fields[item.Key]=item.Value.ToString();
+        if(post && req.HasFormContentType)
+            foreach(var item in await req.ReadFormAsync()) fields[item.Key]=item.Value.ToString();
+        try
+        {
+            return req.Path.Value switch {
+                "/" => Html(Status()),
+                "/settings.html"=>Html(Raw("settings")),
+                "/config.html"=>Html(Raw("config")),
+                "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
+                Sch=>Schedule(),
+                Epg=>Guide(),
+                Sys=>await SystemPage(),
+                Chan=>await Channels(),
+                Auto=>AutoPage(),
+                "/servlet/FileManagementDataRes"=>Html(Files()),
+                "/servlet/ArchiveDataRes"=>Html(Template("ArchiveList",("ArchiveList",Rows(S.Archive,false)))),
+                "/servlet/TaskManagementDataRes"=>Html(Template("TaskList",("taskList","<tr><td>Custom tasks are unavailable in the Windows version.</td></tr>"))),
+                _=>Html(Unavailable())
+            };
+        }
+        catch(Exception e) when(e is ArgumentException or InvalidOperationException or InvalidDataException or IOException or XmlException or FormatException or System.ComponentModel.Win32Exception or OperationCanceledException)
+        { return Html(Page("TV Scheduler Pro",H(e.Message)+"<p><a href='javascript:history.back()'>Back</a></p>")); }
+    }
+    // Preserve the original link appearance without accepting state changes by GET.
+    IResult Change(string destination,Action apply)
+    {
+        if(!post) return Html(Page("Confirm","<form method='post'><input type='submit' value='Confirm'></form>"));
+        apply();
+        return Go(destination);
+    }
+    static XAttribute A(string key,object value)=>new(key,value);
+    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("h",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
+    static long Id(Show show)=>show.Start.ToUnixTimeMilliseconds();
+    static string Details(Show show)=>$"{Epg}?action=06&id={Id(show)}&channel={U(show.Channel)}";
+    static int Minutes(TimeSpan span)=>(int)span.TotalMinutes;
+    string Status()
+    {
+        var now=DateTimeOffset.Now;
+        var state=S;
+        XElement Item(Job j)
+        {
+            var diff=j.Start-now;
+            return new("item",new XElement("id",j.Id),Clock("start",j.Start.LocalDateTime),
+                new XElement("duration",Minutes(j.End-j.Start)),new XElement("name",j.Show.Title),
+                new XElement("channel",j.Show.Channel),new XElement("status",j.Status),
+                new XElement("time_to_action",A("days",diff.Days),A("hours",diff.Hours),A("minutes",diff.Minutes)));
+        }
+        static XElement? Entry(string tag,Show? show)=>show==null?null:new XElement(tag,
+            new XElement("id",Id(show)),new XElement("name",show.Title),Clock("start",show.Start.LocalDateTime),
+            new XElement("duration",Minutes(show.End-show.Start)));
+        var pending=state.Jobs.Where(j=>j.Pending && j.Status!="Recording").OrderBy(j=>j.Start).ToList();
+        var list=new XElement("now_and_next");
+        foreach(var g in guide.Shows.Where(s=>s.End>now).GroupBy(s=>s.Channel))
+        {
+            var name=g.Key;
+            // The original stylesheet inserts the channel directly into a JS string.
+            list.Add(new XElement("channel",A("ws_channel",name),A("url_channel",U(name)),
+                Entry("now",g.FirstOrDefault(x=>x.Start<=now)),Entry("next",g.FirstOrDefault(x=>x.Start>now))));
+        }
+        var free="Path not found";
+        try { free=$"{new DriveInfo(Path.GetPathRoot(state.Folder)!).AvailableFreeSpace/1048576:N0} MB"; }
+        catch(IOException) { }
+        var root=new XElement("status",
+            new XElement("now_running",state.Jobs.Where(j=>j.Status=="Recording").Select(Item)),
+            new XElement("next",pending.TakeWhile(j=>j.Start==pending[0].Start).Select(Item)),list,
+            new XElement("freeSpace",new XElement("drive",A("path",state.Folder),A("free",free))),
+            new XElement("version",A("scheduler",typeof(Classic).Assembly.GetName().Version!.ToString()),A("capture_engine","Windows x64")),
+            Clock("time",now.LocalDateTime));
+        return Transform(StatusSheet,root);
+    }
+}

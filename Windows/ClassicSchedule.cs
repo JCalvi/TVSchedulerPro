@@ -1,0 +1,166 @@
+using System.Text;
+using System.Globalization;
+sealed partial class Classic
+{
+    static readonly string[] Kinds=["Once","Daily","Weekly","Monthly","Week Day","EPG"];
+    static readonly string[] Modes=["TS-Full","DVR-MS","TS-Mux","Cyberlink MpgMux"];
+    static string Radio(string field,object value,string text,bool check)=>
+        $"<label><input type='radio' name='{field}' value='{H(value)}' {(check?"checked":"")}>{H(text)}</label><br>";
+    static string Heading(string title)=>$"<tr><td colspan='9' class='itemheading'>{H(title)}</td></tr>";
+    static string Row(params string[] values)=>"<tr>"+string.Concat(values.Select(v=>$"<td class='itemdata'>{v}</td>"))+"</tr>";
+    static string HeadingRow(params string[] values)=>Row(values).Replace("itemdata","itemheading");
+    static string When(DateTimeOffset time)=>time.LocalDateTime.ToString("hh:mm tt",CultureInfo.InvariantCulture);
+    static bool Running(Job j)=>j.Status is "Starting" or "Recording";
+    string Rows(IEnumerable<Job> items,bool overlaps)
+    {
+        var result=new StringBuilder();
+        int i=0;
+        foreach(var job in items.OrderBy(j=>j.Start))
+        {
+            string Button(string action,string image,string label)=>Icon($"{Sch}?action={action}&id={job.Id}",image,label);
+            string control=Running(job)?Button("09","stop","Stop"):Button("04","delete","Delete");
+            if(job.Pending)
+            {
+                if(!Running(job)) control+=Button("01","edit","Edit");
+                control+=Button("05","+5","Add Time");
+                if(!Running(job)) control+=Button("06","skip","Skip");
+            }
+            var links=Button("07","log","Schedule Log")+" "+Icon($"{Epg}?action=25&id={job.Id}","epg","EPG Link");
+            if(overlaps)
+            {
+                var simultaneous=S.Jobs.Where(j=>j.Pending && j.Start<job.End && j.End>job.Start);
+                var count=simultaneous.Select(j=>S.Channels.GetValueOrDefault(j.Show.Channel)?.Mux).Distinct().Count();
+                links=$"({count}) "+links;
+            }
+            var row=Row(links,H(job.Show.Title),$"<b>{When(job.Start)}</b>",job.Start.LocalDateTime.ToString("ddd, d MMM",CultureInfo.InvariantCulture),
+                Minutes(job.End-job.Start)+"min",H(job.Show.Channel),Kinds[job.Repeat],H(job.Status),control);
+            result.Append(row.Replace("<tr>",i++%2==0?"<tr class='rowHi'>":"<tr class='rowLow'>"));
+        }
+        return result.ToString();
+    }
+    string ScheduleList()
+    {
+        var state=S;
+        bool overlap=N("ShowOverlap")==1;
+        var past=Rows(state.Jobs.Where(j=>!j.Pending),overlap);
+        var future=Rows(state.Jobs.Where(j=>j.Pending),overlap);
+        var toggle=$"<a href='{Sch}{(overlap?"":"?ShowOverlap=1")}' class='noUnder'><img border=0 src='/images/{(overlap?"stop":"log")}.png' align='absmiddle' width='24' height='24'> <span class='areaTitle'>{(overlap?"Hide":"Show")} Overlaps</span></a>";
+        return Template("schedulelist",("OverlapIcon",toggle),
+            ("NoSchedules",state.Jobs.Count==0?Heading("No Schedule Items"):""),
+            ("PastSchedules",past==""?"":Heading("Past Schedules")+past+"<tr><td colspan='9'><br></td></tr>"),
+            ("PendingSchedules",future==""?"":Heading("Pending Schedules")+future),
+            ("deleteAction",Option("0","Archive",!state.DeleteHistory)+Option("1","Delete",state.DeleteHistory)),("deleteAfter",state.HistoryHours));
+    }
+    string Calendar()
+    {
+        var current=Selected?.Start.LocalDateTime??DateTime.Now;
+        var first=new DateTime(N("year",current.Year),N("month",current.Month-1)+1,1);
+        var id=Selected is Job j?"&id="+j.Id:"";
+        string Link(DateTime date,string text)=>$"<a class='infoNav' href='?action=01&month={date.Month-1}&year={date.Year}{id}'>{text}</a>";
+        var html=new StringBuilder("<tr><td class='calendarTitle' colspan='7'>");
+        html.Append(Link(first.AddMonths(-1),"&lt;&lt;")+" "+first.ToString("MMMM yyyy")+" "+Link(first.AddMonths(1),"&gt;&gt;")+"</td></tr>");
+        html.Append("<tr>"+string.Concat("SUN MON TUES WED THUR FRI SAT".Split().Select(d=>$"<td class='calendarweek'>{d}</td>"))+"</tr>");
+        var start=first.AddDays(-(int)first.DayOfWeek);
+        for(var d=start;d<first.AddMonths(1);d=d.AddDays(7))
+        {
+            html.Append("<tr>");
+            for(int i=0;i<7;i++)
+            {
+                var day=d.AddDays(i);
+                var url=$"?action=02&day={day.Day}&month={day.Month-1}&year={day.Year}{id}";
+                if(day.Month!=first.Month) html.Append("<td class='calendarday'>&nbsp;</td>");
+                else html.Append($"<td onclick=\"location.href='{url}'\" class='{(day==current.Date?"calendarToday":"calendarday")}'><a class='noUnder' href='{url}'>{day.Day}</a></td>");
+            }
+            html.Append("</tr>");
+        }
+        return Template("calendar",("calendar",html));
+    }
+    string Edit()
+    {
+        var job=Selected;
+        var start=job?.Start.LocalDateTime??DateTime.Now;
+        var fieldsHtml=string.Concat(new[]{"day","month","year"}.Select(k=>$"<input type='hidden' name='{k}' value='{N(k)}'>"));
+        if(job!=null) fieldsHtml+=$"<input type='hidden' name='id' value='{job.Id}'>";
+        var paths=Radio("path",-1,"AutoSelect",true)+Radio("path",0,S.Folder,false);
+        var modes=Radio("captype",-1,"AutoSelect",(job?.Mode??-1)==-1)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,job?.Mode==i)));
+        return Template("itemdetails",("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
+            ("duration",job==null?1:Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
+            ("channels",string.Concat(S.Channels.Keys.Order().Select(c=>Radio("channel",c,c,c==job?.Show.Channel)))),
+            ("item_type",string.Concat(Kinds.Select((k,i)=>Radio("type",i,k,(job?.Repeat??0)==i)))),
+            ("item_captype",modes),("keepfor",30),("tasks",Radio("task","none","none",true)),
+            ("pattern",Radio("namePattern","default","default",true)),("CapturePaths",paths));
+    }
+    void Save()
+    {
+        var start=new DateTimeOffset(new DateTime(N("year"),N("month")+1,N("day"),N("hour",-1),N("min",-1),0,DateTimeKind.Local));
+        var end=start.AddMinutes(N("duration"));
+        var channel=Q("channel");
+        if(end<=start || end<=DateTimeOffset.Now || N("type") is <0 or >5 || N("captype",-1) is <-1 or >3)
+            throw new InvalidDataException("Check schedule times and type.");
+        if(Q("autoDel")=="true") throw new InvalidDataException("Automatic recording file deletion is unavailable. Clear Auto Deletable to save.");
+        var show=new Show(channel,string.IsNullOrWhiteSpace(Q("name"))?channel:Q("name"),start,end,"");
+        store.Update(s=>{
+            var jobs=s.Jobs.ToList();
+            var id=Guid.TryParse(Q("id"),out var requested)?requested:Guid.NewGuid();
+            if(Q("id")!="" && jobs.RemoveAll(j=>j.Id==id && j.Pending && !Running(j))!=1)
+                throw new InvalidDataException("Schedule is no longer editable.");
+            if(!s.Channels.ContainsKey(channel) || jobs.Any(j=>j.Pending && j.Start==start && j.Show.Channel==channel))
+                throw new InvalidDataException("Unknown channel or duplicate schedule.");
+            jobs.Add(new Job(id,show,0,0,Repeat:N("type"),Mode:N("captype",-1)));
+            return s with {Jobs=jobs};
+        });
+    }
+    IResult Schedule()
+    {
+        var job=Selected;
+        if(Action=="01") return Html(Calendar());
+        if(Action=="02") return Html(Edit());
+        if(Action=="03") return Change(Sch,Save);
+        if(Action=="14") return Change(Sch,()=>store.Update(s=>s with {HistoryHours=Math.Clamp(N("deleteafter"),0,999),DeleteHistory=N("deleteaction")==1}));
+        if(Action=="13") return Change(Sch,()=>store.Update(s=>s.Cleanup(N("older"),N("deleteaction")==1,N("status",-1))));
+        if(job==null) return Html(ScheduleList());
+        return Action switch {
+            "04"=>Change(Sch,()=>store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id || Running(j)).ToList()})),
+            "05"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending?j with {After=j.After+5}:j)),
+            "06"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending && !Running(j)?j with {Status="Skipped"}:j)),
+            "09"=>Change(Sch,()=>store.Set(job.Id,j=>j with {Status="Cancelled"})),
+            "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
+                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",H(job.Status))+Row("File",H(job.File))+Row("Log",H(job.Error))+"</table>"))),
+            "15"=>Results.File(Encoding.UTF8.GetBytes($"{job.Show.Title}\n{job.Status}\n{job.File}\n{job.Error}"),"text/plain","schedule.txt"),
+            _=>Html(ScheduleList())
+        };
+    }
+}
+
+partial record State
+{
+    public State Cleanup(int minutes,bool delete,int status)
+    {
+        var cutoff=DateTimeOffset.Now.AddMinutes(-Math.Max(0,minutes));
+        var expired=Jobs.Where(j=>!j.Pending && (minutes<0 || j.End<cutoff) && status switch {
+            3=>j.Status=="Finished",5=>j.Status is "Failed" or "Missed",1=>j.Status=="Skipped",-1=>true,_=>false
+        }).ToList();
+        if(expired.Count==0) return this;
+        return this with {Jobs=Jobs.Except(expired).ToList(),Archive=delete?Archive:[..Archive,..expired]};
+    }
+    public State Advance(DateTimeOffset now)
+    {
+        var jobs=Jobs;
+        foreach(var j in Jobs.Where(j=>j.Repeat is >=1 and <=4 && !j.Pending))
+        {
+            if(jobs==Jobs) jobs=Jobs.ToList();
+            jobs[jobs.IndexOf(j)]=j with {Repeat=0};
+            if(j.Status=="Cancelled" || !Channels.ContainsKey(j.Show.Channel)) continue;
+            var date=j.Show.Start.LocalDateTime;
+            do
+            {
+                date=j.Repeat switch {2=>date.AddDays(7),3=>date.AddMonths(1),_=>date.AddDays(1)};
+            } while((j.Repeat==4 && date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) ||
+                    new DateTimeOffset(date)+(j.Show.End-j.Show.Start)<=now);
+            var start=new DateTimeOffset(date);
+            if(!jobs.Any(x=>x.Pending && x.Show.Channel==j.Show.Channel && x.Show.Start==start))
+                jobs.Add(new Job(Guid.NewGuid(),j.Show with {Start=start,End=start+(j.Show.End-j.Show.Start)},j.Before,0,Repeat:j.Repeat,Mode:j.Mode));
+        }
+        return jobs==Jobs?this:this with {Jobs=jobs};
+    }
+}

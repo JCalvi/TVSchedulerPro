@@ -1,0 +1,164 @@
+using System.Text;
+using System.Xml.Linq;
+
+sealed partial class Classic
+{
+    static string Upload(string html,string route,string label)
+    {
+        var form=$$"""
+            <center><form onsubmit="sendFile(event)"><label>{{label}} <input type="file" required></label>
+            <input type="submit" value="Import"></form></center>
+            <script>async function sendFile(e){
+              e.preventDefault();
+              const r=await fetch('/{{route}}',{method:'POST',body:e.target.querySelector('input').files[0]});
+              if(r.ok) location.reload(); else alert(await r.text());
+            }</script>
+            """;
+        return html.Replace("</body>",form+"</body>");
+    }
+    string Files()
+    {
+        var rows=new StringBuilder();
+        if(Directory.Exists(S.Folder))
+            foreach(var f in new DirectoryInfo(S.Folder).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
+                rows.Append(Row(H(f.Name),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB"));
+        return Template("FileList",("tableHeader",HeadingRow(H(S.Folder),"Modified","Size")),("fileList",rows));
+    }
+    async Task<IResult> SystemPage()
+    {
+        switch(Action)
+        {
+            case "01":return Results.Text($"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(S)}-{guide.Shows.GetHashCode()}-{DateTime.Now:yyyyMMddHHmm}");
+            case "04":return Html(await Cards());
+            case "13":case "14":case "15":case "16":
+                var found=Action=="13"?await devices():new Dictionary<string,string>();
+                return Change(Sys+"?action=04",()=>store.Update(s=>{
+                    if(s.Jobs.Any(Running)) throw new InvalidOperationException("A capture is running.");
+                    var list=s.Tuners.ToList();
+                    var id=Q("tunerID");
+                    int i=N("tunerID",-1);
+                    if(Action=="13" && found.ContainsKey(id) && !list.Contains(id)) list.Add(id);
+                    else if(i>=0 && i<list.Count)
+                    {
+                        var target=i+(Action=="15"?-1:1);
+                        if(Action=="14") list.RemoveAt(i);
+                        else if(target>=0 && target<list.Count) (list[i],list[target])=(list[target],list[i]);
+                    }
+                    return s with {Tuners=list};
+                }));
+            case "06":return Html(Template("AutoDelItems"));
+            case "08":return Html(ReadOnly("TaskList"));
+            case "19":return Html(ReadOnly("ShowThemes",("agentString","Windows"),("epg_themeList",Option("epg-Calvi.xsl","epg-Calvi.xsl",true)),("themeList",Option("calvi","calvi",true))));
+            case "27":return Html(ReadOnly("CapturePaths",("title","Paths and Names Settings"),("capturePaths",Row(H(S.Folder))),("fileNamePatterns",Row("default")),("AverageDataRate",7000000),("minSpaceSoft",1200),("minSpaceHard",200)));
+            case "41":return Html(ReadOnly("EmailOptions"));
+            case "45":return Html(Upload(ReadOnly("settings-data",("usingCAPTCHA","false")),"legacy","Times.sof or CaptureDevices.sof"));
+            case "02":return Html(ReadOnly("serverproperties",("usingCAPTCHA","false"),("properties",Row("capture.path",H(S.Folder))+Row("sch.autodel.time",S.HistoryHours.ToString()))));
+            case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Operating System",H(Environment.OSVersion))+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
+            default:return Html(Unavailable());
+        }
+    }
+    static string ReadOnly(string template,params (string key,object? value)[] values)=>
+        Template(template,values).Replace("</body>","<script>document.querySelectorAll('form input,form button,form select,form textarea').forEach(e=>{e.disabled=true;e.title='Read only in this build'})</script></body>");
+    async Task<string> Cards()
+    {
+        bool ids=Q("showid")=="true";
+        var selected=S.Tuners;
+        var rows=new StringBuilder($"<tr><td colspan='3' style='border: 1px solid #FFFFFF;'><table width='100%' border='0' cellpadding='0' cellspacing='0'><tr><td><strong>Currently Selected Devices</strong></td><td align='right'><a style='text-decoration:none;color:white;font-size:12px' href='?action=04&showid={(!ids).ToString().ToLowerInvariant()}'>{(ids?"Hide":"Show")} IDs</a></td></tr></table></td></tr>");
+        Dictionary<string,string> detected=[];
+        var error="";
+        try { detected=await devices(); } catch(IOException e) { error=H(e.Message); }
+        for(int i=0;i<selected.Count;i++)
+        {
+            var id=selected[i];
+            string Button(string a,string name,int size)=>Icon($"{Sys}?action={a}&tunerID={i}",name,name,size);
+            rows.Append(Row(i.ToString(),": "+H(detected.GetValueOrDefault(id,id))+(ids?" ("+H(id)+")":"")+(detected.ContainsKey(id)?"":" <img src='/images/exclaim.png' width='22' height='24'>"),Button("14","delete",24)+" "+Button("15","up01",7)+" "+Button("16","down01",7)));
+        }
+        if(selected.Count==0) rows.Append("<tr><td colspan='3'>No devices selected</td></tr>");
+        rows.Append("<tr><td colspan='3'><strong>&nbsp;</strong></td></tr><tr><td colspan='3' style='border: 1px solid white;'><strong>Devices Available But Not Selected</strong></td></tr>");
+        foreach(var (id,name) in detected.Where(d=>!selected.Contains(d.Key)))
+            rows.Append(Row("&nbsp;",H(name),Icon(Sys+"?action=13&tunerID="+U(id),"add","ADD")));
+        if(error!="") rows.Append("<tr><td colspan='3'>"+error+"</td></tr>");
+        return Template("CardSetup",("cardCount",S.Jobs.Count(Running)),("cardList",rows));
+    }
+    static readonly Lazy<Dictionary<string,string>> Stations=new(()=>File.ReadLines(Path.Combine(Root,"stationdata.list"))
+        .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2)).GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim()));
+    string Locations()
+    {
+        var data=Stations.Value;
+        var prefix=Action=="01"?"country.":Action=="02"?$"region.{N("country")}.":$"station.{N("country")}.{N("region")}.";
+        var list=new StringBuilder("<table><tr><td><ul>");
+        foreach(var (key,name) in data.Where(k=>k.Key.StartsWith(prefix) && (Action!="03"||k.Key.EndsWith(".name"))))
+        {
+            if(!int.TryParse(key[prefix.Length..].Split('.')[0],out var i)) continue;
+            var url=Action switch {
+                "01"=>$"?action=02&country={i}",
+                "02"=>$"?action=03&country={N("country")}&region={i}",
+                _=>$"?action=04&freq={data.GetValueOrDefault(prefix+i+".freq")}&band={data.GetValueOrDefault(prefix+i+".band")}"
+            };
+            list.Append($"<li><a href='{H(url)}'>{H(name)}</a></li>");
+        }
+        list.Append("</ul></td></tr></table>");
+        return Action switch {"01"=>Template("channel-countrylist",("countries",list)),"02"=>Template("channel-regionlist",("regions",list)),_=>Template("channel-stationlist",("stations",list))};
+    }
+    static XElement ChannelXml(Channel c)=>new("channel",A("name",c.Name),new XElement("frequency",c.Frequency),
+        new XElement("bandwidth",c.Bandwidth),new XElement("program_id",c.ProgramId),new XElement("video_id",c.Video),
+        new XElement("audio_id",A("type",c.AudioType),c.Audio),new XElement("capture_type",c.Mode));
+    async Task<IResult> Channels()
+    {
+        var channels=S.Channels;
+        switch(Action)
+        {
+            case "01":case "02":case "03":return Html(Locations());
+            case "04":case "08":
+                if(!post) return Html(Page("Channel Scan","<form method='post'><input type='submit' value='Scan'></form>"));
+                var targets=Action=="04"?new[]{(N("freq"),N("band"))}:channels.Values.Select(c=>c.Mux).Distinct().ToArray();
+                var result=new StringBuilder("<form method='post'><input type='hidden' name='action' value='05'><table>");
+                int index=0;
+                foreach(var (frequency,band) in targets)
+                    foreach(var c in await recorder.Scan(frequency,band))
+                        result.Append(Row($"<input type='checkbox' name='channel{index++}' value='{H(ChannelXml(c))}' checked>",H(c.Name),frequency.ToString(),c.ProgramId.ToString()));
+                return Html(Template("channel-scanresult",("scanresult",result+"</table><input type='submit' value='Add Selected'></form>")));
+            case "05":case "11":case "import":
+                return Change(Chan,()=>{
+                    var input=Action switch {
+                        "11"=>new[]{new Channel(Q("name"),N("freq"),N("band"),N("programid"),N("videoid",-1),N("audioid",-1),N("audioType",1),N("captureType",2))},
+                        "05"=>fields.Where(k=>k.Key.StartsWith("channel")).Select(k=>Import.Legacy(XElement.Parse(k.Value))).ToArray(),
+                        _=>Import.Xml(new MemoryStream(Encoding.UTF8.GetBytes(Q("data")))).Elements("channel").Select(Import.Legacy).ToArray()
+                    };
+                    store.Update(s=>{
+                        var copy=new Dictionary<string,Channel>(s.Channels);
+                        foreach(var c in input) { c.Validate(); copy[c.Name]=c.Mode<0?c with {Mode=2}:c; }
+                        if(Action=="11" && Q("oldName")!="" && Q("oldName")!=Q("name"))
+                        {
+                            if(s.Jobs.Any(j=>j.Pending && j.Show.Channel==Q("oldName"))) throw new InvalidDataException("Channel has pending schedules.");
+                            copy.Remove(Q("oldName"));
+                        }
+                        return s with {Channels=copy};
+                    });
+                    guide.Reload();
+                });
+            case "06":return Change(Chan,()=>{
+                store.Update(s=>{
+                    var name=Q("name");
+                    if(s.Jobs.Any(j=>j.Pending && j.Show.Channel==name)) throw new InvalidDataException("Channel has pending schedules.");
+                    var copy=new Dictionary<string,Channel>(s.Channels);
+                    copy.Remove(name);
+                    return s with {Channels=copy,Mapping=s.Mapping.Where(p=>p.Value!=name).ToDictionary(p=>p.Key,p=>p.Value)};
+                });
+                guide.Reload();
+            });
+            case "09":
+                if(!channels.TryGetValue(Q("name"),out var current)) return Go(Chan);
+                return Html(Template("channel-details",("name",H(current.Name)),("chanOldName",H(current.Name)),("frequency",current.Frequency),("bandwidth",current.Bandwidth),
+                    ("programid",current.ProgramId),("videopid",current.Video),("audiopid",current.Audio),
+                    ("audioType",Option("1","MPEG",current.AudioType==1)+Option("2","AC3",current.AudioType==2)),
+                    ("captureType",string.Concat(Modes.Select((m,i)=>Option(i.ToString(),m,current.Mode==i))))));
+            case "10":return Results.File(Encoding.UTF8.GetBytes(new XElement("channels",channels.Values.Select(ChannelXml)).ToString()),"application/xml","Channels.xml");
+            case "12":return Html(Upload(Template("ImportForm",("title","Import Channels"),("action",Chan+"?action=import"),("usingCAPTCHA","false")),"channels","Channels.xml"));
+            default:
+                var rows=string.Concat(channels.Values.OrderBy(c=>c.Name).Select(c=>Row(H(c.Name),c.Frequency.ToString(),c.Bandwidth.ToString(),c.ProgramId.ToString(),
+                    c.Video.ToString(),c.Audio.ToString(),Modes.ElementAtOrDefault(c.Mode)??"AutoSelect",Icon(Chan+"?action=09&name="+U(c.Name),"edit","Edit")+" "+Icon(Chan+"?action=06&name="+U(c.Name),"delete","Delete"))));
+                return Html(Template("channels",("channels",rows)));
+        }
+    }
+}

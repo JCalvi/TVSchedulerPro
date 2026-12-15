@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Xml.Linq;
 using System.Xml;
 
-if(args.Contains("--self-test")) { Tests.Run(); return; }
+if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
 builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
@@ -27,12 +27,31 @@ builder.Services.AddHostedService<Listings>(s=>s.GetRequiredService<Listings>())
 var app=builder.Build();
 using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("TVSchedulerPro.index.html")!);
 var page=reader.ReadToEnd();
+var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 app.Use(async (ctx,next)=>{
     if(ctx.Request.Host.Host!="127.0.0.1") { ctx.Response.StatusCode=403; return; }
     ctx.Response.Headers["Cache-Control"]="no-store";
     ctx.Response.Headers["X-Frame-Options"]="DENY";
-    if(ctx.Request.Path!="/" && ctx.Request.Headers["X-TVSP"].ToString()!=token)
-    { ctx.Response.StatusCode=401; return; }
+    var req=ctx.Request;
+    var path=req.Path.Value ?? "";
+    if(HttpMethods.IsGet(req.Method) && Classic.Asset(path) is IResult asset)
+    { await asset.ExecuteAsync(ctx); return; }
+    if(req.Headers["X-TVSP"].ToString()!=token)
+    {
+        if(req.Cookies["tvsp-session"]!=session)
+        {
+            if(HttpMethods.IsGet(req.Method) && Classic.IsPage(path))
+            {
+                ctx.Response.ContentType="text/html; charset=utf-8";
+                await ctx.Response.WriteAsync(Classic.Login);
+                return;
+            }
+            ctx.Response.StatusCode=401;
+            return;
+        }
+        if(!HttpMethods.IsGet(req.Method) && req.Headers.Origin.ToString()!="http://127.0.0.1:8421")
+        { ctx.Response.StatusCode=403; return; }
+    }
     try { await next(); }
     catch(Exception ex) when (ex is IOException or InvalidDataException or FormatException or XmlException
         or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
@@ -42,7 +61,16 @@ app.Use(async (ctx,next)=>{
         await ctx.Response.WriteAsJsonAsync(new {error=ex.Message});
     }
 });
-app.MapGet("/",()=>Results.Content(page,"text/html"));
+app.MapPost("/session",(HttpContext ctx)=>{
+    if(ctx.Request.Headers["X-TVSP"].ToString()!=token) return Results.Unauthorized();
+    ctx.Response.Cookies.Append("tvsp-session",session,new CookieOptions {
+        Path="/",HttpOnly=true,SameSite=SameSiteMode.Strict });
+    return Results.Ok();
+});
+app.MapGet("/windows",()=>Results.Content(page,"text/html"));
+foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
+    app.MapMethods(route,["GET","POST"], async (HttpContext ctx,Listings guide,Recorder recorder)=>
+        await new Classic(store,guide,recorder,Devices).Render(ctx));
 app.MapGet("/state",()=>store.Current);
 app.MapGet("/tuners",async ()=>await Devices());
 app.MapPost("/tuners",async (string[] ids)=>{

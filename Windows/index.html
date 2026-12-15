@@ -152,6 +152,6 @@ function record(now){
  return change('record',{show:{channel:val('channel'),title:val('title'),start,end,description:''},before:0,after:0,repeat:now?'once':val('repeat'),count:num('count')})
 }
 bind('manual',()=>record(false),'submit');bind('now',()=>record(true))
-if(key)full().catch(report)
+full().catch(report)
 setInterval(()=>{if(!$('app').hidden&&tab==='Schedule')refresh().catch(report)},10000)
 </script></html>

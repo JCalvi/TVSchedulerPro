@@ -12,19 +12,25 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
             throw new InvalidDataException($"Invalid channel {Name}");
     }
 }
-record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description);
+record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="");
 record Rule(string Channel, string Title, int Before, int After);
-record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "")
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
     public DateTimeOffset End => Show.End.AddMinutes(After);
     public bool Pending => Status is "Waiting" or "Recording" or "Starting" or "Conflict";
 }
-record State
+partial record State
 {
     public Dictionary<string,Channel> Channels {get; init;} = new();
     public Dictionary<string,string> Mapping {get; init;} = new();
     public List<Job> Jobs {get; init;} = [];
+    public List<Job> Archive {get;init;}=[];
+    public List<string> Watch {get;init;}=[];
+    public List<string> Ignored {get;init;}=[];
+    public List<string> Matches {get;init;}=[];
+    public int HistoryHours {get;init;}
+    public bool DeleteHistory {get;init;}
     public List<Rule> Rules {get; init;} = [];
     public List<string> Tuners {get; init;} = [];
     public string Folder {get; init;} = Path.Combine(Store.Root,"Recordings");
@@ -43,6 +49,7 @@ record State
         var state = this;
         foreach (var show in shows.Where(s => s.End > now))
         {
+            if(Ignored.Contains(Classic.Key(show))) continue;
             var rule = Rules.Find(r => r.Channel == show.Channel && r.Title.Equals(show.Title,StringComparison.OrdinalIgnoreCase));
             if (rule != null && !state.Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start))
                 state = state.Add(show,rule.Before,rule.After);
@@ -133,7 +140,7 @@ static class Import
             var name=state.Mapping.GetValueOrDefault(id) ?? names.GetValueOrDefault(id) ?? id;
             if (!state.Channels.ContainsKey(name) || x.Attribute("stop")==null || x.Element("title")==null) continue;
             var show=new Show(name,x.Element("title")!.Value,Time((string)x.Attribute("start")!),
-                Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "");
+                Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "", (string?)x.Element("category") ?? "", (string?)x.Element("sub-title") ?? "");
             if(show.End>show.Start) shows.Add(show);
         }
         return shows.OrderBy(s=>s.Start).ToList();

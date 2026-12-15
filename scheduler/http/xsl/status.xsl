@@ -248,7 +248,7 @@ td.rowcol1
       <xsl:attribute name="class">rowcol<xsl:value-of select="position() mod 2"/></xsl:attribute>
       <b>
       <span style="cursor: pointer; cursor: hand;">
-      <xsl:attribute name="onClick">openDetails('/servlet/EpgDataRes?action=06&amp;id=<xsl:value-of select="now/id" />&amp;channel=<xsl:value-of select="@ws_channel" />');</xsl:attribute>
+      <xsl:attribute name="onClick">openDetails('/servlet/EpgDataRes?action=06&amp;id=<xsl:value-of select="now/id" />&amp;channel=<xsl:value-of select="@url_channel" />');</xsl:attribute>
       <xsl:variable name="maxSize" select="75" />
       <xsl:choose>   
       <xsl:when test="string-length(now/name) &lt; $maxSize">
@@ -273,7 +273,7 @@ td.rowcol1
       <xsl:attribute name="class">rowcol<xsl:value-of select="position() mod 2"/></xsl:attribute>
       <b>
       <span style="cursor: pointer; cursor: hand;">
-      <xsl:attribute name="onClick">openDetails('/servlet/EpgDataRes?action=06&amp;id=<xsl:value-of select="next/id" />&amp;channel=<xsl:value-of select="@ws_channel" />');</xsl:attribute>
+      <xsl:attribute name="onClick">openDetails('/servlet/EpgDataRes?action=06&amp;id=<xsl:value-of select="next/id" />&amp;channel=<xsl:value-of select="@url_channel" />');</xsl:attribute>
       <xsl:value-of select="next/name" />
       </span>
       </b>

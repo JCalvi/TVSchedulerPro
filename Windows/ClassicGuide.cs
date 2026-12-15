@@ -1,0 +1,147 @@
+using System.Text;
+using System.Xml.Linq;
+using System.Globalization;
+sealed partial class Classic
+{
+    public static string Key(Show s)=>s.Channel+"|"+Id(s);
+    static string Args(Show s)=>$"id={Id(s)}&channel={U(s.Channel)}";
+    static string GridUrl(DateTimeOffset start)
+    {
+        var d=start.LocalDateTime.AddHours(-6);
+        return $"{Epg}?action=12&year={d.Year}&month={d.Month}&day={d.Day}&scrollto={start.LocalDateTime.Hour}";
+    }
+    string Grid()
+    {
+        var now=DateTime.Now;
+        var date=now.AddHours(-6);
+        var day=new DateTime(N("year",date.Year),N("month",date.Month),N("day",date.Day),6,0,0,DateTimeKind.Local);
+        var end=day.AddDays(1);
+        int scroll=N("scrollto",-2);
+        var tv=new XElement("tv",A("date",day.Day),A("month",day.ToString("MMM")),A("year",day.Year),
+            A("day",day.DayOfWeek),A("scrollto",scroll==-1?now.Hour:scroll));
+        if(now>=day && now<end) tv.Add(new XElement("nowLine",A("hour",now.Hour),A("minute",now.Minute)));
+        var shows=guide.Shows;
+        var state=S;
+        foreach(var d in shows.Select(s=>s.Start.LocalDateTime.AddHours(-6).Date).Distinct().Order())
+        {
+            var name=d==now.Date?"Today":d.ToString("ddd");
+            tv.Add(new XElement("days",A("name",d==day.Date?"("+name+")":name),
+                new XElement("url",$"{Epg}?action=12&year={d.Year}&month={d.Month}&day={d.Day}")));
+        }
+        foreach(var channel in state.Mapping.Values.Concat(shows.Select(s=>s.Channel)).Distinct().Where(state.Channels.ContainsKey))
+            tv.Add(new XElement("channel",new XElement("display-name",channel)));
+        foreach(var s in shows.Where(s=>s.Start<end && s.End>day))
+        {
+            var start=s.Start<day?day:s.Start.LocalDateTime;
+            var stop=s.End>end?end:s.End.LocalDateTime;
+            tv.Add(new XElement("programme",A("channel",s.Channel),A("start",start.ToString("yyyyMMddHHmmss")),
+                new XElement("title",s.Title),new XElement("sub-title",s.Subtitle),new XElement("category",s.Category),
+                new XElement("desc",s.Description),new XElement("detailsUrl",Details(s)),new XElement("ignored",state.Ignored.Contains(Key(s))?1:0),
+                new XElement("length",Math.Max(1,Minutes(stop-start)))));
+        }
+        foreach(var job in state.Jobs.Where(j=>j.Start<end && j.End>day))
+        {
+            var start=job.Start<day?day:job.Start.LocalDateTime;
+            var stop=job.End>end?end:job.End.LocalDateTime;
+            int code=job.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed"=>5,_=>0};
+            tv.Add(new XElement("schedule",A("channel",job.Show.Channel),A("start",start.ToString("yyyyMMddHHmmss")),A("duration",Minutes(stop-start)),
+                new XElement("from_top",Minutes(start-day)),new XElement("id",job.Id),new XElement("itemState",code)));
+            void Link(string name,string action)=>tv.Add(new XElement("actionUrl",A("name",name),A("item_id",job.Id),
+                new XElement("url",$"{Sch}?action={action}&id={job.Id}")));
+            if(Running(job)) Link("S","09"); else Link("D","04");
+            if(job.Pending && !Running(job)) Link("E","01");
+            if(job.Pending) Link("+","05");
+            Link("L","07");
+        }
+        return Transform(GridSheet,tv);
+    }
+    string Search()
+    {
+        var kw=Q("kwMatch");
+        var shows=guide.Shows;
+        var cat=Q("catMatch","any");
+        var channel=Q("chanMatch","any");
+        var lo=N("startHH")*60+N("startMM");
+        var hi=N("endHH",23)*60+N("endMM",59);
+        var result=new StringBuilder();
+        if(Q("search")=="yes")
+        {
+            var matches=shows.Where(s=>{
+                int time=Minutes(s.Start.LocalDateTime.TimeOfDay);
+                var text=N("typeMatch") switch {1=>s.Title,2=>s.Subtitle,3=>s.Description,_=>s.Title+" "+s.Subtitle+" "+s.Description};
+                return (channel=="any"||s.Channel==channel) && (cat=="any"||s.Category==cat) &&
+                    (lo<=hi?time>=lo && time<=hi:time>=lo || time<=hi) &&
+                    (N("ignored")==0 || S.Ignored.Contains(Key(s))==(N("ignored")==1)) &&
+                    text.Contains(kw,StringComparison.OrdinalIgnoreCase);
+            }).ToList();
+            result.Append($"Your quick search for ({H(kw)}) returned {matches.Count} results.<p>");
+            if(matches.Count>0)
+            {
+                result.Append("<span class='areaTitle'>Search Results:</span><br><br><table class='epgSearchResults'><tr><td>Program Name</td><td>Time</td><td>Duration</td><td>Action</td></tr>");
+                foreach(var group in matches.GroupBy(s=>s.Channel))
+                {
+                    result.Append($"<tr><td colspan='4'><span class='areaTitle'>Channel : {H(group.Key)}</span><br></td></tr>");
+                    foreach(var s in group)
+                        result.Append($"<tr><td class='epgSearchResults'>{H(Name(s))}</td><td class='epgSearchResults'>{s.Start.LocalDateTime:ddd d MMM} at {When(s.Start)}</td><td class='epgSearchResults'>{Minutes(s.End-s.Start)}</td><td class='epgSearchResults'>{Popup(s,"Details")} | <a class='infoNav' href='{H(GridUrl(s.Start))}'>EPG</a></td></tr>");
+                }
+                result.Append("</table>");
+            }
+        }
+        string Choices(string key,params string[] texts)=>string.Concat(texts.Select((t,i)=>Option(i.ToString(),t,N(key)==i)));
+        return Template("epg-qsearch",("kwMatch",H(kw)),("result",result),("typeList",Choices("typeMatch","Title, Subtitle or Description","Title","Subtitle","Description")),
+            ("ignoredList",Choices("ignored","Both","Ignored","Not Ignored")),("catList",Option("any","Any")+Options(shows.Select(s=>s.Category).Where(c=>c!="").Distinct().Order(),cat)),
+            ("chanList",Option("any","Any")+Options(S.Channels.Keys.Order(),channel)),("startHH",N("startHH").ToString("00")),("startMM",N("startMM").ToString("00")),
+            ("endHH",N("endHH",23)),("endMM",N("endMM",59)));
+    }
+    static string Name(Show s)=>s.Title+(s.Subtitle==""?"":" ("+s.Subtitle+")");
+    static string Popup(Show s,string text)=>$"<span class='programName' onclick=\"openDetails('{H(Details(s))}')\">{H(text)}</span>";
+    Show Current()=>guide.Shows.FirstOrDefault(s=>s.Channel==Q("channel") && Id(s).ToString()==Q("id"))??throw new InvalidDataException("Programme not found.");
+    string Programme(Show s)
+    {
+        string Field(string label,string text)=>$"<tr><td style='border: 1px solid #FFFFFF;' align='right' valign='top'><b>{label}:</b></td><td>{H(text)}</td></tr>";
+        var args=Args(s);
+        var ignored=S.Ignored.Contains(Key(s));
+        var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
+            Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+" | "+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
+        var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+
+            Field("Name",Name(s))+Field("Time",When(s.Start))+Field("Date",s.Start.LocalDateTime.ToLongDateString())+
+            Field("Duration",Minutes(s.End-s.Start)+" min")+Field("Channel",s.Channel)+Field("Ignored",ignored?"Yes":"No")+
+            (s.Category!=""?Field("Category",s.Category):"")+
+            $"<tr><td style='border:1px solid white' colspan='2'>{H(s.Description)}<br></td></tr></table>";
+        return Template("epg-details",("details",body));
+    }
+    IResult Guide()
+    {
+        switch(Action)
+        {
+            case "12":return Html(Grid());
+            case "22":return Html(Search());
+            case "25":return Go(Selected is Job j?GridUrl(j.Start):Epg+"?action=12");
+            case "06":return Html(Programme(Current()));
+            case "add":
+                var show=Current();
+                return Change(Sch,()=>store.Update(s=>show.End>DateTimeOffset.Now?s.Add(show,5,10):throw new InvalidDataException("Programme has ended.")));
+            case "26":
+                var item=Current();
+                return Change(Details(item),()=>store.Update(s=>s with {Ignored=Toggle(s.Ignored,Key(item))}));
+            case "03":return Change("/",()=>guide.Reload());
+            case "04":
+                return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select(k=>Row(H(k.Value),H(k.Key),Icon(Epg+"?action=remove&id="+U(k.Key),"delete","Remove"))))),
+                    ("wsChannels",Options(S.Channels.Keys.Order())),("epgChannels",Options(guide.Ids.Order())),("warning",H(guide.Error))));
+            case "05":case "remove":
+                return Change(Epg+"?action=04",()=>{
+                    store.Update(s=>{
+                        var map=new Dictionary<string,string>(s.Mapping);
+                        if(Action=="remove") map.Remove(Q("id"));
+                        else if(s.Channels.ContainsKey(Q("wsChannel")) && guide.Ids.Contains(Q("epgChannel"))) map[Q("epgChannel")]=Q("wsChannel");
+                        return s with {Mapping=map};
+                    });
+                    guide.Reload();
+                });
+            case "02":return Html(Template("epg-nownext",("result",string.Concat(guide.Shows.GroupBy(s=>s.Channel).Select(g=>Row(H(g.Key),g.Count().ToString(),H(g.First().Start.LocalDateTime),H(g.Last().End.LocalDateTime)))))));
+            case "16":return Html(Upload(Template("epg-sourceSettings",("usingCAPTCHA","false"),("FileSelected","checked"),("fileDIR",H(Path.Combine(Store.Root,"guide.xml"))),("scheduleHour","00"),("scheduleMin","00")),"guide","XMLTV"));
+            default:return Html(Unavailable());
+        }
+    }
+    static List<string> Toggle(List<string> items,string value)=>items.Contains(value)?items.Where(i=>i!=value).ToList():[..items,value];
+}
