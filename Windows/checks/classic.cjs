@@ -100,6 +100,37 @@ async function verify(){
     await page.fill('input[name=pattern]','%n - %c')
     await submit('form[name=newPattern] input[type=submit]')
     assert.match(await page.innerText('body'),/%n - %c/)
+    assert.match(await page.innerText('body'),/My Program - Chan10/)
+    assert.ok(await page.locator('a[href*="action=30"] img[src="/images/delete.png"]').count())
+    await page.getByText('Add Path',{exact:true}).click()
+    await page.click('#browse')
+    await page.getByText(/Windows picker unavailable/).waitFor()
+    await page.locator('a[href*="action=31&dir="]').first().click()
+    assert.match(await page.inputValue('#capturePath'),/^[A-Z]:\\$/i)
+    // Run the packaged tray on Windows, substituting only the modal dialog.
+    const selected=path.join(data,'Test & Video')
+    fs.mkdirSync(selected)
+    const tray=spawn('powershell.exe',['-NoProfile','-STA','-Command',`
+      $ErrorActionPreference='Stop'
+      $source=Get-Content Windows/dist/win/Tray.ps1 -Raw
+      $source=$source.Replace('(Show-TvspFolder)','($env:TVSP_TEST_FOLDER)').Replace('$picker.Start()', '$picker.Start(); [Console]::WriteLine("ready")')
+      & ([scriptblock]::Create($source))
+    `],{env:{...process.env,TVSP_TEST_FOLDER:selected},stdio:['ignore','pipe','inherit']})
+    try {
+      let ready=false
+      tray.stdout.on('data',b=>{if(b.toString().includes('ready'))ready=true})
+      for(let n=0;n<60&&!ready&&tray.exitCode===null;n++)await wait(200)
+      assert.ok(ready,'Tray did not open its folder pipe')
+      await page.click('#browse')
+      await page.getByText('Select Add Path to save this folder.').waitFor()
+      assert.equal(await page.inputValue('#capturePath'),selected)
+      await submit('form:has(#capturePath) button[type=submit]')
+      assert.equal(page.url(),sys+'27')
+      assert.ok((await page.innerText('body')).includes(selected))
+      assert.match(await page.innerText('body'),/Free: [\d,]+ MB/)
+      assert.ok(await page.locator('a[href*="action=28"] img[src="/images/up01.png"]').count())
+      await capture('CapturePaths')
+    } finally {tray.kill()}
     await page.goto(sys+'08')
     await page.fill('input[name=name]','Preview task')
     await submit('input[value="Add Task"]')
@@ -250,6 +281,9 @@ async function verify(){
     await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
     const matchRow=page.locator('tr').filter({has:page.getByText('Another show',{exact:true})}).last()
     assert.equal(await matchRow.locator('td').first().innerText(),'1')
+    await matchRow.locator('img[src="/images/search.png"]').click()
+    assert.match(await page.innerText('body'),/Your quick search for \(Another show\)/)
+    await page.goBack()
     await matchRow.locator('a[href*="action=08"]').click()
     assert.equal(await page.locator('input[type=checkbox]:checked').count(),7)
     await page.fill('input[name=searchText]','Example*')

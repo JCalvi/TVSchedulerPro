@@ -45,7 +45,8 @@ sealed partial class Classic
                 return Html(Template("epg-matchLists",("title","Epg Match Lists"),("list",
                     string.Concat(names.Select(n=>$"<tr><td nowrap>{uses.GetValueOrDefault(n)}</td><td nowrap>{H(n)}</td><td nowrap align='right'>"+
                         Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete",item:n)+" "+
-                        Icon(Auto+"?action=08&name="+U(n),"edit","Edit criteria")+"</td></tr>")))));
+                        Icon(Auto+"?action=08&name="+U(n),"edit","Edit criteria")+" "+
+                        Icon(Epg+"?action=22&search=yes&typeMatch=1&kwMatch="+U(n),"search","Search guide by title")+"</td></tr>")))));
             case "19":return TextInserter(state);
             case "06":case "deleteMatch":return Change(Auto+"?action=05",()=>store.Update(s=>{
                 var name=Q("name").Trim();

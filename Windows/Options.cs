@@ -67,16 +67,22 @@ sealed partial class Classic
     IResult PathPage()
     {
         var s=S;
+        var now=DateTimeOffset.Now;
+        var example=new Show("Chan10","My Program",now,now.AddHours(1),"","Category","Sub Name");
         string RowsFor(string[] items,string action)=>string.Concat(items.Select((p,i)=>{
-            string Link(string op)=>$"<a href='?action={action}&amp;i={i}&amp;op={op}'>{op}</a> ";
-            return Row(H(p),(i>0?Link("Up"):"")+(i+1<items.Length?Link("Down"):"")+(items.Length>1?Link("Remove"):""));
+            string Link(string op,string image,int size)=>Icon(Sys+$"?action={action}&i={i}&op={op}",image,op,size,p);
+            const string blank="<img src='/images/blank.gif' alt='' width='7' height='7'>";
+            var buttons=items.Length<2?"":Link("Remove","delete",24)+" "+
+                (i>0?Link("Up","up01",7):blank)+" "+(i+1<items.Length?Link("Down","down01",7):blank);
+            var detail=action=="28"?CaptureSpace(p):State.ExpandPattern(p,example);
+            return $"<tr><td nowrap>{H(p)}</td><td nowrap>{H(detail)}</td><td nowrap width='50'>{buttons}</td></tr>";
         }));
         if(Action=="27") return Html(Template("CapturePaths",("title","Capture Paths"),("capturePaths",RowsFor(s.Paths,"28")),
             ("fileNamePatterns",RowsFor(s.Patterns,"30")),("minSpaceSoft",s.Int("capture.minspacesoft",500)),("minSpaceHard",s.Int("capture.minspacehard",100)),
             ("DeleteToFreeSpace",Checked(s.On("capture.deletetofreespace"))),("IncludeThisCapture",Checked(s.On("capture.includecalculatedusage"))),
             ("AverageDataRate",s.Int("capture.averagedatarate",6000000)),("AutoSelectType",Option("0","Most Free Space",!s.On("capture.autoselectmethod"))+Option("1","First With Enough Space",s.On("capture.autoselectmethod"))))
             .Replace("openDetails('/servlet/SystemDataRes?action=31')","location.href='?action=31'"));
-        if(Action=="31"&&!post) return Html(Page("Add capture path","<form method='post'>Local folder <input name='path' size='60' required> <input type='submit' value='Add'></form>"));
+        if(Action=="31"&&!post) return Html(CaptureBrowser());
         return Change(Sys+"?action=27",()=>store.Update(x=>{
             if(Action=="35") return x.SetOptions(("capture.minspacesoft",Number("minSpaceSoft",0,int.MaxValue).ToString()),
                 ("capture.minspacehard",Number("minSpaceHard",0,int.MaxValue).ToString()),("capture.averagedatarate",Number("AverageDataRate",1,int.MaxValue).ToString()),
@@ -87,7 +93,12 @@ sealed partial class Classic
             {
                 var v=Q(path?"path":"pattern").Trim();
                 if(v==""||v.Contains(';')||list.Contains(v,StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException("Enter a unique value.");
-                if(path && (!State.Local(v)||!Directory.Exists(v))) throw new InvalidDataException("Select an existing local directory.");
+                if(path)
+                {
+                    v=CaptureDirectory(v).FullName;
+                    if(list.Any(p=>Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)).Equals(v,StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("This capture path is already listed.");
+                }
                 list.Add(v);
             }
             else

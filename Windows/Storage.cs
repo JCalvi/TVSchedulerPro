@@ -48,12 +48,9 @@ partial record State
         if(Free(folder)<soft) Mail.Notify(this,"freespacelow",folder);
         if(Free(folder)<hard) throw new IOException("Below hard free space limit.");
         var pattern=j.Pattern is "" or "default"?Patterns.FirstOrDefault(v=>v!="default")??"%y%m%d-%h%M %n":j.Pattern;
-        var time=j.Show.Start.LocalDateTime;
         string Segment(string v)
         {
-            var text=Regex.Replace(v,"%[ymdhMnstcD]",m=>m.Value switch {
-                "%n"=>j.Show.Title,"%s"=>j.Show.Subtitle,"%t"=>j.Show.Category,"%c"=>j.Show.Channel,"%D"=>time.ToString("dddd"),
-                "%y"=>time.ToString("yyyy"),"%M"=>time.ToString("mm"),"%m"=>time.ToString("MM"),"%h"=>time.ToString("HH"),_=>time.ToString("dd")});
+            var text=ExpandPattern(v,j.Show);
             text=Regex.Replace(text,"[^a-zA-Z0-9 _.-]","_").Trim(' ','.');
             return text==""?"Recording":text[..Math.Min(text.Length,96)];
         }
@@ -61,5 +58,12 @@ partial record State
         foreach(var part in parts.SkipLast(1)) folder=Path.Combine(folder,part);
         Directory.CreateDirectory(folder);
         return Path.Combine(folder,$"{parts[^1]} {Guid.NewGuid():N}.{extension}");
+    }
+    internal static string ExpandPattern(string pattern,Show show)
+    {
+        var time=show.Start.LocalDateTime;
+        return Regex.Replace(pattern,"%[ymdhMnstcD]",m=>m.Value switch {
+            "%n"=>show.Title,"%s"=>show.Subtitle,"%t"=>show.Category,"%c"=>show.Channel,"%D"=>time.ToString("dddd"),
+            "%y"=>time.ToString("yyyy"),"%M"=>time.ToString("mm"),"%m"=>time.ToString("MM"),"%h"=>time.ToString("HH"),_=>time.ToString("dd")});
     }
 }

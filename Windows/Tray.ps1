@@ -32,11 +32,71 @@ $timer.add_Tick({
         $tray.Text = 'TV Scheduler Pro - Service unavailable'
     }
 })
+# Keep the dialog on this user's STA thread. The recorder only reads the
+# selected path. Waiting for a connection must never block the tray menu.
+function New-TvspFolderPipe {
+    $security = [System.IO.Pipes.PipeSecurity]::new()
+    $security.SetAccessRuleProtection($true,$false)
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+    $security.AddAccessRule([System.IO.Pipes.PipeAccessRule]::new($user,'FullControl','Allow'))
+    $security.AddAccessRule([System.IO.Pipes.PipeAccessRule]::new($system,'Read','Allow'))
+    return [System.IO.Pipes.NamedPipeServerStream]::new("TVSP-Folder-$Port",'Out',1,'Byte','Asynchronous',0,32768,$security)
+}
+function Show-TvspFolder {
+    $dialog = [System.Windows.Forms.FolderBrowserDialog]::new()
+    $owner = [System.Windows.Forms.Form]::new()
+    try {
+        $dialog.Description = 'Choose a local recording folder for TV Scheduler Pro'
+        $owner.ShowInTaskbar = $false
+        $owner.TopMost = $true
+        $owner.Opacity = 0
+        $owner.Show()
+        $owner.Activate()
+        if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+            return $dialog.SelectedPath
+        }
+        return '-'
+    } finally {
+        $dialog.Dispose()
+        $owner.Dispose()
+    }
+}
+$picker = [System.Windows.Forms.Timer]::new()
+$picker.Interval = 250
+$picker.add_Tick({
+    if (!$script:waiting.IsCompleted) { return }
+    $picker.Stop()
+    try {
+        $script:pipe.EndWaitForConnection($script:waiting)
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes((Show-TvspFolder))
+        $script:pipe.Write($bytes,0,$bytes.Length)
+        $script:pipe.WaitForPipeDrain()
+    } catch [System.IO.IOException] {
+        # The browser may have navigated away while the dialog was open.
+    } finally {
+        $script:pipe.Dispose()
+        Start-TvspFolderListener
+    }
+})
+function Start-TvspFolderListener {
+    try {
+        $script:pipe = New-TvspFolderPipe
+        $script:waiting = $script:pipe.BeginWaitForConnection($null,$null)
+        $picker.Start()
+    } catch {
+        if ($script:pipe) { $script:pipe.Dispose() }
+        Write-Warning "Folder picker unavailable. Use the in-page drive list. $_"
+    }
+}
 try {
+    Start-TvspFolderListener
     $tray.Visible = $true
     $timer.Start()
     [System.Windows.Forms.Application]::Run()
 } finally {
+    $picker.Dispose()
+    if ($script:pipe) { $script:pipe.Dispose() }
     $timer.Dispose()
     $tray.Visible = $false
     $tray.Dispose()

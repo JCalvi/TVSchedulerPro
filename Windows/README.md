@@ -10,6 +10,16 @@ Download **TVSchedulerPro-win-x64** from a successful [Windows recorder run](htt
 
 For an existing TVSPWindows service, wait until recording finishes, then stop **TV Scheduler Pro Windows** in Services. Back up the existing application folder and the data in `%ProgramData%\TV Scheduler Pro Windows`. For the first upgrade from a build with loose DLLs or a separate `Runtime` folder, rename the old installation directory (for example to `TVSP Windows.old`) and create a new directory at the original path. Extract the ZIP contents directly there. Copy any custom keyboard themes from the backup if needed. The service executable and registered filter paths stay the same. Keep the old folder for rollback until you have tested a recording. Start the service and open [TV Scheduler Pro](http://127.0.0.1:8421/). The original key remains valid. Do not rerun install.ps1 for this upgrade.
 
+**Choosing recording folders**
+
+Open Paths and Names Settings and choose Add Path. Click a drive and folder in the page, type a local path, or click Browse to use the native Windows dialog with the tray running. Select Add Path to save. The Windows service cannot display a dialog on your desktop directly. Start the optional tray from the installation folder in Windows PowerShell.
+
+```powershell
+powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File ".\win\Tray.ps1"
+```
+
+Use the same local port as the service by appending `-Port 8421` with your configured port. Restart the tray after upgrading. Choose a local folder accessible to the recording service. The picker skips junctions and symbolic links.
+
 The package root contains **TVSchedulerPro.exe** (with its .NET runtime), **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Native runtime libraries are unpacked into the running account's .NET cache at startup. Settings and recordings stay in their existing locations.
 
 The default page uses the original status stylesheet. Select **Schedules → Add New** for the calendar and **Show EPG** for the Calvi grid. **System** opens the original settings menu. The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
