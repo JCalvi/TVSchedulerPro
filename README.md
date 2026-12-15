@@ -3,7 +3,7 @@
 The instructions below apply to the legacy releases.
 
 TV Scheduler Pro JC Build
-Copyright John Calvi 2010-2025.
+Copyright John Calvi 2010-2027.
 Original Code Copyright (c) 2009 Blue Bit Solutions (www.bluebit.com.au)
 
 Version 298+ Requires Java 25 or higher.
