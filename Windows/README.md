@@ -20,7 +20,7 @@ powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File
 
 Use the same local port as the service by appending `-Port 8421` with your configured port. Restart the tray after upgrading. Choose a local folder accessible to the recording service. The picker skips junctions and symbolic links.
 
-The package root contains **TVSchedulerPro.exe** (with its .NET runtime), **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Native runtime libraries are unpacked into the running account's .NET cache at startup. Settings and recordings stay in their existing locations.
+The Windows build compresses the bundled .NET assemblies and omits embedded debug symbols. The service remains self-contained. The package root contains **TVSchedulerPro.exe** (with its .NET runtime), **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Native runtime libraries are unpacked into the running account's .NET cache at startup. Settings and recordings stay in their existing locations.
 
 The default page uses the original status stylesheet. Select **Schedules → Add New** for the calendar and **Show EPG** for the Calvi grid. **System** opens the original settings menu. The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
 

@@ -5,7 +5,7 @@ function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)"
 if (!$HelpersOnly) {
     dotnet run --project TVSchedulerPro.csproj -c Release -- --self-test
     Check-Build
-    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist
+    dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
     Check-Build
     # Kestrel serves Classic files explicitly. No IIS config or static-assets manifest is used.
     foreach ($name in 'web.config','TVSchedulerPro.staticwebassets.endpoints.json') {

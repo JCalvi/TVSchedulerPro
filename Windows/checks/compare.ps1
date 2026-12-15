@@ -1,11 +1,15 @@
 # Optional packaging comparison on a disposable Windows runner after the Edge test.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'Use an isolated GitHub runner' }
-$unbundled = Join-Path $env:RUNNER_TEMP 'TVSP unbundled'
 $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'TVSP cache'
-dotnet publish Windows/TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=embedded -o $unbundled
-if ($LASTEXITCODE) { throw 'Could not publish comparison folder' }
-Copy-Item Windows/dist/win $unbundled -Recurse
+function Publish-Comparison([string]$name,[string[]]$properties) {
+    $folder = Join-Path $env:RUNNER_TEMP "TVSP $name"
+    dotnet publish Windows/TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true @properties -o $folder | Out-Host
+    if ($LASTEXITCODE) { throw "Cannot publish $name" }
+    Copy-Item Windows/dist/win $folder -Recurse
+    Copy-Item Windows/install.ps1 $folder
+    return $folder
+}
 function Measure-Startup([string]$folder) {
     $proc = [Diagnostics.Process]::new()
     $proc.StartInfo.FileName = (Resolve-Path (Join-Path $folder 'TVSchedulerPro.exe')).Path
@@ -30,13 +34,28 @@ function Measure-Startup([string]$folder) {
 function Get-Bytes([string]$folder) {
     (Get-ChildItem $folder -Recurse -File | Measure-Object -Property Length -Sum).Sum
 }
-# Warm up PowerShell's HTTP client. Alternate the order to reduce timing bias.
-try { Invoke-WebRequest http://127.0.0.1:8421/ -TimeoutSec 1 -NoProxy | Out-Null } catch {}
-$folders = @($unbundled,'Windows/dist')
-foreach ($i in 0..5) {
-    foreach ($idx in @(($i % 2), (1 - ($i % 2)))) {
-        $ms = Measure-Startup $folders[$idx]
-        Write-Host "Startup sample $i layout $idx $ms ms"
-    }
+function Compare-Bundle([string]$name,[string]$folder) {
+    $exe = Join-Path $folder 'TVSchedulerPro.exe'
+    Write-Host "Bundle $name exe $((Get-Item $exe).Length) bytes total $(Get-Bytes $folder)"
+    & $exe --self-test
+    if ($LASTEXITCODE) { throw "Self-test failed for $name" }
+    & $exe --helper-test
+    if ($LASTEXITCODE) { throw "Native tools failed for $name" }
+    # Exclude first-run extraction and HTTP client initialisation.
+    $null = Measure-Startup $folder
+    $times = 1..5 | ForEach-Object { Measure-Startup $folder }
+    $median = ($times | Sort-Object)[2]
+    Write-Host "Bundle $name startup ms $times median $median"
 }
-Write-Host "Package bytes folder $(Get-Bytes $folders[0]) bundle $(Get-Bytes $folders[1]) extraction $(Get-Bytes $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR)"
+$baseline = Publish-Comparison 'baseline' @('-p:DebugType=embedded')
+Compare-Bundle 'baseline' $baseline
+Compare-Bundle 'compressed' 'Windows/dist'
+# Never ship the linker experiment from this job. Test it with reflection
+# enabled because the settings and HTTP endpoints use runtime JSON contracts.
+try {
+    $trimmed = Publish-Comparison 'trimmed' @('-p:EnableCompressionInSingleFile=true','-p:DebugType=none',
+        '-p:PublishTrimmed=true','-p:TrimMode=partial','-p:JsonSerializerIsReflectionEnabledByDefault=true')
+    Compare-Bundle 'trimmed' $trimmed
+} catch {
+    Write-Host "Bundle trimmed rejected: $_"
+}
