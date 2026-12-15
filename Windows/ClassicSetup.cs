@@ -16,6 +16,18 @@ sealed partial class Classic
             """;
         return html.Replace("</body>",form+"</body>");
     }
+    IEnumerable<FileInfo> RecordingFiles()
+    {
+        var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var item in S.Managed)
+        {
+            var f=new FileInfo(item.File);
+            if(f.Exists && listed.Add(f.FullName)) yield return f;
+        }
+        foreach(var dir in S.Paths.Where(Directory.Exists))
+            foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
+                if(f.Extension.ToLowerInvariant() is (".ts" or ".mpg" or ".dvr-ms") && listed.Add(f.FullName)) yield return f;
+    }
     IResult Files()
     {
         const string route="/servlet/FileManagementDataRes";
@@ -33,17 +45,11 @@ sealed partial class Classic
         }
         var rows=new StringBuilder();
         var known=S.Managed.ToDictionary(x=>x.File,StringComparer.OrdinalIgnoreCase);
-        var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        void Append(FileInfo f)
+        foreach(var f in RecordingFiles())
         {
-            if(!f.Exists||!listed.Add(f.FullName)) return;
             var link=known.ContainsKey(f.FullName)?Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording"):"";
             rows.Append(Row(H(f.FullName),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));
         }
-        foreach(var file in known.Keys) Append(new FileInfo(file));
-        foreach(var dir in S.Paths.Where(Directory.Exists))
-            foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
-                if(f.Extension.ToLowerInvariant() is ".ts" or ".mpg" or ".dvr-ms") Append(f);
         return Html(Template("FileList",("tableHeader",HeadingRow("Recording","Modified","Size","Action")),("fileList",rows)));
     }
     async Task<IResult> SystemPage()

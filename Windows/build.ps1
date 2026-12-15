@@ -7,6 +7,11 @@ if (!$HelpersOnly) {
     Check-Build
     dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o dist
     Check-Build
+    # Kestrel serves Classic files explicitly. No IIS config or static-assets manifest is used.
+    foreach ($name in 'web.config','TVSchedulerPro.staticwebassets.endpoints.json') {
+        $generated = Join-Path $PSScriptRoot "dist/$name"
+        if (Test-Path -LiteralPath $generated) { Remove-Item -LiteralPath $generated }
+    }
     Copy-Item install.ps1 dist/
     $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win' }
     if ($extra) { throw "Unexpected package files. Use a clean dist directory. $extra" }

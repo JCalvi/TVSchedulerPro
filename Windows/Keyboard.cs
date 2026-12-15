@@ -87,7 +87,16 @@ sealed partial class Classic
     }
     IResult KeyFiles()
     {
-        var files=S.Managed.Where(f=>File.Exists(f.File)).OrderByDescending(f=>f.Modified).ToList();
+        var files=RecordingFiles().OrderByDescending(f=>f.LastWriteTimeUtc).ToList();
+        var managed=S.Managed.Select(f=>f.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if(Action=="info")
+        {
+            var chosen=files.SingleOrDefault(f=>f.FullName.Equals(Q("file"),StringComparison.OrdinalIgnoreCase));
+            if(chosen==null) return Go(KFiles);
+            var options=new List<(string,string)>{("Back",KFiles)};
+            if(managed.Contains(chosen.FullName)) options.Add(("Delete recording",KFiles+"?action=01&file="+U(chosen.FullName)));
+            return Buttons($"{chosen.FullName} — {chosen.Length/1048576:N0} MB — {chosen.LastWriteTime:g}",KFiles,options.ToArray());
+        }
         if(Action=="01")
         {
             if(!post) return ConfirmKey("Delete "+Path.GetFileName(Q("file"))+"?",KFiles,KFiles+"?action=01&file="+U(Q("file")));
@@ -97,8 +106,8 @@ sealed partial class Classic
         int start=Offset(files.Count);
         return Html(KView("kb-showfiles",new XElement("files",A("back",KHome),A("path","Recordings"),A("start",start),A("show",PageSize),
             A("end",Math.Min(files.Count,start+PageSize)),A("total",files.Count),
-            files.Skip(start).Take(PageSize).Select(f=>new XElement("file",new XElement("name",Path.GetFileName(f.File)),
-                new XElement("size",A("units","MB"),f.Size/1048576),new XElement("action",KFiles+"?action=01&file="+U(f.File)))))));
+            files.Skip(start).Take(PageSize).Select(f=>new XElement("file",new XElement("name",f.Name),
+                new XElement("size",A("units","MB"),f.Length/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.FullName)))))));
     }
     IResult KeySchedules()
     {
@@ -124,11 +133,12 @@ sealed partial class Classic
             list.Add(Running(job)?("Stop",Url("stop")):("Delete",Url("delete")));
             return Buttons($"{job.Show.Title} — {job.Show.Channel} {job.Start:g} {job.Status} {job.Error}",KSchedule,list.ToArray());
         }
-        var all=N("filter")==1;
-        var jobs=S.Jobs.Where(j=>all||j.Pending).OrderBy(j=>j.Start).ToList();
+        var past=N("filter")==1;
+        var now=DateTimeOffset.Now;
+        var jobs=S.Jobs.Where(j=>(j.End<now)==past).OrderBy(j=>j.Start).ToList();
         int start=Offset(jobs.Count);
         return Html(KView("kb-schedules",new XElement("schedules",A("start",start),A("show",PageSize),A("total",jobs.Count),
-            A("end",Math.Min(start+PageSize,jobs.Count)),A("filter",all?1:0),jobs.Skip(start).Take(PageSize).Select(j=>
+            A("end",Math.Min(start+PageSize,jobs.Count)),A("filter",past?1:0),jobs.Skip(start).Take(PageSize).Select(j=>
             new XElement("schedule",A("start",j.Start.LocalDateTime.ToString("ddd dd/MM HH:mm")),new XElement("schName",j.Show.Title),
             new XElement("schSubName",j.Show.Subtitle),new XElement("schChannel",j.Show.Channel),new XElement("schDur",Minutes(j.End-j.Start)),
             new XElement("schType",Kinds.ElementAtOrDefault(j.Repeat)),new XElement("schStatus",j.Status),new XElement("itemState",KeyState(j)),
@@ -281,7 +291,7 @@ sealed partial class Classic
                 root.Add(new XElement("programme",A("channel",channel),A("start",(p?.Start.LocalDateTime??cursor).ToString("HH:mm")),
                     A("stop",(p?.End.LocalDateTime??end).ToString("HH:mm")),new XElement("title",p?.Title??"No programme"),
                     new XElement("sub-title",p?.Subtitle),new XElement("desc",p?.Description),
-                    new XElement("length",A("fits",0),Math.Max(1,Minutes(end-cursor))),new XElement("programLength",p==null?0:Minutes(p.End-p.Start)),
+                    new XElement("length",A("fits",p==null?0:(p.Start<from?2:0)+(p.End>to?1:0)),Math.Max(1,Minutes(end-cursor))),new XElement("programLength",p==null?0:Minutes(p.End-p.Start)),
                     new XElement("scheduled",A("state",job==null?-1:KeyState(job)),new XElement("start",job?.Start.ToLocalTime().ToString("HH:mm")),new XElement("stop",job?.End.ToLocalTime().ToString("HH:mm"))),
                     new XElement("showDetails",p==null?KGuide:KDetails(p))));
                 cursor=end;

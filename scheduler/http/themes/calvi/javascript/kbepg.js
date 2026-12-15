@@ -68,6 +68,7 @@ function findSelectedItem()
 function onKeyDownEvent(nKeyCode)
 {
 	var keyCode = nKeyCode.keyCode;
+   if (keyCode >= 33 && keyCode <= 40) nKeyCode.preventDefault();
    //alert(keyCode);
    //scrollTo(0,row*2);
 
@@ -201,9 +202,9 @@ function displayItemDetails(cell)
 	var item_title = document.getElementById("item_Title");
 	var item_time = document.getElementById("item_Time");
 
-	item_details.innerHTML = "<span class='solidTextEPG'>" + cell.getAttribute("desc") + "</span>";
-	item_title.innerHTML = "<span class='solidTextEPG'>" + cell.getAttribute("progName") + "</span>";
-	item_time.innerHTML = "<span class='solidTextEPG'>" + cell.getAttribute("progTime") + "</span>";
+	item_details.replaceChildren(Object.assign(document.createElement("span"), {className:"solidTextEPG", textContent:cell.getAttribute("desc")}));
+	item_title.replaceChildren(Object.assign(document.createElement("span"), {className:"solidTextEPG", textContent:cell.getAttribute("progName")}));
+	item_time.replaceChildren(Object.assign(document.createElement("span"), {className:"solidTextEPG", textContent:cell.getAttribute("progTime")}));
 
 }
 
@@ -342,7 +343,7 @@ function addChannel()
 
    var cell = document.getElementById(row + "-" + col);
 
-   while(cell == null && row < 160)
+   while(cell == null && row < document.querySelectorAll(".epgChannel").length * 5 + 5)
    {
       row++;
       cell = document.getElementById(row + "-" + col);
@@ -405,7 +406,7 @@ function setStartingPoint(where)
 
 function getRowCookie()
 {
-   row = readCookie("EPGrowCookie");
+   row = Number(readCookie("EPGrowCookie")) || 0;
 }
 
 function setRowCookie()

@@ -133,11 +133,12 @@ async function verify(){
     await frame.locator('#item_0').waitFor()
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
-    await frame.locator('[value*="KBScheduleDataRes"]').first().waitFor()
+    await frame.locator('[value*="KBScheduleDataRes"][value*="filter=1"]').first().waitFor()
     await capture('KeyboardSchedules')
     const destinations=['KBEpgDataRes','KBScheduleDataRes','KBEpgItemsRes','KBScheduleDataRes','KBAutoAddRes','KBFileManagerRes','ApplyTransformRes']
     const enter=async()=>Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
     for(const [i,destination] of destinations.entries()){
+      console.log('Testing keyboard menu',i,destination)
       await page.goto(menu)
       for(let n=0;n<i;n++)await page.keyboard.press('ArrowDown')
       await enter()
@@ -148,6 +149,16 @@ async function verify(){
         await enter()
         await page.locator('.epgTable').first().waitFor()
         await capture('KeyboardGuide')
+      }
+      if(i===2){
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('ArrowDown')
+        await enter()
+        await page.locator('[value*="KBEpgDataRes?action=05"]').first().waitFor()
+        await page.keyboard.press('ArrowDown')
+        await enter()
+        await page.locator('[value*="KBEpgDataRes?action=auto"]').first().waitFor()
+        await capture('KeyboardProgramme')
       }
       if(i===3){
         await enter()

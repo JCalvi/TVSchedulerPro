@@ -73,7 +73,7 @@ function getCapturePathValue()
 function getNameValue()
 {
   if (name == null || name == "")
-    document.getElementById("name").innerHTML = "N/A";
+    document.getElementById("name").textContent = "N/A";
 }
 
 function getTypeValue()
@@ -305,7 +305,7 @@ function keyBoardEvents(key)
             var keyboard = document.getElementById("keyboard");
             keyboard.style.visibility = "hidden";
             keyboardVisible = false;             
-            document.getElementById("name").innerHTML = keyBoardText;
+            document.getElementById("name").textContent = keyBoardText;
             inputValues[0] = keyBoardText;
           }
           else if(value == "<")
@@ -313,13 +313,13 @@ function keyBoardEvents(key)
              if(keyBoardText.length > 0)
              {
                keyBoardText = keyBoardText.substring(0, keyBoardText.length-1);
-               document.getElementById("keyboardtext").innerHTML = keyBoardText;
+               document.getElementById("keyboardtext").textContent = keyBoardText;
              }
           }
           else
           {
             keyBoardText = keyBoardText + value;
-            document.getElementById("keyboardtext").innerHTML = keyBoardText;
+            document.getElementById("keyboardtext").textContent = keyBoardText;
           }
         }
       }
@@ -480,12 +480,12 @@ function onKeyDownEvent(evt)
          if(keyboardVisible == false)
          {
 
-            if (document.getElementById("name").innerHTML == "N/A")
+            if (document.getElementById("name").textContent == "N/A")
                keyBoardText = "";
             else
-               keyBoardText = document.getElementById("name").innerHTML;
+               keyBoardText = document.getElementById("name").textContent;
 
-            document.getElementById("keyboardtext").innerHTML = keyBoardText;
+            document.getElementById("keyboardtext").textContent = keyBoardText;
             
             setKeyboardPosition();
             var keyboard = document.getElementById("keyboard");
@@ -559,7 +559,7 @@ function updateAmount(amount, min, max)
 		if(inputValues[inputSelected] < min) inputValues[inputSelected] = min;
 		if(inputValues[inputSelected] > max) inputValues[inputSelected] = max;
 
-      cell.innerHTML = "<span class='solidText'>" + intToStr(inputValues[inputSelected]) + "</span>";
+      cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:intToStr(inputValues[inputSelected])}));
 		//cell.innerText = intToStr(inputValues[inputSelected]);
 	}
 }
@@ -573,7 +573,7 @@ function updateChannel(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = channelList.length-1;
 		if(inputValues[inputSelected] >= channelList.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + channelList[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:channelList[inputValues[inputSelected]]}));
 		//cell.innerText = channelList[inputValues[inputSelected]];
 	}
 }
@@ -587,7 +587,7 @@ function updateType(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = typeList.length-1;
 		if(inputValues[inputSelected] >= typeList.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + typeList[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:typeList[inputValues[inputSelected]]}));
 		//cell.innerText = typeList[inputValues[inputSelected]];
 	}
 }
@@ -601,7 +601,7 @@ function updateCapturePath(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = capturePathNames.length-1;
 		if(inputValues[inputSelected] >= capturePathNames.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + capturePathNames[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:capturePathNames[inputValues[inputSelected]]}));
 	}
 }
 
@@ -614,7 +614,7 @@ function updateCapType(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = capTypeNames.length-1;
 		if(inputValues[inputSelected] >= capTypeNames.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + capTypeNames[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:capTypeNames[inputValues[inputSelected]]}));
 		//cell.innerText = typeList[inputValues[inputSelected]];
 	}
 }
@@ -645,7 +645,7 @@ function updatePattern(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = patternList.length-1;
 		if(inputValues[inputSelected] >= patternList.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + patternList[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:patternList[inputValues[inputSelected]]}));
 	}
 }
 
@@ -671,7 +671,7 @@ function updatePostTask(amount)
 		if(inputValues[inputSelected] < 0) inputValues[inputSelected] = postTaskList.length-1;
 		if(inputValues[inputSelected] >= postTaskList.length) inputValues[inputSelected] = 0;
 		
-		cell.innerHTML = "<span class='solidText'>" + postTaskList[inputValues[inputSelected]] + "</span>";
+		cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:postTaskList[inputValues[inputSelected]]}));
 	}
 }
 

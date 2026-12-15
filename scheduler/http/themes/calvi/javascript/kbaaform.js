@@ -330,7 +330,7 @@ function updateAmount(amount, min, max)
     if(inputValues[inputSelected] < min) inputValues[inputSelected] = min;
     if(inputValues[inputSelected] > max) inputValues[inputSelected] = max;
 
-    cell.innerHTML = "<span class='solidText'>" + intToStr(inputValues[inputSelected]) + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:intToStr(inputValues[inputSelected])}));
   }
 }
 
@@ -343,7 +343,7 @@ function updateCapType(amount)
     if(inputValues[inputSelected] < 0) inputValues[inputSelected] = capTypeNames.length-1;
     if(inputValues[inputSelected] >= capTypeNames.length) inputValues[inputSelected] = 0;
 
-    cell.innerHTML = "<span class='solidText'>" + capTypeNames[inputValues[inputSelected]] + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:capTypeNames[inputValues[inputSelected]]}));
   }
 }
 
@@ -356,7 +356,7 @@ function updateCapPath(amount)
     if(inputValues[inputSelected] < 0) inputValues[inputSelected] = capturePathNames.length-1;
     if(inputValues[inputSelected] >= capturePathNames.length) inputValues[inputSelected] = 0;
 
-    cell.innerHTML = "<span class='solidText'>" + capturePathNames[inputValues[inputSelected]] + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:capturePathNames[inputValues[inputSelected]]}));
   }
 }
 
@@ -370,7 +370,7 @@ function updateAutoDel()
       inputValues[inputSelected] = "False";
     else
       inputValues[inputSelected] = "True";
-    cell.innerHTML = "<span class='solidText'>" + inputValues[inputSelected] + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:inputValues[inputSelected]}));
   }
 
 }
@@ -397,7 +397,7 @@ function updatePostTask(amount)
     if(inputValues[inputSelected] < 0) inputValues[inputSelected] = postTaskList.length-1;
     if(inputValues[inputSelected] >= postTaskList.length) inputValues[inputSelected] = 0;
 
-    cell.innerHTML = "<span class='solidText'>" + postTaskList[inputValues[inputSelected]] + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:postTaskList[inputValues[inputSelected]]}));
   }
 }
 
@@ -410,7 +410,7 @@ function updateNamePattern(amount)
     if(inputValues[inputSelected] < 0) inputValues[inputSelected] = filePatternList.length-1;
     if(inputValues[inputSelected] >= filePatternList.length) inputValues[inputSelected] = 0;
 
-    cell.innerHTML = "<span class='solidText'>" + filePatternList[inputValues[inputSelected]] + "</span>";
+    cell.replaceChildren(Object.assign(document.createElement("span"), {className:"solidText", textContent:filePatternList[inputValues[inputSelected]]}));
   }
 }
 
