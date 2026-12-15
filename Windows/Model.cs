@@ -12,7 +12,7 @@ record Channel(string Name, int Frequency, int Bandwidth, int ProgramId, int Vid
             throw new InvalidDataException($"Invalid channel {Name}");
     }
 }
-record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="");
+record Show(string Channel, string Title, DateTimeOffset Start, DateTimeOffset End, string Description, string Category="", string Subtitle="", string Actors="");
 record Rule(string Channel, string Title, int Before, int After);
 record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1)
 {
@@ -140,7 +140,8 @@ static class Import
             var name=state.Mapping.GetValueOrDefault(id) ?? names.GetValueOrDefault(id) ?? id;
             if (!state.Channels.ContainsKey(name) || x.Attribute("stop")==null || x.Element("title")==null) continue;
             var show=new Show(name,x.Element("title")!.Value,Time((string)x.Attribute("start")!),
-                Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "", (string?)x.Element("category") ?? "", (string?)x.Element("sub-title") ?? "");
+                Time((string)x.Attribute("stop")!), (string?)x.Element("desc") ?? "", (string?)x.Element("category") ?? "", (string?)x.Element("sub-title") ?? "",
+                string.Join(", ",x.Elements("credits").Elements("actor").Select(a=>a.Value)));
             if(show.End>show.Start) shows.Add(show);
         }
         return shows.OrderBy(s=>s.Start).ToList();

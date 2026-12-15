@@ -2,9 +2,17 @@
 
 Experimental Windows 10+ x64 recorder. This branch retains the old sources for reference. The Windows build uses self-contained .NET 10 for scheduling, storage and the local website. The existing C++ DirectShow tools handle the transport stream. It skips the JNI library, Java wrapper, JARs and JRE. No .NET runtime installation is required on the recording PC. The C++ tools require the x64 Visual C++ runtime and a BDA tuner driver.
 
-**Keep the working installation and a backup.** The Windows build and live hardware path still require verification. Test on a spare machine or outside recording hours. Both applications can compete for the same tuners, and the native tools still write to the original log directory.
+**Keep the working installation and a backup.** Live tuner operation still requires verification. Test on a spare machine or outside recording hours. Both applications can compete for the same tuners, and the native tools still write to the original log directory.
 
-## Build
+## Use the original web interface
+
+Download **TVSchedulerPro-win-x64** from a successful [Windows recorder run](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml). The separate **Classic-interface** download contains screenshots from a Windows browser test with synthetic listings.
+
+For an existing TVSPWindows service, wait until recording finishes, then stop **TV Scheduler Pro Windows** in Services. Back up the existing application folder and the data in `%ProgramData%\TV Scheduler Pro Windows`. Extract the ZIP to a temporary folder. Copy the files and folders, including **Classic**, into the existing application folder and replace matching files. Start the service and open [TV Scheduler Pro](http://127.0.0.1:8421/). The original key remains valid. Do not rerun install.ps1 for this upgrade.
+
+The default page uses the original status stylesheet. Select **Schedules → Add New** for the calendar and **Show EPG** for the Calvi grid. **System** opens the original settings menu. The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
+
+## Local build (optional)
 
 Use a VS 2022 Developer PowerShell with Desktop development with C++, v143, Windows SDK and the .NET 10 SDK. Run from the repository root.
 
@@ -37,7 +45,7 @@ On a clean test machine without registered filters, omit the switch to register 
 
 ## Limits and rollback
 
-This is a new interface and service. Legacy API clients, tray integration, remote access, advanced matching, email, custom tasks, archive and retention policies, filename templates, multiple recording paths and detailed telemetry have not been ported. Timers support one-off, finite daily and weekly repeats. Overloaded tuners cause a conflict until capacity returns, so recordings can start late. A failed graph requires manual rescheduling. Interrupted recordings resume to a separate file. The native tools retain their original ANSI path restrictions.
+The Windows service renders the original web templates. Dynamically generated rows, confirmations, the sign-in screen and some settings differ. Some settings are read-only. Legacy API clients, the keyboard interface, tray integration, remote access, advanced matching, email, custom tasks, automatic file deletion, filename templates, multiple recording paths and detailed telemetry have not been fully ported. Archive and history cleanup only affect schedule records. Classic timers support daily, weekly, monthly and weekday repeats. Auto-add and watch lists use title matching. Overloaded tuners cause a conflict until capacity returns, so recordings can start late. A failed graph requires manual rescheduling. Interrupted recordings resume to a separate file. The native tools retain their original ANSI path restrictions.
 
 To return to the original service after using existing filters, run the following in elevated PowerShell and restart the original service. The new data and recordings stay in place.
 

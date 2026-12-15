@@ -95,8 +95,9 @@ sealed partial class Classic
                 "02"=>$"?action=03&country={N("country")}&region={i}",
                 _=>$"?action=04&freq={data.GetValueOrDefault(prefix+i+".freq")}&band={data.GetValueOrDefault(prefix+i+".band")}"
             };
-            list.Append($"<li><a href='{H(url)}'>{H(name)}</a></li>");
+            list.Append($"<li><a class='noUnder' href='{H(url)}'>{H(name)}</a></li>");
         }
+        if(Action=="03") list.Append($"<li><a class='noUnder' href='?action=07&country={N("country")}&region={N("region")}'>SCAN ALL</a></li>");
         list.Append("</ul></td></tr></table>");
         return Action switch {"01"=>Template("channel-countrylist",("countries",list)),"02"=>Template("channel-regionlist",("regions",list)),_=>Template("channel-stationlist",("stations",list))};
     }
@@ -109,9 +110,15 @@ sealed partial class Classic
         switch(Action)
         {
             case "01":case "02":case "03":return Html(Locations());
-            case "04":case "08":
+            case "04":case "07":case "08":
                 if(!post) return Html(Page("Channel Scan","<form method='post'><input type='submit' value='Scan'></form>"));
-                var targets=Action=="04"?new[]{(N("freq"),N("band"))}:channels.Values.Select(c=>c.Mux).Distinct().ToArray();
+                var prefix=$"station.{N("country")}.{N("region")}.";
+                var targets=Action switch {
+                    "04"=>new[]{(N("freq"),N("band"))},
+                    "07"=>Stations.Value.Where(p=>p.Key.StartsWith(prefix) && p.Key.EndsWith(".freq"))
+                        .Select(p=>(int.Parse(p.Value),int.Parse(Stations.Value[p.Key[..^4]+"band"]))).Distinct().ToArray(),
+                    _=>channels.Values.Select(c=>c.Mux).Distinct().ToArray()
+                };
                 var result=new StringBuilder("<form method='post'><input type='hidden' name='action' value='05'><table>");
                 int index=0;
                 foreach(var (frequency,band) in targets)
@@ -139,7 +146,7 @@ sealed partial class Classic
                 });
             case "06":return Change(Chan,()=>{
                 store.Update(s=>{
-                    var name=Q("name");
+                    var name=Q("ID",Q("name"));
                     if(s.Jobs.Any(j=>j.Pending && j.Show.Channel==name)) throw new InvalidDataException("Channel has pending schedules.");
                     var copy=new Dictionary<string,Channel>(s.Channels);
                     copy.Remove(name);
@@ -148,7 +155,7 @@ sealed partial class Classic
                 guide.Reload();
             });
             case "09":
-                if(!channels.TryGetValue(Q("name"),out var current)) return Go(Chan);
+                if(!channels.TryGetValue(Q("ID",Q("name")),out var current)) return Go(Chan);
                 return Html(Template("channel-details",("name",H(current.Name)),("chanOldName",H(current.Name)),("frequency",current.Frequency),("bandwidth",current.Bandwidth),
                     ("programid",current.ProgramId),("videopid",current.Video),("audiopid",current.Audio),
                     ("audioType",Option("1","MPEG",current.AudioType==1)+Option("2","AC3",current.AudioType==2)),
@@ -156,8 +163,12 @@ sealed partial class Classic
             case "10":return Results.File(Encoding.UTF8.GetBytes(new XElement("channels",channels.Values.Select(ChannelXml)).ToString()),"application/xml","Channels.xml");
             case "12":return Html(Upload(Template("ImportForm",("title","Import Channels"),("action",Chan+"?action=import"),("usingCAPTCHA","false")),"channels","Channels.xml"));
             default:
-                var rows=string.Concat(channels.Values.OrderBy(c=>c.Name).Select(c=>Row(H(c.Name),c.Frequency.ToString(),c.Bandwidth.ToString(),c.ProgramId.ToString(),
-                    c.Video.ToString(),c.Audio.ToString(),Modes.ElementAtOrDefault(c.Mode)??"AutoSelect",Icon(Chan+"?action=09&name="+U(c.Name),"edit","Edit")+" "+Icon(Chan+"?action=06&name="+U(c.Name),"delete","Delete"))));
+                var rows=string.Concat(channels.Values.OrderBy(c=>c.Name).Select(c=>
+                    $"<tr><td nowrap><span class='channelName'>{H(c.Name)}</span></td>"+
+                    $"<td class='channelInfo'>{c.Frequency}</td><td class='channelInfo'>{c.Bandwidth}</td><td class='channelInfo'>{c.ProgramId}</td>"+
+                    $"<td class='channelInfo'>{c.Video}</td><td class='channelInfo'>{c.Audio}-{(c.AudioType==2?"AC3":"MPG")}</td>"+
+                    $"<td class='channelInfo'>{Modes.ElementAtOrDefault(c.Mode)??"AutoSelect"}</td><td class='channelInfo'> "+
+                    Icon(Chan+"?action=06&ID="+U(c.Name),"delete","Delete Channel")+" "+Icon(Chan+"?action=09&ID="+U(c.Name),"edit","Edit Channel")+"</td></tr>"));
                 return Html(Template("channels",("channels",rows)));
         }
     }

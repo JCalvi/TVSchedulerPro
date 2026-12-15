@@ -103,8 +103,9 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 Chan=>await Channels(),
                 Auto=>AutoPage(),
                 "/servlet/FileManagementDataRes"=>Html(Files()),
+                "/servlet/ArchiveDataRes" when Action=="deleteAllArchives"=>Change(Sch,()=>store.Update(s=>s with {Archive=[]})),
                 "/servlet/ArchiveDataRes"=>Html(Template("ArchiveList",("ArchiveList",Rows(S.Archive,false)))),
-                "/servlet/TaskManagementDataRes"=>Html(Template("TaskList",("taskList","<tr><td>Custom tasks are unavailable in the Windows version.</td></tr>"))),
+                "/servlet/TaskManagementDataRes"=>Html(Template("RunningTaskList")),
                 _=>Html(Unavailable())
             };
         }
@@ -119,7 +120,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         return Go(destination);
     }
     static XAttribute A(string key,object value)=>new(key,value);
-    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("%h",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
+    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("hh",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
     static long Id(Show show)=>show.Start.ToUnixTimeMilliseconds();
     static string Details(Show show)=>$"{Epg}?action=06&id={Id(show)}&channel={U(show.Channel)}";
     static int Minutes(TimeSpan span)=>(int)span.TotalMinutes;
@@ -138,11 +139,12 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         static XElement? Entry(string tag,Show? show)=>show==null?null:new XElement(tag,
             new XElement("id",Id(show)),new XElement("name",show.Title),Clock("start",show.Start.LocalDateTime),
             new XElement("duration",Minutes(show.End-show.Start)));
-        var pending=state.Jobs.Where(j=>j.Pending && j.Status!="Recording").OrderBy(j=>j.Start).ToList();
+        var pending=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
         var list=new XElement("now_and_next");
-        foreach(var g in guide.Shows.Where(s=>s.End>now).GroupBy(s=>s.Channel))
+        var groups=guide.Shows.Where(s=>s.End>now).ToLookup(s=>s.Channel);
+        foreach(var name in state.Mapping.Values.Concat(groups.Select(g=>g.Key)).Distinct().Where(state.Channels.ContainsKey))
         {
-            var name=g.Key;
+            var g=groups[name];
             // The original stylesheet inserts the channel directly into a JS string.
             list.Add(new XElement("channel",A("ws_channel",name),A("url_channel",U(name)),
                 Entry("now",g.FirstOrDefault(x=>x.Start<=now)),Entry("next",g.FirstOrDefault(x=>x.Start>now))));
@@ -152,7 +154,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         catch(IOException) { }
         var root=new XElement("status",
             new XElement("now_running",state.Jobs.Where(j=>j.Status=="Recording").Select(Item)),
-            new XElement("next",pending.TakeWhile(j=>j.Start==pending[0].Start).Select(Item)),list,
+            new XElement("next",pending.TakeWhile(j=>j.Start<pending[0].End).Select(Item)),list,
             new XElement("freeSpace",new XElement("drive",A("path",state.Folder),A("free",free))),
             new XElement("version",A("scheduler",typeof(Classic).Assembly.GetName().Version!.ToString()),A("capture_engine","Windows x64")),
             Clock("time",now.LocalDateTime));

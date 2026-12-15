@@ -68,10 +68,10 @@ sealed partial class Classic
         {
             var matches=shows.Where(s=>{
                 int time=Minutes(s.Start.LocalDateTime.TimeOfDay);
-                var text=N("typeMatch") switch {1=>s.Title,2=>s.Subtitle,3=>s.Description,_=>s.Title+" "+s.Subtitle+" "+s.Description};
+                var text=N("typeMatch") switch {1=>s.Title,2=>s.Subtitle,3=>s.Description,4=>s.Actors,_=>s.Title+" "+s.Subtitle+" "+s.Description};
                 return (channel=="any"||s.Channel==channel) && (cat=="any"||s.Category==cat) &&
                     (lo<=hi?time>=lo && time<=hi:time>=lo || time<=hi) &&
-                    (N("ignored")==0 || S.Ignored.Contains(Key(s))==(N("ignored")==1)) &&
+                    (N("ignored",2)==2 || S.Ignored.Contains(Key(s))==(N("ignored")==1)) &&
                     text.Contains(kw,StringComparison.OrdinalIgnoreCase);
             }).ToList();
             result.Append($"Your quick search for ({H(kw)}) returned {matches.Count} results.<p>");
@@ -87,9 +87,9 @@ sealed partial class Classic
                 result.Append("</table>");
             }
         }
-        string Choices(string key,params string[] texts)=>string.Concat(texts.Select((t,i)=>Option(i.ToString(),t,N(key)==i)));
-        return Template("epg-qsearch",("kwMatch",H(kw)),("result",result),("typeList",Choices("typeMatch","Title, Subtitle or Description","Title","Subtitle","Description")),
-            ("ignoredList",Choices("ignored","Both","Ignored","Not Ignored")),("catList",Option("any","Any")+Options(shows.Select(s=>s.Category).Where(c=>c!="").Distinct().Order(),cat)),
+        string Choices(string key,params string[] texts)=>string.Concat(texts.Select((t,i)=>Option(i.ToString(),t,N(key,key=="ignored"?2:0)==i)));
+        return Template("epg-qsearch",("kwMatch",H(kw)),("result",result),("typeList",Choices("typeMatch","Title, Subtitle or Description","Title","Subtitle","Description","Actor")),
+            ("ignoredList",Choices("ignored","No","Yes","Any")),("catList",Option("any","Any")+Options(shows.Select(s=>s.Category).Where(c=>c!="").Distinct().Order(),cat)),
             ("chanList",Option("any","Any")+Options(S.Channels.Keys.Order(),channel)),("startHH",N("startHH").ToString("00")),("startMM",N("startMM").ToString("00")),
             ("endHH",N("endHH",23)),("endMM",N("endMM",59)));
     }
@@ -106,7 +106,7 @@ sealed partial class Classic
         var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+
             Field("Name",Name(s))+Field("Time",When(s.Start))+Field("Date",s.Start.LocalDateTime.ToLongDateString())+
             Field("Duration",Minutes(s.End-s.Start)+" min")+Field("Channel",s.Channel)+Field("Ignored",ignored?"Yes":"No")+
-            (s.Category!=""?Field("Category",s.Category):"")+
+            (s.Category!=""?Field("Category",s.Category):"")+(s.Actors!=""?Field("Actors",s.Actors):"")+
             $"<tr><td style='border:1px solid white' colspan='2'>{H(s.Description)}<br></td></tr></table>";
         return Template("epg-details",("details",body));
     }
@@ -126,14 +126,29 @@ sealed partial class Classic
                 return Change(Details(item),()=>store.Update(s=>s with {Ignored=Toggle(s.Ignored,Key(item))}));
             case "03":return Change("/",()=>guide.Reload());
             case "04":
-                return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select(k=>Row(H(k.Value),H(k.Key),Icon(Epg+"?action=remove&id="+U(k.Key),"delete","Remove"))))),
-                    ("wsChannels",Options(S.Channels.Keys.Order())),("epgChannels",Options(guide.Ids.Order())),("warning",H(guide.Error))));
-            case "05":case "remove":
+                return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select((k,i)=>Row(H(k.Value),H(k.Key),
+                    Icon(Epg+"?action=07&id="+i,"delete","Delete")+" "+Icon(Epg+"?action=24&id="+i+"&dir=0","up01","Up",7)+" "+
+                    Icon(Epg+"?action=24&id="+i+"&dir=1","down01","Down",7))))),
+                    ("wsChannels",Options(S.Channels.Keys.Order())),("epgChannels",Options(guide.Ids.Order())),("warning",H(guide.Error))).Replace("method=\"GET\"","method=\"POST\""));
+            case "05":case "07":case "24":
                 return Change(Epg+"?action=04",()=>{
                     store.Update(s=>{
                         var map=new Dictionary<string,string>(s.Mapping);
-                        if(Action=="remove") map.Remove(Q("id"));
-                        else if(s.Channels.ContainsKey(Q("wsChannel")) && guide.Ids.Contains(Q("epgChannel"))) map[Q("epgChannel")]=Q("wsChannel");
+                        if(Action=="05")
+                        {
+                            if(!s.Channels.ContainsKey(Q("wsChannel")) || !guide.Ids.Contains(Q("epgChannel")))
+                                throw new InvalidDataException("Select both channels.");
+                            map[Q("epgChannel")]=Q("wsChannel");
+                        }
+                        else
+                        {
+                            var list=map.ToList();
+                            int i=N("id",-1),target=i+(N("dir")==0?-1:1);
+                            if(i<0 || i>=list.Count) return s;
+                            if(Action=="07") list.RemoveAt(i);
+                            else if(target>=0 && target<list.Count) (list[i],list[target])=(list[target],list[i]);
+                            map=list.ToDictionary(p=>p.Key,p=>p.Value);
+                        }
                         return s with {Mapping=map};
                     });
                     guide.Reload();
