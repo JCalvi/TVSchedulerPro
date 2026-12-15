@@ -1,3 +1,7 @@
+**Experimental Java-free Windows x64 build** | [Build, test and migration instructions](Windows/README.md)
+
+The instructions below apply to the legacy releases.
+
 TV Scheduler Pro JC Build
 Copyright John Calvi 2010-2025.
 Original Code Copyright (c) 2009 Blue Bit Solutions (www.bluebit.com.au)
