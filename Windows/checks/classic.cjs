@@ -184,6 +184,27 @@ async function verify(){
       }
     }
     console.log('Keyboard menu, embedded navigation, EPG, calendar and system screens passed')
+    await page.goto(base+'/settings.html')
+    const scanLink='a[href="/servlet/EpgAutoAddDataRes?action=15"]'
+    const prompts=[]
+    const handleDialog=async dialog=>{
+      prompts.push(dialog.message())
+      if(prompts.length===2) await dialog.accept()
+      else await dialog.dismiss()
+    }
+    page.on('dialog',handleDialog)
+    await page.click(scanLink)
+    assert.equal(page.url(),base+'/settings.html')
+    await submit(scanLink)
+    assert.equal(prompts.length,2)
+    assert.match(prompts[0],/Auto-Add Scan/)
+    page.off('dialog',handleDialog)
+    assert.match(page.url(),/ScheduleDataRes[?]scan=/)
+    assert.match(await page.innerText('body'),/Matched and added 0 items from the EPG data/)
+    await page.reload()
+    assert.match(await page.innerText('body'),/Total matched: 0/)
+    await capture('AutoAddResults')
+    console.log('Single confirmation, cancellation and Auto-Add results passed')
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')
     await page.selectOption('select[name="security.captcha"]','1')

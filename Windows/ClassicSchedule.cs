@@ -48,7 +48,7 @@ sealed partial class Classic
         return Template("schedulelist",("OverlapIcon",toggle),
             ("NoSchedules",state.Jobs.Count==0?Heading("No Schedule Items"):""),
             ("PastSchedules",past==""?"":Heading("Past Schedules")+past+"<tr><td colspan='9'><br></td></tr>"),
-            ("PendingSchedules",future==""?"":Heading("Pending Schedules")+future),
+            ("PendingSchedules",(future==""?"":Heading("Pending Schedules")+future)+ScanSummary()),
             ("deleteAction",Option("0","Archive",!state.DeleteHistory)+Option("1","Delete",state.DeleteHistory)),("deleteAfter",state.HistoryHours));
     }
     string Calendar()

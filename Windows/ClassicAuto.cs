@@ -1,6 +1,20 @@
 using System.Text.Json;
 sealed partial class Classic
 {
+    // Keep the most recent manual result across the POST redirect. A refresh
+    // never reruns the scan or attributes another scan's results to this one.
+    static volatile ScanReport? lastScan;
+    string ScanSummary()
+    {
+        var report=lastScan;
+        if(report==null || Q("scan")!=report.Id) return "";
+        string DetailsFor(IEnumerable<Show> shows,string label,string colour)=>string.Concat(
+            shows.OrderBy(p=>p.Start).Select(p=>$"<strong style='color:{colour}'>{label}</strong> - {H(p.Title)} ({H(p.Channel)}, {p.Start.LocalDateTime:ddd dd MMM h:mm tt})<br>"));
+        return "<tr><td colspan='9'><br><span class='areaTitle'>Auto-Add Scan Results</span><p>"+
+            DetailsFor(report.Added,"ADDED","#00ff00")+DetailsFor(report.Conflicts,"ERROR - Item overlapped","#800000")+
+            $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
+            $"Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
+    }
     IResult AutoPage()
     {
         var state=S;
@@ -50,7 +64,12 @@ sealed partial class Classic
                     }
                     return (s with {Rules=edited.Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now);
                 }));
-            case "15":return Change(Sch,()=>store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now)));
+            case "15":
+                var report=new ScanReport();
+                return Change(Sch+"?scan="+report.Id,()=>{
+                    store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now,report));
+                    lastScan=report;
+                });
             case "25":return Html(Template("epg-conflicts",("title","Auto-Add Conflicts"),("list",Rows(state.Jobs.Where(j=>j.Status=="Conflict"),true))));
             case "37":
                 var item=Current();

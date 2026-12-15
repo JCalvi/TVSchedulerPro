@@ -44,22 +44,41 @@ partial record State
             return this;
         return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)] };
     }
-    public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now)
+    public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now, ScanReport? report=null)
     {
         var state = this;
         foreach (var show in shows.Where(s => s.End > now))
         {
-            if(IsIgnored(show)) continue;
+            if(report==null && IsIgnored(show)) continue;
             var rule = Rules.Find(r => r.Enabled && (!r.ExcludeRepeats||show.Flags?.Contains(0)!=true) && (r.Channel=="*" || r.Channel==show.Channel) && MatchesShow(r.Title,show));
-            if (rule != null && !state.Jobs.Any(j => (j.Show.Channel == show.Channel && j.Show.Start == show.Start)||SameProgramme(j.Show,show)))
+            if(rule==null) continue;
+            if(report!=null && IsIgnored(show)) { report.Ignored++; continue; }
+            var existing=state.Jobs.Find(j => (j.Show.Channel == show.Channel && j.Show.Start == show.Start)||SameProgramme(j.Show,show));
+            if(existing!=null)
+            {
+                if(report!=null)
                 {
-                var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays,FromGuide:true);
-                if(!state.CanAutoAdd(job)) continue;
-                state=state with {Jobs=[..state.Jobs,job]};
+                    if(existing.Status=="Cancelled") report.Cancelled++;
+                    else report.Existing++;
+                }
+                continue;
             }
+            var job=new Job(Guid.NewGuid(),show,rule.Before,rule.After,Repeat:5,Mode:rule.Mode,Pattern:rule.Pattern,PathIndex:rule.PathIndex,TaskName:rule.TaskName,KeepDays:rule.KeepDays,FromGuide:true);
+            if(!state.CanAutoAdd(job)) { report?.Conflicts.Add(show); continue; }
+            state=state with {Jobs=[..state.Jobs,job]};
+            report?.Added.Add(show);
         }
         return state;
     }
+}
+
+sealed class ScanReport
+{
+    public string Id {get;}=Guid.NewGuid().ToString("N");
+    public List<Show> Added {get;}=[];
+    public List<Show> Conflicts {get;}=[];
+    public int Existing, Ignored, Cancelled;
+    public int Matched=>Added.Count+Conflicts.Count+Existing+Ignored+Cancelled;
 }
 
 class Store

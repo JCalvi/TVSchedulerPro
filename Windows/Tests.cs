@@ -35,7 +35,10 @@ static class Tests
             <title>News</title></programme></tv>
             """),state);
         Check(guide.Single().Start==now.AddHours(1),"Melbourne daylight saving XMLTV offset");
-        state=state.ApplyRules(guide,now).ApplyRules(guide,now);
+        var firstScan=new ScanReport();
+        var secondScan=new ScanReport();
+        state=state.ApplyRules(guide,now,firstScan).ApplyRules(guide,now,secondScan);
+        Check(firstScan.Added.Count==1 && secondScan.Added.Count==0 && secondScan.Existing==1,"auto-add scan results");
         var job=state.Jobs.Single();
         Check(job.Start==now.AddMinutes(58) && job.End==now.AddMinutes(100),"deduplication and padding");
         var temp=Directory.CreateTempSubdirectory();

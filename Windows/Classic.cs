@@ -63,7 +63,28 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         """;
     static string H(object? value)=>WebUtility.HtmlEncode(value?.ToString()??"");
     static string U(string value)=>Uri.EscapeDataString(value).Replace("'","%27");
-    static string Raw(string name)=>File.ReadAllText(Path.Combine(Root,name+".html"));
+    static string Raw(string name)
+    {
+        var html=File.ReadAllText(Path.Combine(Root,name+".html"));
+        // These original anchors already ask for confirmation. Submit the
+        // accepted action directly, retaining its query parameters and prompt.
+        if(name is "settings" or "templates/ArchiveList" or "templates/ArchiveTaskList")
+            html=html.Replace("onclick=\"return confirm(", "onclick=\"return confirmPost(this,",StringComparison.OrdinalIgnoreCase).Replace("</head>","""
+                <script>
+                function confirmPost(link,message) {
+                    if(confirm(message)) {
+                        const form=document.createElement('form');
+                        form.method='post';
+                        form.action=link.href;
+                        document.body.appendChild(form);
+                        form.submit();
+                    }
+                    return false;
+                }
+                </script></head>
+                """,StringComparison.OrdinalIgnoreCase);
+        return html;
+    }
     string Template(string name,params (string key,object? value)[] fields)
     {
         var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
