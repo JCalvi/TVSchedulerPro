@@ -102,6 +102,7 @@ sealed partial class Classic
     }
     IResult KeyFiles()
     {
+        if(Action is "folder" or "empty" or "deleteFolder") return FolderMenu();
         var files=RecordingFiles().OrderByDescending(f=>f.LastWriteTimeUtc).ToList();
         var managed=S.Managed.Select(f=>f.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if(Action=="info")
@@ -126,11 +127,13 @@ sealed partial class Classic
             Files();
             return Go(KFiles);
         }
-        int start=Offset(files.Count);
+        var folders=files.Where(f=>managed.Contains(f.FullName)).Select(f=>f.DirectoryName!).Distinct().Order()
+            .Select(dir=>new XElement("file",new XElement("name",dir),new XElement("size"),new XElement("action",KFiles+"?action=folder&dir="+U(dir))));
+        var rows=files.Select(f=>new XElement("file",new XElement("name",f.Name),new XElement("size",A("units","MB"),f.Length/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.FullName))));
+        var all=(S.Int("filebrowser.dirsattop",1)==1?folders.Concat(rows):rows.Concat(folders)).ToList();
+        int start=Offset(all.Count);
         return Html(KView("kb-showfiles",new XElement("files",A("back",KHome),A("path","Recordings"),A("start",start),A("show",PageSize),
-            A("end",Math.Min(files.Count,start+PageSize)),A("total",files.Count),
-            files.Skip(start).Take(PageSize).Select(f=>new XElement("file",new XElement("name",f.Name),
-                new XElement("size",A("units","MB"),f.Length/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.FullName)))))));
+            A("end",Math.Min(all.Count,start+PageSize)),A("total",all.Count),all.Skip(start).Take(PageSize))));
     }
     IResult KeySchedules()
     {

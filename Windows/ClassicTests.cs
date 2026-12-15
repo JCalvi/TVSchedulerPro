@@ -20,6 +20,10 @@ sealed partial class Classic
             Check(ui.Status(),"TV Scheduler Pro System Status","/images/logo.png","No running captures","No pending schedules","No EPG items");
             var importedRules=RulesXml(Encoding.UTF8.GetBytes("<auto-add><item enabled='true'><matchList><matchListName>News</matchListName><matchListName>Evening</matchListName></matchList><autoDel enabled='true' keepFor='9'/><existingCheckType>2</existingCheckType></item></auto-add>"));
             if(importedRules.Count!=1||importedRules[0].Names().Count()!=2||importedRules[0].KeepDays!=9||importedRules[0].CheckType!=2) throw new Exception("V299 compound import");
+            var export=new State {Rules=[new Rule("ABC","Example",2,5,ExcludeRepeats:true)]};
+            var restored=RulesXml(Encoding.UTF8.GetBytes(MatchXml(export,true).ToString())).Single();
+            var definitions=MatchesXml(Encoding.UTF8.GetBytes(MatchXml(export,false).ToString()));
+            if(definitions.Criteria[restored.Title].Count!=3)throw new Exception("V299 XML export");
             var general=ui.GeneralPage();
             foreach(var section in General)
             {
@@ -64,7 +68,8 @@ sealed partial class Classic
             File.WriteAllText(path,"fixture");
             var file=new FileInfo(path);
             SavedFile savedFile=new(path,DateTimeOffset.MaxValue,file.Length,file.LastWriteTimeUtc);
-            var files=new State {Managed=[savedFile]};
+            var files=new State {Managed=[savedFile],Folder=temp.FullName};
+            if(Subfolder(files,temp.FullName)||!Subfolder(files,file.DirectoryName!))throw new Exception("Recording folder boundary");
             files.Purge(Path.GetPathRoot(path),long.MaxValue);
             if(!File.Exists(path)) throw new Exception("Removed protected recording");
             var expired=files with {Managed=[savedFile with {Expires=DateTimeOffset.Now.AddDays(-1)}]};

@@ -167,7 +167,7 @@ sealed class Legacy(byte[] data)
     }
     public List<Job> Timers()
     {
-        Load();
+        if(position==0)Load();
         var result=new List<Job>();
         foreach(var item in items.Where(i=>i.Class=="ScheduleItem"))
         {

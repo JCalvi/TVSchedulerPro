@@ -233,7 +233,7 @@ sealed partial class Classic
         }
         return Html(Template("SettingsLoad",("result",string.Concat(notes.Select(n=>Row(H(n)))))));
     }
-    static void ValidateBackup(State next)
+    internal static void ValidateBackup(State next)
     {
         if(next.IgnoredShows.Any(p=>p?.Title==null||p.Channel==null)||next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
            next.Rules.Any(r=>r.CheckType is <0 or >2||r.Additional?.Any(string.IsNullOrWhiteSpace)==true||r.Channel==null||r.TaskName==null||r.Pattern==null)||next.Tasks.Values.Any(t=>t?.Command==null)||

@@ -121,18 +121,23 @@ app.MapPost("/channels",async (HttpRequest request,Listings guide)=>{
 });
 app.MapPost("/legacy",async (HttpRequest request)=>{
     using var data=await Body(request);
-    var (shows,devices)=new Legacy(data.ToArray()).Load();
+    var legacyReader=new Legacy(data.ToArray());
+    var (_,devices)=legacyReader.Load();
+    var imported=legacyReader.Timers();
     var found=devices.Count>0 ? await Devices() : new Dictionary<string,string>();
     var tuners=devices.Where(found.ContainsKey).Distinct().ToList();
     int added=0;
     var skipped=new HashSet<string>();
     store.Update(s=>{
         var next=tuners.Count>0 ? s with {Tuners=tuners} : s;
-        foreach(var show in shows.Where(x=>x.End>DateTimeOffset.UtcNow))
+        var jobs=s.Jobs.ToList();
+        foreach(var job in imported.Where(j=>j.Pending))
         {
-            if(!s.Channels.ContainsKey(show.Channel)) { skipped.Add(show.Channel); continue; }
-            next=next.Add(show,0,0);
+            if(!s.Channels.ContainsKey(job.Show.Channel)) { skipped.Add(job.Show.Channel); continue; }
+            if(!jobs.Any(j=>j.Show.Channel==job.Show.Channel&&j.Start==job.Start)) jobs.Add(job);
         }
+        next=next with {Jobs=jobs,Archive=s.Archive.Concat(imported.Where(j=>!j.Pending)).DistinctBy(j=>(j.Show.Channel,j.Start,j.Show.Title)).ToList()};
+        Classic.ValidateBackup(next);
         added=next.Jobs.Count-s.Jobs.Count;
         return next;
     });

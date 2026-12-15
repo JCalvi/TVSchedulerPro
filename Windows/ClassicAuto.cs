@@ -19,6 +19,7 @@ sealed partial class Classic
     IResult AutoPage()
     {
         var state=S;
+        if(NumericAuto(state) is IResult result)return result;
         var rules=state.Rules;
         var names=state.Matches.Concat(rules.SelectMany(r=>r.Names())).Distinct().Order().ToList();
         int index=N("index",-1);
@@ -91,8 +92,8 @@ sealed partial class Classic
                 var item=Current();
                 return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("programDetails",H(item.Title)),
                     ("list",string.Concat(names.Where(n=>state.MatchesShow(n,item)).Select(n=>Row(H(n)))))));
-            case "26":return Results.File(JsonSerializer.SerializeToUtf8Bytes(rules),"application/json","AutoAdd.json");
-            case "18":return Results.File(JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");
+            case "26":if(Q("format")!="json")return DownloadRules(state,true);return Results.File(JsonSerializer.SerializeToUtf8Bytes(rules),"application/json","AutoAdd.json");
+            case "18":if(Q("format")!="json")return DownloadRules(state,false);return Results.File(JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");
             case "28":case "30":
                 bool matches=Action=="30";
                 string label=matches?"Matches.json or MatchList.xml":"AutoAdd.json or EpgAutoAdd.xml";
