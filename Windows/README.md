@@ -51,7 +51,7 @@ Windows protects passwords and backup authentication with the service account's 
 
 The EPG has Calvi, Horizontal and Vertical layouts. Browser mappings select an installed keyboard theme. Only Calvi is bundled. Its menu opens the classic pages. XMLTV accepts uncompressed local XML files, a directory or a direct HTTP(S) URL. Use HTTPS for credentials. SMTP supports STARTTLS and unauthenticated plain SMTP. Blank password fields keep the saved password for an unchanged account and server.
 
-Recording paths must be existing local folders writable by the service. The default recordings directory is created on first use. File patterns support the tokens on the Capture Paths page, subfolders, sanitised names and a unique suffix. Only files recorded with Auto Deletable enabled are eligible for automatic cleanup. Delete To Free Space can remove eligible files before expiry.
+Recording paths must be existing local folders writable by the service. The default recordings directory is created on first use. File patterns support the tokens on the Capture Paths page, subfolders, sanitised names and a unique suffix. Only files recorded with Auto Deletable enabled are eligible for automatic cleanup. Delete To Free Space can remove eligible files before expiry. Choose Keep in the auto-delete list to protect a file. File management allows confirmed deletion of completed recordings tracked by this version. Existing files and imported schedule filenames do not confer deletion rights.
 
 ## Limits and rollback
 

@@ -16,13 +16,35 @@ sealed partial class Classic
             """;
         return html.Replace("</body>",form+"</body>");
     }
-    string Files()
+    IResult Files()
     {
+        const string route="/servlet/FileManagementDataRes";
+        if(Action=="01")
+        {
+            var target=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown recording.");
+            if(!post) return Html(Page("Permanently delete recording?",H(target.File)+"<form method='post'><input type='submit' value='Delete recording'></form>"));
+            return Change(route,()=>store.Update(s=>{
+                var f=new FileInfo(target.File);
+                if(!s.Managed.Contains(target)||!f.Exists||f.LinkTarget!=null||f.Length!=target.Size||f.LastWriteTimeUtc!=target.Modified)
+                    throw new InvalidDataException("Recording changed. No file deleted.");
+                f.Delete();
+                return s with {Managed=s.Managed.Where(x=>x!=target).ToList()};
+            }));
+        }
         var rows=new StringBuilder();
-        if(Directory.Exists(S.Folder))
-            foreach(var f in new DirectoryInfo(S.Folder).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
-                rows.Append(Row(H(f.Name),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB"));
-        return Template("FileList",("tableHeader",HeadingRow(H(S.Folder),"Modified","Size")),("fileList",rows));
+        var known=S.Managed.ToDictionary(x=>x.File,StringComparer.OrdinalIgnoreCase);
+        var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Append(FileInfo f)
+        {
+            if(!f.Exists||!listed.Add(f.FullName)) return;
+            var link=known.ContainsKey(f.FullName)?Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording"):"";
+            rows.Append(Row(H(f.FullName),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));
+        }
+        foreach(var file in known.Keys) Append(new FileInfo(file));
+        foreach(var dir in S.Paths.Where(Directory.Exists))
+            foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
+                if(f.Extension.ToLowerInvariant() is ".ts" or ".mpg" or ".dvr-ms") Append(f);
+        return Html(Template("FileList",("tableHeader",HeadingRow("Recording","Modified","Size","Action")),("fileList",rows)));
     }
     async Task<IResult> SystemPage()
     {
@@ -46,7 +68,8 @@ sealed partial class Classic
                     }
                     return s with {Tuners=list};
                 }));
-            case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Select(f=>Row(H(f.File),H(f.Expires.LocalDateTime))))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
+            case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Where(f=>f.Expires!=DateTimeOffset.MaxValue).Select(f=>Row(H(f.Modified.ToLocalTime()),H(f.File),H(f.Expires.LocalDateTime),$"<a href='?action=keep&amp;file={U(f.File)}'>Keep</a>")))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
+            case "keep":return Change(Sys+"?action=06",()=>store.Update(s=>s with {Managed=s.Managed.Select(f=>f.File==Q("file")?f with {Expires=DateTimeOffset.MaxValue}:f).ToList()}));
             case "45":return Html(Upload(Template("settings-data",("usingCAPTCHA","false"))
                 .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
                 .Replace("like to load form the settings file.","like to load from the settings file.")

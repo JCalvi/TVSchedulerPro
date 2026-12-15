@@ -11,6 +11,7 @@ partial record State
         var log=Deletions.ToList();
         foreach(var entry in Managed.OrderBy(e=>e.Expires))
         {
+            if(entry.Expires==DateTimeOffset.MaxValue) continue;
             if(drive==null && entry.Expires>DateTimeOffset.Now) continue;
             if(drive!=null && !drive.Equals(Path.GetPathRoot(entry.File),StringComparison.OrdinalIgnoreCase)) continue;
             if(drive!=null && new DriveInfo(drive).AvailableFreeSpace>=target) break;

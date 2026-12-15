@@ -42,6 +42,15 @@ sealed partial class Classic
             Check(ui.Keyboard(),"Program Guide");
             var path=db.Current.RecordingPath(db,db.Current.Jobs.Single() with {Pattern="%c/%n %m%M",PathIndex=0},"ts");
             if(!path.EndsWith(".ts")||path.Contains('<')) throw new Exception("Capture pattern");
+            File.WriteAllText(path,"fixture");
+            var file=new FileInfo(path);
+            SavedFile savedFile=new(path,DateTimeOffset.MaxValue,file.Length,file.LastWriteTimeUtc);
+            var files=new State {Managed=[savedFile]};
+            files.Purge(Path.GetPathRoot(path),long.MaxValue);
+            if(!File.Exists(path)) throw new Exception("Removed protected recording");
+            var expired=files with {Managed=[savedFile with {Expires=DateTimeOffset.Now.AddDays(-1)}]};
+            if(expired.Purge().Managed.Count!=0||File.Exists(path)) throw new Exception("Expired file was retained");
+            Console.WriteLine("File retention and protected recording checks passed");
             ui.fields.Clear();
             async Task Restore(bool corrupt)
             {

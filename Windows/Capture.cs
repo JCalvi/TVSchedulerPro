@@ -160,10 +160,10 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
             if(j.Status!="Recording") continue;
             var state=store.Current;
-            if(ok&&j.KeepDays is >0 and <=999)
+            if(ok)
             {
                 var file=new FileInfo(j.File);
-                store.Update(x=>x with {Managed=[..x.Managed,new(j.File,DateTimeOffset.Now.AddDays(j.KeepDays),file.Length,file.LastWriteTimeUtc)]});
+                store.Update(x=>x with {Managed=[..x.Managed,new(j.File,j.KeepDays is >0 and <=999?DateTimeOffset.Now.AddDays(j.KeepDays):DateTimeOffset.MaxValue,file.Length,file.LastWriteTimeUtc)]});
             }
             Mail.Notify(state,ok?"capfinished":"onwarning",j.Show.Title+" "+j.File);
             _=TaskQueue.Start(store,ok?(j.TaskName==""&&j.Repeat==5?state.Get("tasks.deftask"):j.TaskName):state.Get("tasks.nodataerrortask"));

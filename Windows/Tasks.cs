@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 static class TaskQueue
 {
-    internal record Run(string Name,string Status,bool Done=false);
+    internal record Run(string Name,string Status,string Target,int Delay,DateTime Created,bool Done=false);
     internal static readonly ConcurrentDictionary<Guid,Run> Items=new();
     internal static readonly ConcurrentQueue<Run> Archive=new();
     internal static bool Valid(string name)=>Regex.IsMatch(name,@"^[\w][\w .-]{0,120}\z");
@@ -12,7 +12,8 @@ static class TaskQueue
     {
         if(!store.Current.Tasks.TryGetValue(name,out var work)||!work.Enabled||!Valid(work.Command)) return Task.CompletedTask;
         var id=Guid.NewGuid();
-        Items[id]=new(name,"Waiting");
+        var run=new Run(name,"Waiting",work.Command,work.Delay,DateTime.Now);
+        Items[id]=run;
         return Task.Run(async ()=>{
             string result;
             try
@@ -27,7 +28,7 @@ static class TaskQueue
                         if(Items.Values.Count(r=>r.Name==name&&r.Status=="Running")<work.Concurrent &&
                             !s.Jobs.Any(j=>j.Pending&&j.End>DateTimeOffset.Now&&(work.Idle&&j.Start<=DateTimeOffset.Now||
                                 work.Gap>0&&j.Start<=DateTimeOffset.Now.AddMinutes(work.Gap))))
-                        { Items[id]=new(name,"Running"); break; }
+                        { Items[id]=run with {Status="Running"}; break; }
                     }
                     await Task.Delay(2000);
                 }
@@ -40,7 +41,7 @@ static class TaskQueue
                 result="Finished, result "+task.LastTaskResult;
             }
             catch(Exception e) { result="Failed: "+e.Message; }
-            var done=new Run(name,result,true);
+            var done=run with {Status=result,Done=true};
             Archive.Enqueue(done);
             while(Archive.Count>200) Archive.TryDequeue(out _);
             if(work.Remove) Items.TryRemove(id,out _); else Items[id]=done;
@@ -52,13 +53,14 @@ sealed partial class Classic
     static readonly (string tag,string key)[] Hooks=[("defEpgTaskSelect","tasks.deftask"),("preTaskSelect","tasks.pretask"),
         ("startErrorSelect","tasks.starterrortask"),("noDataErrorSelect","tasks.nodataerrortask"),("captureDetailsSelect","tasks.capturedetailstask")];
     string TaskSelect(string key)=>$"<select name='{key}'>"+Option("","None")+Options(S.Tasks.Keys,S.Get(key))+"</select>";
+    static string IsWaiting(TaskQueue.Run r)=>r.Status=="Waiting"?"Queued":"In progress";
     IResult TaskStatus()
     {
         if(Action=="04") return Change("/servlet/TaskManagementDataRes",()=>{
             foreach(var p in TaskQueue.Items.Where(p=>p.Value.Done)) TaskQueue.Items.TryRemove(p.Key,out _);
         });
         IEnumerable<TaskQueue.Run> runs=Action=="05"?TaskQueue.Archive.Reverse():TaskQueue.Items.Values;
-        return Html(Template("RunningTaskList",("taskList",string.Concat(runs.Select(r=>Row(H(r.Name),H(r.Status)))))));
+        return Html(Template("RunningTaskList",("taskList",string.Concat(runs.Select(r=>Row(H(r.Created),H(r.Name),H(r.Target),H(r.Delay),H(r.Status),r.Done?"":IsWaiting(r)))))));
     }
     IResult TaskPage()
     {
@@ -70,7 +72,7 @@ sealed partial class Classic
         {
             case "08":
                 var fields=Hooks.Select(h=>(h.tag,(object?)TaskSelect(h.key))).ToList();
-                fields.Add(("taskList",string.Concat(s.Tasks.Select(p=>Row(H(p.Key),H(p.Value.Command),p.Value.Enabled?"Enabled":"Disabled",
+                fields.Add(("taskList",string.Concat(s.Tasks.Select(p=>Row(p.Value.Enabled?"Yes":"No",H(p.Key),p.Value.Remove?"Yes":"No",H(p.Value.Delay),H(p.Value.Command),
                     $"<a href='?action=22&amp;name={U(p.Key)}'>Edit</a> <a href='?action=run&amp;name={U(p.Key)}'>Run</a> <a href='?action=10&amp;name={U(p.Key)}'>Delete</a>")))));
                 return Html(Template("TaskList",fields.ToArray()));
             case "09":case "10":case "23":
@@ -88,9 +90,9 @@ sealed partial class Classic
                     return x with {Tasks=copy};
                 }));
             case "22" when item!=null:
-                return Html(Template("TaskEdit",("usingCAPTCHA","false"),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
+                return Html(Regex.Replace(Template("TaskEdit",("usingCAPTCHA","false"),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
                     ("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove)))
-                    .Replace("Command To Run",$"<label><input type='checkbox' name='enabled' {Checked(item.Enabled)}> Enabled</label><br>Windows Task Scheduler name under \\TVSP"));
+                    ,"<strong>Command To Run</strong>.*?</ul>","<strong>Windows task</strong><br>Create a task inside the TVSP folder in Windows Task Scheduler. Enter its name here and tick Enabled. Imported commands stay disabled until reviewed.",RegexOptions.Singleline).Replace("Command To Run",$"<label><input type='checkbox' name='enabled' {Checked(item.Enabled)}> Enabled</label><br>Windows Task Scheduler name under \\TVSP"));
             case "run":return Change("/servlet/TaskManagementDataRes",()=>{
                 if(item?.Enabled!=true) throw new InvalidDataException("Review and enable this task first.");
                 _=TaskQueue.Start(store,name);

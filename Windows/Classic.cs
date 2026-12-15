@@ -116,7 +116,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 Sys=>await SystemPage(),
                 Chan=>await Channels(),
                 Auto=>AutoPage(),
-                "/servlet/FileManagementDataRes"=>Html(Files()),
+                "/servlet/FileManagementDataRes"=>Files(),
                 "/servlet/ArchiveDataRes" when Action=="deleteAllArchives"=>Change(Sch,()=>store.Update(s=>s with {Archive=[]})),
                 "/servlet/ArchiveDataRes"=>Html(Template("ArchiveList",("ArchiveList",Rows(S.Archive,false)))),
                 "/servlet/TaskManagementDataRes"=>TaskStatus(),
