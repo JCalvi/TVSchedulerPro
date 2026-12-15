@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using System.Xml;
 
 if(args.Contains("--self-test")) { Tests.Run(); return; }
+if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
 builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
 builder.WebHost.ConfigureKestrel(o=>{
@@ -57,6 +58,25 @@ app.MapPost("/channels",async (HttpRequest request,Listings guide)=>{
     using var data=await Body(request);
     Merge(Import.Xml(data).Elements("channel").Select(Import.Legacy).ToArray());
     guide.Reload();
+});
+app.MapPost("/legacy",async (HttpRequest request)=>{
+    using var data=await Body(request);
+    var (shows,devices)=new Legacy(data.ToArray()).Load();
+    var found=devices.Count>0 ? await Devices() : new Dictionary<string,string>();
+    var tuners=devices.Where(found.ContainsKey).Distinct().ToList();
+    int added=0;
+    var skipped=new HashSet<string>();
+    store.Update(s=>{
+        var next=tuners.Count>0 ? s with {Tuners=tuners} : s;
+        foreach(var show in shows.Where(x=>x.End>DateTimeOffset.UtcNow))
+        {
+            if(!s.Channels.ContainsKey(show.Channel)) { skipped.Add(show.Channel); continue; }
+            next=next.Add(show,0,0);
+        }
+        added=next.Jobs.Count-s.Jobs.Count;
+        return next;
+    });
+    return new {added,skipped,tuners=tuners.Count};
 });
 app.MapPost("/map",(string id,string channel,Listings guide)=>{
     store.Update(s=>{

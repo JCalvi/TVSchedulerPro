@@ -180,10 +180,11 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         try
         {
             using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
+            using var wake=new WakeTimer(log);
             do
             {
                 await access.WaitAsync(ct);
-                try { await Tick(ct); }
+                try { wake.Refresh(store.Current); await Tick(ct); }
                 catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Scheduler tick failed"); }
                 finally { access.Release(); }
             } while(await timer.WaitForNextTickAsync(ct));

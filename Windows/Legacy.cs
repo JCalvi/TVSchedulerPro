@@ -1,0 +1,167 @@
+using System.Buffers.Binary;
+using System.Text;
+
+// Read the object-stream wire format as inert data. Never resolve or instantiate
+// classes named in a backup. Keep only fields used by the migration.
+sealed class Legacy(byte[] data)
+{
+    sealed class Descriptor(string name)
+    {
+        public string Name=name;
+        public byte Flags;
+        public List<(char Kind,string Name)> Fields=[];
+        public Descriptor? Parent;
+    }
+    sealed class Item(string name) : Dictionary<string,object?>
+    {
+        public string Class=name;
+    }
+    readonly List<object> handles=[];
+    readonly List<Item> items=[];
+    int position,depth,budget=4000000;
+    static InvalidDataException Invalid()=>new("Unsupported or damaged TV Scheduler Pro object stream");
+    ReadOnlySpan<byte> Read(int n)
+    {
+        if(n<0 || n>data.Length-position) throw Invalid();
+        var bytes=data.AsSpan(position,n);
+        position+=n;
+        return bytes;
+    }
+    byte Byte()=>Read(1)[0];
+    int Short()=>BinaryPrimitives.ReadUInt16BigEndian(Read(2));
+    int Int()=>BinaryPrimitives.ReadInt32BigEndian(Read(4));
+    long Long()=>BinaryPrimitives.ReadInt64BigEndian(Read(8));
+    string Utf(int size)
+    {
+        var bytes=Read(size);
+        var text=new StringBuilder();
+        for(int i=0;i<size;i++)
+        {
+            int b=bytes[i];
+            int extra=b<128 ? 0 : b is >=192 and <224 ? 1 : b is >=224 and <240 ? 2 : throw Invalid();
+            if(extra>0) b &= extra==1 ? 31 : 15;
+            for(int j=0;j<extra;j++)
+            {
+                if(++i>=size || (bytes[i]&192)!=128) throw Invalid();
+                b=(b<<6)|(bytes[i]&63);
+            }
+            text.Append((char)b);
+        }
+        return text.ToString();
+    }
+    T Track<T>(T value) where T:class
+    {
+        if(handles.Count>=500000) throw Invalid();
+        handles.Add(value);
+        return value;
+    }
+    void Extra(Item? item=null)
+    {
+        while(position<data.Length && data[position]!=0x78)
+        {
+            var block=Token();
+            if(item?.Class=="java.util.Date" && block is byte[] {Length:8} bytes)
+                item["milliseconds"]=BinaryPrimitives.ReadInt64BigEndian(bytes);
+        }
+        if(Byte()!=0x78) throw Invalid();
+    }
+    object? Field(char kind)
+    {
+        if(--budget<0) throw Invalid();
+        switch(kind)
+        {
+            case 'Z': case 'B': return Byte();
+            case 'C': case 'S': return Short();
+            case 'F': case 'I': return Int();
+            case 'D': case 'J': return Long();
+            case '[': case 'L': return Token();
+            default: throw Invalid();
+        }
+    }
+    object? Token()
+    {
+        if(++depth>128 || --budget<0) throw Invalid();
+        try
+        {
+            switch(Byte())
+            {
+                case 0x70: return null;
+                case 0x71:
+                    var index=Int()-0x7e0000;
+                    return (uint)index<handles.Count ? handles[index] : throw Invalid();
+                case 0x72:
+                    var desc=Track(new Descriptor(Utf(Short())));
+                    Long(); // serialVersionUID
+                    desc.Flags=Byte();
+                    var n=Short();
+                    for(int i=0;i<n;i++)
+                    {
+                        var kind=(char)Byte();
+                        desc.Fields.Add((kind,Utf(Short())));
+                        if(kind is 'L' or '[') Token();
+                    }
+                    Extra();
+                    desc.Parent=Token() as Descriptor;
+                    return desc;
+                case 0x73:
+                    var type=Token() as Descriptor ?? throw Invalid();
+                    var obj=Track(new Item(type.Name));
+                    if(type.Name is "ScheduleItem" or "CaptureDevice") items.Add(obj);
+                    var chain=new Stack<Descriptor>();
+                    for(Descriptor? c=type;c!=null;c=c.Parent)
+                    {
+                        if(chain.Count>=64 || (c.Flags&12)==4) throw Invalid();
+                        chain.Push(c);
+                    }
+                    foreach(var c in chain)
+                    {
+                        foreach(var (kind,name) in c.Fields)
+                        {
+                            var value=Field(kind);
+                            if(type.Name is "ScheduleItem" or "CaptureDevice") obj[name]=value;
+                        }
+                        if((c.Flags&5)!=0) Extra(obj);
+                    }
+                    return obj;
+                case 0x74: return Track(Utf(Short()));
+                case 0x75:
+                    var array=Token() as Descriptor ?? throw Invalid();
+                    var marker=Track(new object());
+                    int length=Int();
+                    if(length<0 || length>budget || array.Name.Length<2) throw Invalid();
+                    for(int i=0;i<length;i++) Field(array.Name[1]);
+                    return marker;
+                case 0x76: Token(); return Track(new object());
+                case 0x77: return Read(Byte()).ToArray();
+                case 0x7a: return Read(Int()).ToArray();
+                case 0x7c:
+                    long size=Long();
+                    if(size is <0 or >int.MaxValue) throw Invalid();
+                    return Track(Utf((int)size));
+                case 0x7e: Token(); var valueMarker=Track(new object()); Token(); return valueMarker;
+                default: throw Invalid();
+            }
+        }
+        finally { depth--; }
+    }
+    static DateTimeOffset Date(object? obj) =>
+        obj is Item date && date.GetValueOrDefault("milliseconds") is long ms ?
+            DateTimeOffset.FromUnixTimeMilliseconds(ms) : throw Invalid();
+    public (List<Show> Shows,List<string> Devices) Load()
+    {
+        if(Short()!=0xaced || Short()!=5 || Token() is not Item root ||
+           root.Class is not ("java.util.HashMap" or "java.util.Vector") || position!=data.Length) throw Invalid();
+        var shows=new List<Show>();
+        var devices=new List<string>();
+        foreach(var item in items)
+        {
+            if(item.Class=="CaptureDevice" && item.GetValueOrDefault("deviceID") is string id) devices.Add(id);
+            if(item.Class!="ScheduleItem" || item.GetValueOrDefault("state") is not (0 or 2 or 6)) continue;
+            var channel=item.GetValueOrDefault("channel") as string ?? throw Invalid();
+            var title=item.GetValueOrDefault("fileName") as string;
+            shows.Add(new(channel,string.IsNullOrWhiteSpace(title)?channel:title,
+                Date(item.GetValueOrDefault("startTime")),Date(item.GetValueOrDefault("stopTime")),"Imported timer"));
+        }
+        return (shows,devices);
+    }
+}

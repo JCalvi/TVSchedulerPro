@@ -9,6 +9,12 @@ static class Tests
             if(!pass) throw new Exception("Failed: "+name);
             Console.WriteLine("Passed: "+name);
         }
+        // Synthetic Java serialization stream with one HashMap entry and two Date blocks.
+        var bytes=Convert.FromHexString("aced0005737200116a6176612e7574696c2e486173684d61700000000000000000030000787077080000001000000001740001317372000c5363686564756c654974656d000000000000000002000549000573746174654c00076368616e6e656c7400124c6a6176612f6c616e672f537472696e673b4c000866696c654e616d657400124c6a6176612f6c616e672f537472696e673b4c0009737461727454696d657400104c6a6176612f7574696c2f446174653b4c000873746f7054696d657400104c6a6176612f7574696c2f446174653b7870000000007400034142437400044e6577737372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000000f4240787372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000002ab9807878");
+        var timer=new Legacy(bytes).Load().Shows.Single();
+        Check(timer.Channel=="ABC" && timer.Title=="News" && timer.End-timer.Start==TimeSpan.FromMinutes(30),"legacy timer");
+        try { new Legacy(bytes[..^1]).Load(); throw new Exception("Accepted truncated backup"); }
+        catch(InvalidDataException) { }
         var channel=Import.Legacy(XElement.Parse("""
             <channel name="ABC"><frequency>226500</frequency><bandwidth>7</bandwidth>
             <program_id>21</program_id><video_id>512</video_id><audio_id type="1">650</audio_id>
@@ -44,5 +50,21 @@ static class Tests
             Check(!db.Current.ApplyRules(guide,now).Jobs.Single().Pending,"cancelled auto-add stays cancelled");
         }
         finally { temp.Delete(true); }
+    }
+
+    public static async Task Helpers()
+    {
+        if((await Graph.Query("device","-test")).Length!=2 || (await Graph.Query("scan","-test")).Length==0)
+            throw new Exception("Native discovery test failed");
+        var producer=await Graph.Start("StreamProducer",CancellationToken.None,"-test");
+        try
+        {
+            var consumer=await Graph.Start("StreamConsumer",CancellationToken.None,"-test");
+            await consumer.DisposeAsync();
+            if(!consumer.Clean) throw new Exception("Native consumer shutdown failed");
+        }
+        finally { await producer.DisposeAsync(); }
+        if(!producer.Clean) throw new Exception("Native producer shutdown failed");
+        Console.WriteLine("Native helper protocol passed");
     }
 }

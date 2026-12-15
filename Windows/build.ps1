@@ -17,3 +17,7 @@ New-Item -Type Directory -Force dist/win | Out-Null
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
 }
+if (!$HelpersOnly) {
+    & .\dist\TVSchedulerPro.exe --helper-test
+    Check-Build
+}

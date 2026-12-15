@@ -49,6 +49,9 @@ button.stop{background:#943d30}#notice:not(:empty){margin-bottom:15px}strong{col
 <form id="mapping"><label>XMLTV ID<select id="ids"></select></label>
 <label>TV channel<select id="target"></select></label><button>Map channel</button></form>
 <div id="maps"></div></section>
+<section data-tab="Setup"><h2>4. Migrate existing timers or tuners</h2>
+<p>Import channels first. Times.sof adds pending occurrences only. CaptureDevices.sof selects matching installed tuners.</p>
+<label>Legacy .sof file<input type="file" id="legacy" accept=".sof"></label><p id="summary"></p></section>
 </div></main>
 <script>
 const $=id=>document.getElementById(id), val=id=>$(id).value, num=id=>Number(val(id))
@@ -134,6 +137,11 @@ bind('detect',async()=>{
 })
 bind('save',async()=>{await change('tuners',[...$('tuners').querySelectorAll(':checked')].map(b=>b.value));$('save').textContent='Saved'})
 for(const id of ['channels','guide'])bind(id,()=>change(id,$(id).files[0]),'change')
+bind('legacy',async()=>{
+ const result=await api('legacy',$('legacy').files[0])
+ $('summary').textContent='Added '+result.added+' timers. Matched '+result.tuners+' tuners. Missing channels: '+(result.skipped.join(', ')||'none')
+ await full()
+},'change')
 bind('mapping',()=>change('map?'+new URLSearchParams({id:val('ids'),channel:val('target')}),{}),'submit')
 bind('scan',()=>change('scan?'+new URLSearchParams({frequency:num('freq'),bandwidth:num('band')}),{}),'submit')
 bind('search',()=>{offset=0;return listings()},'submit')
