@@ -35,7 +35,7 @@ sealed partial class Classic
                 var initial="<tr><td><strong>Match List</strong></td><td><input name='title' required list='names' value='"+H(title)+"'><datalist id='names'>"+Options(names)+"</datalist></td></tr>"+
                     Row("Channel","<select name='channel'>"+Option("*","All channels",channel=="*")+Options(state.Channels.Keys.Order(),channel)+"</select>");
                 return Html(Template("epg-auto-addform",("initialMatchList",initial),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
-                    ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:30),("captureTypes",Radio("captype",-1,"AutoSelect",true)),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
+                    ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:30),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
                     ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
             case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
@@ -55,9 +55,27 @@ sealed partial class Classic
             case "37":
                 var item=Current();
                 return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("programDetails",H(item.Title)),
-                    ("list",string.Concat(names.Where(n=>n.Equals(item.Title,StringComparison.OrdinalIgnoreCase)).Select(n=>Row(H(n)))))));
+                    ("list",string.Concat(names.Where(n=>state.MatchesShow(n,item)).Select(n=>Row(H(n)))))));
             case "26":return Results.File(JsonSerializer.SerializeToUtf8Bytes(rules),"application/json","AutoAdd.json");
-            case "18":return Results.File(JsonSerializer.SerializeToUtf8Bytes(names),"application/json","Matches.json");
+            case "18":return Results.File(JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");
+            case "28":case "30":
+                bool matches=Action=="30";
+                string label=matches?"Matches.json or MatchList.xml":"AutoAdd.json or EpgAutoAdd.xml";
+                if(!post) return Html(Page("Replace "+(matches?"match lists":"auto-add rules"),
+                    $"<form method='post' enctype='multipart/form-data'>{label} <input type='file' name='file' required><input type='submit' value='Import'></form>"));
+                if(upload==null||upload.Length>16000000) throw new InvalidDataException("Select a file up to 16 MB.");
+                using(var data=new MemoryStream())
+                {
+                    upload.CopyTo(data);
+                    var bytes=data.ToArray();
+                    bool xml=upload.FileName.EndsWith(".xml",StringComparison.OrdinalIgnoreCase);
+                    if(!xml&&matches&&bytes.FirstOrDefault()=='[') bytes=JsonSerializer.SerializeToUtf8Bytes(new MatchBackup(Decode<List<string>>(bytes),new()));
+                    if(!xml&&!matches) bytes=JsonSerializer.SerializeToUtf8Bytes(new AutoBackup(Decode<List<Rule>>(bytes),state.Ignored));
+                    var next=ApplyPart(state,matches?"MatchList":"AutoAdd",bytes,xml,[]);
+                    ValidateBackup(next);
+                    store.Update(x=>ReferenceEquals(x,state)?next:throw new InvalidOperationException("Settings changed, retry import."),true);
+                }
+                return Go(Auto+(matches?"?action=05":"?action=01"));
             case "01":case "":
                 return Html(Template("epg-auto-add",("list",string.Concat(rules.Select((r,i)=>Row((i+1).ToString(),H(r.Title),H(r.Channel),r.Before.ToString(),r.After.ToString(),
                     Icon(Auto+"?action=03&index="+i,"edit","Edit")+Icon(Auto+"?action=delete&index="+i,"delete","Delete")))))));

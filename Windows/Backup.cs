@@ -28,7 +28,7 @@ sealed partial class Classic
         using(var zip=new ZipArchive(buffer,ZipArchiveMode.Create,true))
         foreach(var key in SelectedGroups())
         {
-            using var output=zip.CreateEntry("Windows/"+key+".json").Open();
+
             object part=key switch {
                 "Channels"=>s.Channels.Values.ToArray(),"DeviceSelection"=>s.Tuners,"ChannelMapping"=>s.Mapping,
                 "WatchList"=>s.Watch,"MatchList"=>new MatchBackup(s.Matches,s.Criteria),
@@ -37,7 +37,10 @@ sealed partial class Classic
                 "Schedules"=>s.Jobs,"AuthSettings"=>State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),
                 _=>throw new InvalidDataException()
             };
-            JsonSerializer.Serialize(output,part);
+            var data=JsonSerializer.SerializeToUtf8Bytes(part);
+            using(var output=zip.CreateEntry("Windows/"+key+".json").Open()) output.Write(data);
+            using var proof=zip.CreateEntry("Windows/"+key+".proof").Open();
+            proof.Write(Encoding.UTF8.GetBytes(State.Seal(key+Convert.ToHexString(SHA256.HashData(data)))));
         }
         return Results.File(buffer.ToArray(),"application/zip","TV Scheduler Pro Settings.zip");
     }
@@ -64,7 +67,7 @@ sealed partial class Classic
             e=>e.Elements("MatchListItem").Elements().Select(Criterion.From).ToList());
         return new(matches.Keys.ToList(),matches);
     }
-    static State ApplyPart(State s,string key,byte[] data,bool old,List<string> notes)
+    static State ApplyPart(State s,string key,byte[] data,bool old,List<string> notes,bool trusted=false)
     {
         switch(key)
         {
@@ -81,19 +84,20 @@ sealed partial class Classic
             case "WatchList":return s with {Watch=old?Xml(data,"watch-list").Elements("item").Select(e=>e.Value).ToList():Decode<List<string>>(data)};
             case "MatchList":
                 var matches=old?MatchesXml(data):Decode<MatchBackup>(data);
-                return s with {Matches=matches.Names,Criteria=matches.Criteria};
+                return s with {Matches=matches.Names??throw new InvalidDataException(),Criteria=matches.Criteria??throw new InvalidDataException()};
             case "AutoAdd":
                 var auto=old?new AutoBackup(RulesXml(data),[]):Decode<AutoBackup>(data);
                 if(auto.Rules.Any(r=>string.IsNullOrWhiteSpace(r.Title)||r.Before is <0 or >720||r.After is <0 or >720)) throw new InvalidDataException("Invalid rule.");
-                return s with {Rules=auto.Rules,Ignored=auto.Ignored};
+                return s with {Rules=auto.Rules,Ignored=auto.Ignored??throw new InvalidDataException()};
             case "Schedules":
                 var jobs=old?new Legacy(data).Timers():Decode<List<Job>>(data);
                 if(old) jobs.RemoveAll(j=>j.End<=DateTimeOffset.UtcNow);
                 if(jobs.Select(j=>j.Id).Distinct().Count()!=jobs.Count || jobs.Any(j=>j.Repeat is <0 or >5 || j.End<=j.Start || j.Show.Title==null))
                     throw new InvalidDataException("Invalid schedule.");
-                return s with {Jobs=jobs.Select(j=>j with {Status=Running(j)?"Waiting":j.Status,KeepDays=0}).ToList()};
+                return s with {Jobs=jobs.Select(j=>j with {Status=Running(j)?"Waiting":j.Status,KeepDays=trusted?j.KeepDays:0}).ToList()};
             case "Tasks":
                 var tasks=old?TaskXml(data):Decode<Dictionary<string,WorkItem>>(data);
+                if(trusted) return s with {Tasks=tasks};
                 notes.Add("Imported tasks must be reviewed and enabled before running.");
                 return s with {Tasks=tasks.ToDictionary(p=>p.Key,p=>p.Value with {Enabled=false})};
             case "SystemProp":
@@ -104,21 +108,24 @@ sealed partial class Classic
                     map["email.server.address"]=map.GetValueOrDefault("email.server",map.GetValueOrDefault("email.server.address",""));
                     foreach(var k in State.Secrets) if(map.TryGetValue(k,out var value)) map[k]=State.Seal(value);
                 }
-                else foreach(var k in State.Secrets)
+                else if(!trusted) foreach(var k in State.Secrets)
                 {
-                    try { State.Reveal(map.GetValueOrDefault(k,"")); }
-                    catch(CryptographicException) { map.Remove(k); notes.Add("Re-enter password for "+k); }
+                    if(map.Remove(k)) notes.Add("Re-enter password for "+k);
                 }
-                // Never activate automatic deletion, network fetches or notifications from an uploaded ZIP.
+                // Only authenticated settings from this installation can reactivate unattended operations.
+                if(!trusted)
+                {
                 foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled").ToList()) map[k]="0";
                 notes.Add("Review automatic email, guide downloads and space cleanup before enabling them again.");
+                }
                 var paths=map.GetValueOrDefault("capture.path",setup.Folder).Split(';').Where(p=>State.Local(p)&&Directory.Exists(p)).ToList();
                 if(paths.Count==0) { paths.Add(s.Folder); notes.Add("Kept current folder because the saved path was unavailable."); }
                 map["capture.path"]=string.Join(';',paths);
                 var next=s with {Options=map,Folder=paths[0]};
+                if(next.Patterns.Length==0) next=next.SetOptions(("capture.filename.patterns","default"));
                 return next with {HistoryHours=Math.Clamp(old?next.Int("sch.autodel.time"):setup.Hours,0,999),DeleteHistory=old?next.On("sch.autodel.action"):setup.Delete};
             case "AuthSettings":
-                if(old) { notes.Add("Legacy user accounts cannot replace the Windows access key. Kept existing login."); return s; }
+                if(!trusted) { notes.Add("Only a Windows backup from this installation can restore the access key. Kept existing login."); return s; }
                 var encrypted=Decode<string>(data);
                 try
                 {
@@ -134,7 +141,7 @@ sealed partial class Classic
     {
         if(upload==null || upload.Length==0) throw new InvalidDataException("Choose a TV Scheduler Pro settings ZIP.");
         var selected=SelectedGroups();
-        var parts=new List<(string key,byte[] bytes,bool old)>();
+        var parts=new List<(string key,byte[] bytes,bool old,bool trusted)>();
         var notes=new List<string>();
         using var stream=upload.OpenReadStream();
         using var archive=new ZipArchive(stream,ZipArchiveMode.Read);
@@ -150,7 +157,17 @@ sealed partial class Classic
             await src.ReadExactlyAsync(bytes);
             if(src.ReadByte()!=-1) throw new InvalidDataException("ZIP length mismatch.");
             left-=bytes.Length;
-            parts.Add((k,bytes,!files[0].Name.EndsWith(".json",StringComparison.OrdinalIgnoreCase)));
+            bool old=!files[0].Name.EndsWith(".json",StringComparison.OrdinalIgnoreCase);
+            bool trusted=false;
+            if(!old && archive.GetEntry("Windows/"+k+".proof") is {Length: >0 and <2048} proof)
+            {
+                using var input=proof.Open();
+                var token=new byte[(int)proof.Length];
+                await input.ReadExactlyAsync(token);
+                try { trusted=State.Reveal(Encoding.UTF8.GetString(token))==k+Convert.ToHexString(SHA256.HashData(bytes)); }
+                catch(CryptographicException) { }
+            }
+            parts.Add((k,bytes,old,trusted));
         }
         if(parts.Count==0) throw new InvalidDataException("No selected groups were found. Nothing was changed.");
         var before=S;
@@ -160,17 +177,15 @@ sealed partial class Classic
         {
             try
             {
-                var updated=ApplyPart(next,part.key,part.bytes,part.old,notes);
+                var updated=ApplyPart(next,part.key,part.bytes,part.old,notes,part.trusted);
                 if(!ReferenceEquals(updated,next)) notes.Add(part.key+" loaded.");
                 next=updated;
             }
             catch(Exception e) when(e is not OutOfMemoryException)
             { throw new InvalidDataException("Could not load "+part.key+". No changes made. "+e.Message); }
         }
-        if(next.Jobs.Any(j=>j.Pending&&!next.Channels.ContainsKey(j.Show.Channel)))
-            throw new InvalidDataException("A pending recording needs a missing channel. Restore matching channels and schedules together.");
-        if(next.Criteria.Values.Any(v=>v==null||v.Any(c=>c?.Attributes==null||c.Text==null)) || next.Options.Values.Any(v=>v==null))
-            throw new InvalidDataException("Invalid settings data.");
+        try { ValidateBackup(next); }
+        catch(NullReferenceException) { throw new InvalidDataException("Missing backup fields."); }
         store.Update(current=>ReferenceEquals(before,current)?next:throw new InvalidOperationException("Schedule changed. Retry restore."),true);
         if(next.Access!=before.Access) File.WriteAllText(Path.Combine(Store.Root,"access.txt"),State.Reveal(next.Access));
         if(parts.Any(p=>p.key is "Channels" or "ChannelMapping" or "AutoAdd" or "MatchList"))
@@ -178,5 +193,16 @@ sealed partial class Classic
             try { guide.Reload(apply:false); } catch(Exception e) { notes.Add("Guide refresh failed. "+e.Message); }
         }
         return Html(Template("SettingsLoad",("result",string.Concat(notes.Select(n=>Row(H(n)))))));
+    }
+    static void ValidateBackup(State next)
+    {
+        if(next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
+           next.Rules.Any(r=>r.Channel==null||r.TaskName==null||r.Pattern==null)||next.Tasks.Values.Any(t=>t?.Command==null)||
+           next.Agents.Values.Concat(next.Mapping.Values).Concat(next.Watch).Concat(next.Matches).Concat(next.Ignored).Any(v=>v==null))
+            throw new InvalidDataException("Incomplete backup data.");
+        if(next.Jobs.Any(j=>j.Pending&&!next.Channels.ContainsKey(j.Show.Channel)))
+            throw new InvalidDataException("A pending recording needs a missing channel. Restore matching channels and schedules together.");
+        if(next.Criteria.Values.Any(v=>v==null||v.Any(c=>c?.Attributes==null||c.Text==null)) || next.Options.Values.Any(v=>v==null))
+            throw new InvalidDataException("Invalid settings data.");
     }
 }

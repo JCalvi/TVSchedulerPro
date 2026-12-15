@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 sealed partial class Classic
 {
@@ -29,6 +31,49 @@ sealed partial class Classic
             Check(ui.Edit(),"ABC &amp; One");
             Check(ui.Search(),"qsearch");
             Check(ui.Programme(show),"News &lt;live&gt;");
+            foreach(var theme in Sheets.Skip(1))
+            {
+                db.Update(s=>s.SetOptions(("path.theme.epg",theme),("capture.path",temp.FullName)));
+                Check(ui.Grid(),"WS EPG","News &lt;live&gt;");
+            }
+            Check(ui.Keyboard(),"kb-buttons");
+            ui.fields["xml"]="root";
+            ui.fields["xsl"]="kb-buttons";
+            Check(ui.Keyboard(),"Program Guide");
+            var path=db.Current.RecordingPath(db,db.Current.Jobs.Single() with {Pattern="%c/%n %m%M",PathIndex=0},"ts");
+            if(!path.EndsWith(".ts")||path.Contains('<')) throw new Exception("Capture pattern");
+            ui.fields.Clear();
+            async Task Restore(bool corrupt)
+            {
+                using var stream=new MemoryStream();
+                using(var zip=new ZipArchive(stream,ZipArchiveMode.Create,true))
+                {
+                    void Add(string key,byte[] bytes)
+                    {
+                        ui.fields[key]="true";
+                        using var output=zip.CreateEntry(Groups[key]).Open();
+                        output.Write(bytes);
+                    }
+                    Add("WatchList",Encoding.UTF8.GetBytes("<watch-list><item>Evening</item></watch-list>"));
+                    Add("MatchList",Encoding.UTF8.GetBytes("<match-list><MatchList name='Evening'><MatchListItem type='0'><TEXT field='0' exists='true' flags='1'>news*</TEXT></MatchListItem></MatchList></match-list>"));
+                    Add("AgentMapping",Convert.FromHexString("aced0005737200116a6176612e7574696c2e486173684d6170000000000000000003000078707708000000100000000174000757696e646f777374000563616c766978"));
+                    if(corrupt) Add("Tasks",Encoding.UTF8.GetBytes("<invalid>"));
+                }
+                stream.Position=0;
+                ui.upload=new FormFile(stream,0,stream.Length,"file","Settings.zip");
+                await ui.LoadBackup();
+            }
+            var original=db.Current;
+            try { Restore(true).GetAwaiter().GetResult(); throw new Exception("Accepted invalid ZIP"); }
+            catch(InvalidDataException) { }
+            if(!ReferenceEquals(original,db.Current)) throw new Exception("Partial restore");
+            ui.fields.Clear();
+            Restore(false).GetAwaiter().GetResult();
+            var saved=new Store(temp.FullName).Current;
+            if(!saved.MatchesShow("Evening",show)||saved.Agents["Windows"]!="calvi"||saved.Watch.Single()!="Evening"||saved.Jobs.Count!=1||
+                !File.Exists(Path.Combine(temp.FullName,"schedule.json.before-restore"))) throw new Exception("Selective restore");
+            Console.WriteLine("Legacy ZIP, malformed group rollback and settings persistence passed");
+            Console.WriteLine("Alternative guide layouts, keyboard interface and filename pattern passed");
             Console.WriteLine("Classic status, calendar, schedules, grid, search and programme templates passed");
         }
         finally { temp.Delete(true); }

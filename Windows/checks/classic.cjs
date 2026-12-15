@@ -78,6 +78,24 @@ async function verify(){
     const submit=async selector=>{
       await Promise.all([page.waitForNavigation(),page.locator(selector).first().click()])
     }
+    for(const [url,field,value] of [[sys+'02','schedule.buffer.start','8'],[sys+'41','email.server.address','smtp.example.test'],[epg+'16','scheduleHour','15'],[sys+'27','minSpaceHard','150']]){
+      await page.goto(url)
+      const input=page.locator('input[name="'+field+'"]')
+      await input.fill(value)
+      await submit('input[type=submit]')
+      await page.reload()
+      assert.equal(await input.inputValue(),value,field)
+    }
+    await page.fill('input[name=pattern]','%n - %c')
+    await submit('form[name=newPattern] input[type=submit]')
+    assert.match(await page.innerText('body'),/%n - %c/)
+    await page.goto(sys+'08')
+    await page.fill('input[name=name]','Preview task')
+    await submit('input[value="Add Task"]')
+    await page.fill('input[name=command]','PreviewJob')
+    await submit('input[value="Update Task"]')
+    assert.match(await page.innerText('body'),/PreviewJob/)
+    await page.goto(sys+'19')
     await theme.selectOption('epg-Horizontal.xsl')
     await submit('input[type=submit]')
     assert.equal(await theme.inputValue(),'epg-Horizontal.xsl')

@@ -170,7 +170,10 @@ sealed class Legacy(byte[] data)
         var (shows,_)=Load();
         return items.Where(i=>i.Class=="ScheduleItem" && i.GetValueOrDefault("state") is 0 or 2 or 6)
             .Zip(shows,(i,s)=>new Job(Guid.NewGuid(),s,0,0,Repeat:i.GetValueOrDefault("type") as int? ?? 0,
-                Mode:i.GetValueOrDefault("capType") as int? ?? -1)).ToList();
+                Mode:i.GetValueOrDefault("capType") as int? ?? -1,
+                Pattern:i.GetValueOrDefault("fileNamePattern") as string??"default",
+                PathIndex:i.GetValueOrDefault("capturePathIndex") as int? ?? -1,
+                TaskName:i.GetValueOrDefault("postTaskEnabled") is byte b&&b==0?"none":i.GetValueOrDefault("postTask") as string??"")).ToList();
     }
     public (List<Show> Shows,List<string> Devices) Load()
     {
