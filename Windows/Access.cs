@@ -1,0 +1,37 @@
+using System.Net;
+using System.Text.Json;
+using System.Security.Cryptography.X509Certificates;
+
+// Only the administrator can edit network policy. It never travels in a web backup.
+sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null)
+{
+    public static Listener Load()
+    {
+        string file=Path.Combine(Store.Root,"listener.json");
+        return File.Exists(file)?JsonSerializer.Deserialize<Listener>(File.ReadAllText(file))??throw new InvalidDataException("Empty listener configuration"):new();
+    }
+    public void Bind(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions options)
+    {
+        if(LocalPort is <1 or >65535) throw new InvalidDataException("Invalid local port.");
+        options.Listen(IPAddress.Loopback,LocalPort);
+        if(Address=="")return;
+        var ip=IPAddress.Parse(Address);
+        if(ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(IPAddress.Any)||IPAddress.IsLoopback(ip)
+            ||Port is <1 or >65535||Clients==null||Clients.Length==0||Clients.Any(c=>!IPAddress.TryParse(c,out _)))
+            throw new InvalidDataException("Set a specific IPv4 address, port and client IP list.");
+        using var store=new X509Store(StoreName.My,StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        var cert=store.Certificates.Find(X509FindType.FindByThumbprint,Thumbprint,true).OfType<X509Certificate2>()
+            .FirstOrDefault(c=>c.HasPrivateKey)??throw new InvalidOperationException("No valid machine certificate for TVSP.");
+        options.Listen(ip,Port,l=>l.UseHttps(cert));
+    }
+    public bool Allows(HttpContext ctx)
+    {
+        var req=ctx.Request;
+        if(!req.IsHttps)return req.Host.Host=="127.0.0.1";
+        return req.Host.Host==Address && Clients?.Contains(ctx.Connection.RemoteIpAddress?.ToString())==true;
+    }
+    public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or
+        "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
+        "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
+}

@@ -1,24 +1,66 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using System.Text.Json;
+using System.Diagnostics;
 using System.Xml.Linq;
 
 static class TaskQueue
 {
-    internal record Run(string Name,string Status,string Target,int Delay,DateTime Created,bool Done=false);
+    internal record Run(string Name,string Status,string Target,int Delay,DateTime Created,bool Done=false,Guid Id=default,string Output="");
+    internal record Tool(string File,string[] Arguments);
+    static readonly ConcurrentDictionary<Guid,CancellationTokenSource> Stops=new();
+    static readonly string History=Path.Combine(Store.Root,"tasks-history.json");
+    static TaskQueue()
+    {
+        try { if(File.Exists(History)) foreach(var run in JsonSerializer.Deserialize<Run[]>(File.ReadAllText(History))??[]) Archive.Enqueue(run); }
+        catch(Exception e) { Console.Error.WriteLine(e.Message); }
+    }
+    internal static void Stop(Guid id) { if(Stops.TryGetValue(id,out var c)) c.Cancel(); }
+    internal static void SaveHistory(Run? run=null,Guid? remove=null)
+    {
+        lock(Archive)
+        {
+            if(remove!=null)
+            {
+                var keep=Archive.Where(x=>remove!=Guid.Empty && x.Id!=remove).ToArray();
+                Archive.Clear();
+                foreach(var entry in keep) Archive.Enqueue(entry);
+            }
+            if(run!=null) Archive.Enqueue(run);
+            while(Archive.Count>200) Archive.TryDequeue(out _);
+            File.WriteAllText(History+".tmp",JsonSerializer.Serialize(Archive.ToArray()));
+            File.Move(History+".tmp",History,true);
+        }
+    }
+    static Tool? Approved(string command)
+    {
+        var path=Path.Combine(Store.Root,"commands.json");
+        return File.Exists(path)?JsonSerializer.Deserialize<Dictionary<string,Tool>>(File.ReadAllText(path))?.GetValueOrDefault(command):null;
+    }
+    static async Task<string> Output(StreamReader reader)
+    {
+        var text=new System.Text.StringBuilder();
+        var buffer=new char[4096];
+        int n;
+        while((n=await reader.ReadAsync(buffer))>0) if(text.Length<32768) text.Append(buffer,0,n);
+        return text.ToString();
+    }
     internal static readonly ConcurrentDictionary<Guid,Run> Items=new();
     internal static readonly ConcurrentQueue<Run> Archive=new();
     internal static bool Valid(string name)=>Regex.IsMatch(name,@"^[\w][\w .-]{0,120}\z");
-    internal static Task Start(Store store,string name)
+    internal static Task Start(Store store,string name,string file="",string tuner="",int mode=-1)
     {
         if(!store.Current.Tasks.TryGetValue(name,out var work)||!work.Enabled||!Valid(work.Command)) return Task.CompletedTask;
         var id=Guid.NewGuid();
-        var run=new Run(name,"Waiting",work.Command,work.Delay,DateTime.Now);
+        var run=new Run(name,"Waiting",file==""?work.Command:file,work.Delay,DateTime.Now,Id:id);
+        var stop=new CancellationTokenSource();
+        Stops[id]=stop;
         Items[id]=run;
         return Task.Run(async ()=>{
-            string result;
+            string result,output="";
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(work.Delay));
+                await Task.Delay(TimeSpan.FromSeconds(work.Delay),stop.Token);
                 while(true)
                 {
                     var s=store.Current;
@@ -30,20 +72,42 @@ static class TaskQueue
                                 work.Gap>0&&j.Start<=DateTimeOffset.Now.AddMinutes(work.Gap))))
                         { Items[id]=run with {Status="Running"}; break; }
                     }
-                    await Task.Delay(2000);
+                    await Task.Delay(2000,stop.Token);
                 }
+                stop.Token.ThrowIfCancellationRequested();
+                if(Approved(work.Command) is Tool tool)
+                {
+                    if(!Path.IsPathFullyQualified(tool.File)||!tool.File.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Use an absolute executable path.");
+                    var info=new ProcessStartInfo(tool.File){UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true};
+                    foreach(var arg in tool.Arguments)
+                        info.ArgumentList.Add(Regex.Replace(arg,@"\$(filename|deviceString|deviceID|capType)",m=>m.Value switch {
+                            "$filename"=>file,"$deviceString"=>tuner,"$deviceID"=>store.Current.Tuners.IndexOf(tuner).ToString(),_=>mode.ToString()}));
+                    using var process=Process.Start(info)??throw new IOException("Could not start command.");
+                    var stdout=Output(process.StandardOutput);
+                    var stderr=Output(process.StandardError);
+                    try { await process.WaitForExitAsync(stop.Token); }
+                    catch(OperationCanceledException){if(!process.HasExited)process.Kill(true); throw;}
+                    output=await stdout+Environment.NewLine+await stderr;
+                    result="Finished, result "+process.ExitCode;
+                }
+                else
+                {
                 // Only invoke existing tasks provisioned by the Windows administrator.
                 dynamic scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;
                 scheduler.Connect();
                 dynamic task=scheduler.GetFolder(@"\TVSP").GetTask(work.Command);
                 dynamic instance=task.Run(null);
-                while((int)instance.State is 2 or 4) { await Task.Delay(1000); instance.Refresh(); }
+                try { while((int)instance.State is 2 or 4) { await Task.Delay(1000,stop.Token); instance.Refresh(); } }
+                catch(OperationCanceledException) { instance.Stop(); throw; }
                 result="Finished, result "+task.LastTaskResult;
+                }
             }
+            catch(OperationCanceledException) { result="Stopped"; }
             catch(Exception e) { result="Failed: "+e.Message; }
-            var done=run with {Status=result,Done=true};
-            Archive.Enqueue(done);
-            while(Archive.Count>200) Archive.TryDequeue(out _);
+            Stops.TryRemove(id,out _);
+            var done=run with {Status=result,Done=true,Output=output};
+            try { SaveHistory(done); } catch(Exception ex) { Console.Error.WriteLine(ex.Message); }
             if(work.Remove) Items.TryRemove(id,out _); else Items[id]=done;
         });
     }
@@ -53,14 +117,27 @@ sealed partial class Classic
     static readonly (string tag,string key)[] Hooks=[("defEpgTaskSelect","tasks.deftask"),("preTaskSelect","tasks.pretask"),
         ("startErrorSelect","tasks.starterrortask"),("noDataErrorSelect","tasks.nodataerrortask"),("captureDetailsSelect","tasks.capturedetailstask")];
     string TaskSelect(string key)=>$"<select name='{key}'>"+Option("","None")+Options(S.Tasks.Keys,S.Get(key))+"</select>";
-    static string IsWaiting(TaskQueue.Run r)=>r.Status=="Waiting"?"Queued":"In progress";
+
     IResult TaskStatus()
     {
         if(Action=="04") return Change("/servlet/TaskManagementDataRes",()=>{
             foreach(var p in TaskQueue.Items.Where(p=>p.Value.Done)) TaskQueue.Items.TryRemove(p.Key,out _);
         });
-        IEnumerable<TaskQueue.Run> runs=Action=="05"?TaskQueue.Archive.Reverse():TaskQueue.Items.Values;
-        return Html(Template("RunningTaskList",("taskList",string.Concat(runs.Select(r=>Row(H(r.Created),H(r.Name),H(r.Target),H(r.Delay),H(r.Status),r.Done?"":IsWaiting(r)))))));
+        var route="/servlet/TaskManagementDataRes";
+        Guid.TryParse(Q("id"),out var id);
+        if(Action=="stop")return Change(route,()=>TaskQueue.Stop(id));
+        if(Action=="08" || Action=="remove"&&id!=Guid.Empty)
+            return Change(route+"?action=05",()=>TaskQueue.SaveHistory(remove:Action=="08"?Guid.Empty:id));
+        if(Action=="output")
+        {
+            var run=TaskQueue.Archive.Concat(TaskQueue.Items.Values).FirstOrDefault(t=>t.Id==id)??throw new InvalidDataException("Unknown task");
+            return Html(Page("Task output",H(run.Name)+" "+H(run.Status)+"<pre>"+H(run.Output)+"</pre>"));
+        }
+        bool archive=Action=="05";
+        IEnumerable<TaskQueue.Run> runs=archive?TaskQueue.Archive.Reverse():TaskQueue.Items.Values;
+        var rows=string.Concat(runs.Select(r=>Row(H(r.Created),H(r.Name),H(r.Target),H(r.Delay),H(r.Status),
+            $"<a href='?action=output&amp;id={r.Id}'>Output</a> "+(archive?$"<a href='?action=remove&amp;id={r.Id}'>Remove</a>":r.Done?"":$"<a href='?action=stop&amp;id={r.Id}'>Stop</a>"))));
+        return Html(Template("RunningTaskList",("taskList",rows+(archive?Row("<a href='?action=08'>Clear history</a>"):""))));
     }
     IResult TaskPage()
     {
@@ -92,7 +169,7 @@ sealed partial class Classic
             case "22" when item!=null:
                 return Html(Regex.Replace(Template("TaskEdit",("usingCAPTCHA","false"),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
                     ("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove)))
-                    ,"<strong>Command To Run</strong>.*?</ul>","<strong>Windows task</strong><br>Create a task inside the TVSP folder in Windows Task Scheduler. Enter its name here and tick Enabled. Imported commands stay disabled until reviewed.",RegexOptions.Singleline).Replace("Command To Run",$"<label><input type='checkbox' name='enabled' {Checked(item.Enabled)}> Enabled</label><br>Windows Task Scheduler name under \\TVSP"));
+                    ,"<strong>Command To Run</strong>.*?</ul>","<strong>Windows task</strong><br>Create a task inside the TVSP folder in Windows Task Scheduler. Alternatively select an administrator-approved commands.json alias. Enter its name here and tick Enabled. Imported commands stay disabled until reviewed.",RegexOptions.Singleline).Replace("Command To Run",$"<label><input type='checkbox' name='enabled' {Checked(item.Enabled)}> Enabled</label><br>Approved command or Windows task under \\TVSP"));
             case "run":return Change("/servlet/TaskManagementDataRes",()=>{
                 if(item?.Enabled!=true) throw new InvalidDataException("Review and enable this task first.");
                 _=TaskQueue.Start(store,name);

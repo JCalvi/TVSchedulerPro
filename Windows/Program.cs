@@ -8,8 +8,9 @@ if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
 var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
 builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
+var listener=Listener.Load();
 builder.WebHost.ConfigureKestrel(o=>{
-    o.Listen(IPAddress.Loopback,8421);
+    listener.Bind(o);
     o.Limits.MaxRequestBodySize=128*1024*1024;
 });
 Directory.CreateDirectory(Store.Root);
@@ -45,7 +46,7 @@ app.Use(async (ctx,next)=>{
             if(updated!=token) { token=updated; session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); }
         }
     }
-    if(ctx.Request.Host.Host!="127.0.0.1") { ctx.Response.StatusCode=403; return; }
+    if(!listener.Allows(ctx)) { ctx.Response.StatusCode=403; return; }
     ctx.Response.Headers["Cache-Control"]="no-store";
     ctx.Response.Headers["X-Frame-Options"]="SAMEORIGIN";
     var req=ctx.Request;
@@ -57,6 +58,7 @@ app.Use(async (ctx,next)=>{
         await asset.ExecuteAsync(ctx);
         return;
     }
+    if(req.IsHttps && !Listener.RemotePage(path)) { ctx.Response.StatusCode=403; return; }
     var settings=store.Current;
     if(settings.On("security.accesslog")) AccessLog.Record(req);
     bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
@@ -73,7 +75,7 @@ app.Use(async (ctx,next)=>{
             ctx.Response.StatusCode=401;
             return;
         }
-        if(!HttpMethods.IsGet(req.Method) && req.Headers.Origin.ToString()!="http://127.0.0.1:8421")
+        if(!HttpMethods.IsGet(req.Method) && req.Headers.Origin.ToString()!=$"{req.Scheme}://{req.Host}")
         { ctx.Response.StatusCode=403; return; }
     }
     try { await next(); }
@@ -88,7 +90,7 @@ app.Use(async (ctx,next)=>{
 app.MapPost("/session",(HttpContext ctx)=>{
     if(ctx.Request.Headers["X-TVSP"].ToString()!=token) return Results.Unauthorized();
     ctx.Response.Cookies.Append("tvsp-session",session,new CookieOptions {
-        Path="/",HttpOnly=true,SameSite=SameSiteMode.Strict });
+        Path="/",Secure=ctx.Request.IsHttps,HttpOnly=true,SameSite=SameSiteMode.Strict });
     return Results.Ok();
 });
 app.MapGet("/windows",()=>Results.Content(page,"text/html"));
@@ -166,7 +168,7 @@ app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
 static string RuleJson(Rule r)=>System.Text.Json.JsonSerializer.Serialize(r);
 app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
-Console.WriteLine($"Open http://127.0.0.1:8421 using the key in {tokenFile}");
+Console.WriteLine($"Open http://127.0.0.1:{listener.LocalPort} using the key in {tokenFile}");
 app.Run();
 
 static async Task<Dictionary<string,string>> Devices() => (await Graph.Query("device"))

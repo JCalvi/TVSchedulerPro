@@ -109,8 +109,16 @@ sealed partial class Classic
             var chosen=files.SingleOrDefault(f=>f.FullName.Equals(Q("file"),StringComparison.OrdinalIgnoreCase));
             if(chosen==null) return Go(KFiles);
             var options=new List<(string,string)>{("Back",KFiles)};
+            if(managed.Contains(chosen.FullName)) foreach(var t in S.Tasks.Where(t=>t.Value.Enabled))
+                options.Add(("Run "+t.Key,KFiles+"?action=task&task="+U(t.Key)+"&file="+U(chosen.FullName)));
             if(managed.Contains(chosen.FullName)) options.Add(("Delete recording",KFiles+"?action=01&file="+U(chosen.FullName)));
             return Buttons($"{chosen.FullName} — {chosen.Length/1048576:N0} MB — {chosen.LastWriteTime:g}",KFiles,options.ToArray());
+        }
+        if(Action=="task")
+        {
+            if(!post)return ConfirmKey("Run "+Q("task")+"?",KFiles,KFiles+"?action=task&task="+U(Q("task"))+"&file="+U(Q("file")));
+            Files();
+            return Go(KFiles);
         }
         if(Action=="01")
         {

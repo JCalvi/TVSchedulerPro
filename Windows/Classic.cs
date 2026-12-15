@@ -87,8 +87,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
               '10':'delete this task',run:'run this task',keep:'keep this recording'},
             ChannelDataRes:{'06':'delete this channel'},
             ArchiveDataRes:{remove:'remove this archived schedule',deleteAllArchives:'delete all archives'},
-            FileManagementDataRes:{'01':'permanently delete this recording'},
-            TaskManagementDataRes:{'04':'remove finished tasks'}
+            FileManagementDataRes:{task:'run this task on the recording','01':'permanently delete this recording'},
+            TaskManagementDataRes:{stop:'stop this task',remove:'remove this task log','08':'clear the task archive','04':'remove finished tasks'}
           };
           document.addEventListener('click',event=>{
             const link=event.target.closest('a[href]');
@@ -156,6 +156,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
                 upload=form.Files.GetFile("file");
             }
+            if(req.IsHttps && (req.Path.Value,Action) is (Epg,"03" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
+                return Results.StatusCode(403);
             if(post && S.On("security.captcha")) VerifyChallenge(req.Path.Value!);
             return req.Path.Value switch {
                 "/" => Html(Status()),

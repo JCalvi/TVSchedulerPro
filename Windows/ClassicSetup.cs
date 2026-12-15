@@ -33,6 +33,13 @@ sealed partial class Classic
     IResult Files()
     {
         const string route="/servlet/FileManagementDataRes";
+        if(Action=="task")return Change(route,()=>{
+            var saved=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown file.");
+            var info=new FileInfo(saved.File);
+            if(!info.Exists||info.LinkTarget!=null||info.Length!=saved.Size||info.LastWriteTimeUtc!=saved.Modified||S.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)
+                throw new InvalidDataException("File or task unavailable.");
+            _=TaskQueue.Start(store,Q("task"),saved.File);
+        });
         if(Action=="01")
         {
             var target=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown recording.");
@@ -67,6 +74,8 @@ sealed partial class Classic
             if(known.ContainsKey(f.FullName))
             {
                 if(S.OnDefaultPlay) link=$"<a href='?action=play&amp;file={U(f.FullName)}'>Play Now</a> ";
+                foreach(var task in S.Tasks.Where(t=>t.Value.Enabled))
+                    link+=$"<a href='?action=task&amp;task={U(task.Key)}&amp;file={U(f.FullName)}'>{H(task.Key)}</a> ";
                 link+=Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording");
             }
             rows.Append(Row(H(f.Name),H(f.LastWriteTime),$"{f.Length/1048576.0:N1} MB",link));

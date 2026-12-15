@@ -223,6 +223,17 @@ async function verify(){
     const title='Test & delete'
     await seed('rules',JSON.stringify({channel:'ABC TV',title,before:5,after:10}))
     await page.goto(auto)
+    await page.click('a[href*="action=03&index=0"]')
+    await page.fill('textarea[name=additional]','Another show')
+    await page.selectOption('select[name=checkType]','2')
+    await submit('input[type=submit]')
+    assert.equal(page.url(),auto)
+    await page.goto(base+'/servlet/EpgAutoAddDataRes?action=criteria&name=Another%20show')
+    await page.fill('input[name=term]','Example*')
+    await submit('button[value=save]')
+    assert.match(await page.innerText('body'),/Example\*/)
+    await page.goto(auto)
+    console.log('Rule editing, multiple lists and text matching form passed')
     const url=await page.locator(remove).evaluate(a=>a.href)
     assert.equal((await page.request.get(url)).status(),405)
     prompts.length=0
@@ -241,6 +252,10 @@ async function verify(){
     console.log('Auto-Add deletion: read-only GET, cancel and single confirmation passed')
     console.log('Single confirmation, cancellation and Auto-Add results passed')
     await page.goto(base+'/servlet/ScheduleDataRes')
+    const logLink=await page.locator('a[href*="ScheduleDataRes?action=07&"]').first().getAttribute('href')
+    const logs=await page.request.get(base+logLink.replace('action=07','action=15'))
+    assert.equal(logs.headers()['content-type'],'application/zip')
+    assert.equal((await logs.body()).subarray(0,2).toString(),'PK')
     const delSchedule='a[href*="ScheduleDataRes?action=04&"]'
     prompts.length=0
     page.on('dialog',handleDialog)
