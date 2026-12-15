@@ -1,0 +1,197 @@
+using System.Diagnostics;
+using System.Xml.Linq;
+using System.Text.RegularExpressions;
+
+sealed class Graph : IAsyncDisposable
+{
+    readonly Process process;
+    string stop = "";
+    public string Share {get;private set;} = "";
+    public bool Exited => process.HasExited;
+    public bool Clean {get;private set;}
+    public string Signal {get;private set;} = "";
+    Graph(Process p) => process=p;
+
+    static Process Launch(string name, params object[] args)
+    {
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"win",name+".exe")) {
+            WorkingDirectory=AppContext.BaseDirectory, UseShellExecute=false,
+            CreateNoWindow=true, RedirectStandardOutput=true };
+        foreach(var arg in args) info.ArgumentList.Add(arg.ToString()!);
+        return Process.Start(info) ?? throw new IOException("Cannot start "+name);
+    }
+    public static async Task<XElement[]> Query(string name,params object[] args)
+    {
+        using var p=Launch(name,args);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        try
+        {
+            var output=await p.StandardOutput.ReadToEndAsync(timeout.Token);
+            await p.WaitForExitAsync(timeout.Token);
+            var i=output.IndexOf("<items>",StringComparison.Ordinal);
+            if(p.ExitCode!=0 || i<0) throw new IOException($"{name} returned {p.ExitCode}. {output}");
+            return XElement.Parse(output[i..]).Elements("item").ToArray();
+        }
+        finally { if (!p.HasExited) p.Kill(true); }
+    }
+    public static async Task<Graph> Start(string name,CancellationToken ct,params object[] args)
+    {
+        var g=new Graph(Launch(name,args));
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            while(await g.process.StandardOutput.ReadLineAsync(timeout.Token) is string line)
+            {
+                line=line.Trim();
+                if(line.StartsWith("STOP_EVENT:")) g.stop=line[11..].Trim();
+                if(line.StartsWith("SHARE_NAME:")) g.Share=line[11..].Trim();
+                if(line=="GRAPH_RUNNING" && g.stop!="" && (name!="StreamProducer" || g.Share!=""))
+                {
+                    g.drain=g.Drain();
+                    return g;
+                }
+            }
+            throw new IOException(name+" exited during startup. Check the capture log.");
+        }
+        catch { await g.DisposeAsync(); throw; }
+    }
+    Task drain=Task.CompletedTask;
+    async Task Drain()
+    {
+        while(await process.StandardOutput.ReadLineAsync() is string line)
+            if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
+            else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
+    }
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if(!Exited && stop!="")
+            {
+                using var ev=EventWaitHandle.OpenExisting(stop);
+                ev.Set();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+                Clean=process.ExitCode==0;
+            }
+        }
+        catch(Exception ex) { Console.Error.WriteLine(ex); }
+        finally
+        {
+            try
+            {
+                if(!Exited) process.Kill(true);
+                await drain.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch(Exception ex) { Console.Error.WriteLine(ex); }
+            process.Dispose();
+        }
+    }
+}
+
+class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
+{
+    record Feed(string Tuner,Graph Producer);
+    record Session(Feed Feed,Graph Consumer);
+    readonly Dictionary<(int,int),Feed> feeds=new();
+    readonly Dictionary<Guid,Session> active=new();
+    readonly SemaphoreSlim access=new(1);
+    public async Task<Channel[]> Scan(int frequency,int bandwidth)
+    {
+        if(frequency<=0 || bandwidth<=0) throw new InvalidDataException("Invalid tuning parameters");
+        await access.WaitAsync();
+        try
+        {
+            var tuner=Free() ?? throw new InvalidDataException("No free tuner");
+            var items=await Graph.Query("scan",frequency,bandwidth,tuner);
+            return items.Select(e=>Import.Scan(e,frequency,bandwidth)).ToArray();
+        }
+        finally { access.Release(); }
+    }
+    string? Free() => store.Current.Tuners.FirstOrDefault(t=>!feeds.Values.Any(f=>f.Tuner==t));
+    async Task ReleaseUnused()
+    {
+        foreach(var pair in feeds.ToArray())
+            if(!active.Values.Any(s=>s.Feed==pair.Value))
+            {
+                feeds.Remove(pair.Key);
+                await pair.Value.Producer.DisposeAsync();
+            }
+    }
+    async Task Start(Job j,CancellationToken ct)
+    {
+        var config=store.Current;
+        var c=config.Channels[j.Show.Channel];
+        if(!feeds.TryGetValue(c.Mux,out var feed))
+        {
+            var tuner=Free();
+            if(tuner==null)
+            {
+                store.Set(j.Id,x=>x.Pending ? x with {Status="Conflict"} : x);
+                return;
+            }
+            var producer=await Graph.Start("StreamProducer",ct,c.Frequency,c.Bandwidth,tuner);
+            feeds[c.Mux]=feed=new(tuner,producer);
+        }
+        if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
+        Directory.CreateDirectory(config.Folder);
+        var title=Regex.Replace(j.Show.Title,"[^a-zA-Z0-9 _.-]","_");
+        var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
+        var path=Path.Combine(config.Folder,$"{j.Show.Start.LocalDateTime:yyyyMMdd-HHmm} {title[..Math.Min(title.Length,72)]} {Guid.NewGuid():N}.{ext}");
+        if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
+        store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path} : x);
+        var consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
+        active.Add(j.Id,new(feed,consumer));
+        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording"} : x);
+    }
+    async Task Tick(CancellationToken ct)
+    {
+        foreach(var (id,s) in active.ToArray())
+        {
+            var j=store.Current.Jobs.First(x=>x.Id==id);
+            var failed=s.Consumer.Exited || s.Feed.Producer.Exited;
+            if(!failed && j.Pending && j.End>DateTimeOffset.UtcNow) continue;
+            active.Remove(id);
+            await s.Consumer.DisposeAsync();
+            var ok=!failed && s.Consumer.Clean && File.Exists(j.File) && new FileInfo(j.File).Length>0;
+            store.Set(id,x=>!x.Pending ? x : x with {Status=ok?"Finished":"Failed",
+                Error=ok?x.Error:"Graph stopped unexpectedly or no output"});
+        }
+        await ReleaseUnused();
+        foreach(var j in store.Current.Jobs.Where(j=>j.Pending && j.Start<=DateTimeOffset.UtcNow).OrderBy(j=>j.Start))
+        {
+            if(active.ContainsKey(j.Id)) continue;
+            if(j.End<=DateTimeOffset.UtcNow)
+            {
+                store.Set(j.Id,x=>x.Pending ? x with {Status="Missed"} : x);
+                continue;
+            }
+            try { await Start(j,ct); }
+            catch(Exception e) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(e,"Cannot record {Title}",j.Show.Title);
+                store.Set(j.Id,x=>x.Pending ? x with {Status="Failed",Error=e.Message} : x);
+            }
+            finally { await ReleaseUnused(); }
+        }
+    }
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1));
+            do
+            {
+                await access.WaitAsync(ct);
+                try { await Tick(ct); }
+                catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Scheduler tick failed"); }
+                finally { access.Release(); }
+            } while(await timer.WaitForNextTickAsync(ct));
+        }
+        finally
+        {
+            await Task.WhenAll(active.Values.Select(s=>s.Consumer.DisposeAsync().AsTask()));
+            await Task.WhenAll(feeds.Values.Select(f=>f.Producer.DisposeAsync().AsTask()));
+        }
+    }
+}

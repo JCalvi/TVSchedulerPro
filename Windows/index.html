@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Scheduler Pro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4f7;color:#152f43;font:16px/1.5 "Segoe UI",sans-serif}
+header{background:#112e43;color:white;padding:22px 5%}h1,h2{margin:0 0 12px}h2{font-size:21px}
+main{max-width:1200px;margin:auto;padding:24px}section{background:white;border:1px solid #d3dee6;border-radius:10px;padding:20px;margin-bottom:18px}
+input,select,button{padding:9px;border:1px solid #abc1ce;border-radius:6px;font:inherit;max-width:100%}
+button{cursor:pointer;color:white;background:#07695f;border:none;padding:10px 16px}button:hover{background:#064b44}
+nav{display:flex;flex-wrap:wrap;gap:6px}nav button{background:#254a65}nav button.active{background:#bceadd;color:#112e43}
+label{display:inline-grid;gap:4px;margin:4px 8px 10px 0;font-size:14px}input[type=number]{width:115px}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-top:1px solid #dae3e9;padding:12px 0;overflow-wrap:anywhere}
+.row div{flex:1;min-width:180px;white-space:pre-line}small{display:block;color:#456277}#notice{color:#a33419;white-space:pre-wrap}
+button.stop{background:#943d30}#notice:not(:empty){margin-bottom:15px}strong{color:#02665c}
+</style>
+<header><h1>TV Scheduler Pro</h1><nav></nav></header>
+<main><div id="notice" role="alert"></div>
+<section id="login"><h2>Connect to the recorder</h2>
+<p>Enter the key from %ProgramData%\TV Scheduler Pro Windows\access.txt</p>
+<input type="password" id="key" aria-label="Access key"> <button id="connect">Connect</button></section>
+<div id="app" hidden>
+<section data-tab="Schedule">
+<h2>New recording</h2>
+<form id="manual">
+<label>Channel<select id="channel" required></select></label>
+<label>Title<input id="title" required value="Recording"></label>
+<label>Local start<input type="datetime-local" id="start" required></label>
+<label>Minutes<input id="minutes" type="number" value="60" min="1" required></label>
+<label>Repeat<select id="repeat"><option>once</option><option>daily</option><option>weekly</option></select></label>
+<label>Occurrences<input type="number" id="count" min="1" max="365" value="1" required></label>
+<button>Schedule</button> <button type="button" id="now">Record now</button></form></section>
+<section data-tab="Schedule"><h2>Recordings</h2><div id="jobs"></div></section>
+<section data-tab="Guide"><h2>Auto-add by exact title</h2><div id="rules"></div></section>
+<section data-tab="Guide"><h2>Programme guide</h2>
+<form id="search"><input placeholder="Find a title" id="q"> <select id="filter"></select>
+<label>Before (min)<input id="before" type="number" min="0" max="720" value="2"></label>
+<label>After (min)<input id="after" type="number" min="0" max="720" value="10"></label>
+<button>Search</button></form>
+<div id="results"></div><button id="prev">Previous</button> <button id="next">Next</button></section>
+<section data-tab="Setup"><h2>1. Tuners</h2>
+<button id="detect">Find tuners</button><div id="tuners"></div><button id="save" hidden>Save selected tuners</button></section>
+<section data-tab="Setup"><h2>2. Channels</h2>
+<label>Import Channels.xml<input type="file" id="channels"></label>
+<form id="scan"><label>Frequency (kHz)<input id="freq" type="number" value="177500" required></label>
+<label>Bandwidth (MHz)<input id="band" type="number" value="7" required></label><button>Scan frequency</button></form>
+<div id="stations"></div></section>
+<section data-tab="Setup"><h2>3. Programme data</h2>
+<label>Import XMLTV<input type="file" id="guide"></label>
+<form id="mapping"><label>XMLTV ID<select id="ids"></select></label>
+<label>TV channel<select id="target"></select></label><button>Map channel</button></form>
+<div id="maps"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id), val=id=>$(id).value, num=id=>Number(val(id))
+let key=sessionStorage.tvsp, state, offset=0, tab=''
+async function api(path,data){
+ const upload=data instanceof File
+ const r=await fetch('/'+path,{method:data===undefined?'GET':'POST',headers:{'X-TVSP':key,'Content-Type':upload?'application/xml':'application/json'},body:upload?data:JSON.stringify(data)})
+ const t=await r.text()
+ if(r.status===401){$('login').hidden=false;$('app').hidden=true;throw Error('Check the access key.')}
+ if(!r.ok)throw Error(t.startsWith('{')?JSON.parse(t).error:t||r.statusText)
+ return t?JSON.parse(t):null
+}
+function report(e){$('notice').textContent=e.message}
+function bind(id,fn,event='click'){$(id).addEventListener(event,async e=>{
+ e.preventDefault();$('notice').textContent=''
+ try{await fn()}catch(err){report(err)}
+})}
+function button(text,fn){
+ const b=document.createElement('button');b.textContent=text
+ b.onclick=async()=>{b.disabled=true;$('notice').textContent='';try{await fn()}catch(e){report(e)}finally{b.disabled=false}}
+ return b
+}
+function row(id,title,detail,...actions){
+ const r=document.createElement('article'),d=document.createElement('div'),s=document.createElement('small')
+ r.className='row';d.textContent=title;s.textContent=detail;d.append(s);r.append(d,...actions);$(id).append(r)
+}
+function options(id,items){
+ const old=val(id);$(id).replaceChildren(...items.map(v=>new Option(v||'All channels',v)))
+ if(items.includes(old))$(id).value=old
+}
+function time(t){return new Date(t).toLocaleString('en-AU',{dateStyle:'medium',timeStyle:'short'})}
+function when(s){return s.channel+' · '+time(s.start)+' – '+time(s.end)}
+async function refresh(){
+ state=await api('state');sessionStorage.tvsp=key;$('login').hidden=true;$('app').hidden=false
+ $('jobs').replaceChildren()
+ for(const j of state.jobs.sort((a,b)=>Number(b.pending)-Number(a.pending)||(a.pending?1:-1)*(Date.parse(a.start)-Date.parse(b.start)))){
+  const actions=[]
+  if(j.pending){const b=button('Cancel',async()=>{if(confirm('Cancel '+j.show.title+'?'))await change('cancel/'+j.id,{})});b.className='stop';actions.push(b)}
+  row('jobs',j.status+' · '+j.show.title,[when({...j.show,start:j.start,end:j.end}),j.error,j.file].filter(Boolean).join('\n'),...actions)
+ }
+ if(!state.jobs.length)$('jobs').textContent='No recordings scheduled.'
+}
+async function full(){
+ await refresh()
+ const channels=Object.keys(state.channels).sort()
+ for(const id of ['channel','target'])options(id,channels)
+ options('filter',['',...channels])
+ $('stations').replaceChildren();$('maps').replaceChildren();$('rules').replaceChildren()
+ for(const c of Object.values(state.channels))row('stations',c.name,c.frequency+' kHz · Service '+c.programId)
+ for(const [id,name] of Object.entries(state.mapping))row('maps',id,name)
+ for(const r of state.rules)row('rules',r.title,r.channel,button('Remove rule',()=>change('remove-rule',r)))
+ if(!tab)select(channels.length&&state.tuners.length?'Schedule':'Setup')
+ await listings()
+}
+async function change(path,data){await api(path,data);await full()}
+function select(name){
+ tab=name
+ document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==name)
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===name))
+}
+for(const name of ['Schedule','Guide','Setup'])document.querySelector('nav').append(button(name,()=>select(name)))
+async function listings(){
+ const data=await api('guide?'+new URLSearchParams({q:val('q'),channel:val('filter'),offset}))
+ options('ids',data.ids);$('results').replaceChildren()
+ if(data.error)report(Error(data.error))
+ for(const show of data.shows){
+  const padding=()=>({before:num('before'),after:num('after')})
+  row('results',show.title,when(show)+'\n'+show.description,
+   button('Record',async()=>{await change('record',{show,...padding(),repeat:'once',count:1});select('Schedule')}),
+   button('Auto-add',()=>change('rules',{channel:show.channel,title:show.title,...padding()})))
+ }
+ if(!data.shows.length)$('results').textContent='No matching programmes. Check guide data and mapping in Setup.'
+ $('prev').disabled=!offset;$('next').disabled=data.shows.length<100
+}
+bind('connect',()=>{key=val('key').trim();return full()})
+bind('detect',async()=>{
+ const tuners=await api('tuners');$('tuners').replaceChildren()
+ for(const [id,name] of Object.entries(tuners)){
+  const box=document.createElement('input');box.type='checkbox';box.value=id;box.checked=state.tuners.includes(id)
+  row('tuners',name,id,box)
+ }
+ $('save').hidden=false
+})
+bind('save',async()=>{await change('tuners',[...$('tuners').querySelectorAll(':checked')].map(b=>b.value));$('save').textContent='Saved'})
+for(const id of ['channels','guide'])bind(id,()=>change(id,$(id).files[0]),'change')
+bind('mapping',()=>change('map?'+new URLSearchParams({id:val('ids'),channel:val('target')}),{}),'submit')
+bind('scan',()=>change('scan?'+new URLSearchParams({frequency:num('freq'),bandwidth:num('band')}),{}),'submit')
+bind('search',()=>{offset=0;return listings()},'submit')
+bind('prev',()=>{offset=Math.max(0,offset-100);return listings()})
+bind('next',()=>{offset+=100;return listings()})
+function record(now){
+ const start=now?new Date():new Date(val('start')), end=new Date(+start+num('minutes')*60000)
+ return change('record',{show:{channel:val('channel'),title:val('title'),start,end,description:''},before:0,after:0,repeat:now?'once':val('repeat'),count:num('count')})
+}
+bind('manual',()=>record(false),'submit');bind('now',()=>record(true))
+if(key)full().catch(report)
+setInterval(()=>{if(!$('app').hidden&&tab==='Schedule')refresh().catch(report)},10000)
+</script></html>

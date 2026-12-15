@@ -1,0 +1,171 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Reflection;
+using System.Xml.Linq;
+using System.Xml;
+
+if(args.Contains("--self-test")) { Tests.Run(); return; }
+var builder=WebApplication.CreateBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
+builder.Services.AddWindowsService(o=>o.ServiceName="TVSPWindows");
+builder.WebHost.ConfigureKestrel(o=>{
+    o.Listen(IPAddress.Loopback,8421);
+    o.Limits.MaxRequestBodySize=128*1024*1024;
+});
+Directory.CreateDirectory(Store.Root);
+using var instance=File.Open(Path.Combine(Store.Root,"service.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+var tokenFile=Path.Combine(Store.Root,"access.txt");
+if(!File.Exists(tokenFile)) File.WriteAllText(tokenFile,Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
+var token=File.ReadAllText(tokenFile).Trim();
+if(token.Length<32) throw new InvalidDataException("Invalid access key");
+var store=new Store(Store.Root);
+builder.Services.AddSingleton(store);
+builder.Services.AddSingleton<Recorder>();
+builder.Services.AddHostedService<Recorder>(s=>s.GetRequiredService<Recorder>());
+builder.Services.AddSingleton<Listings>();
+builder.Services.AddHostedService<Listings>(s=>s.GetRequiredService<Listings>());
+var app=builder.Build();
+using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("TVSchedulerPro.index.html")!);
+var page=reader.ReadToEnd();
+app.Use(async (ctx,next)=>{
+    if(ctx.Request.Host.Host!="127.0.0.1") { ctx.Response.StatusCode=403; return; }
+    ctx.Response.Headers["Cache-Control"]="no-store";
+    ctx.Response.Headers["X-Frame-Options"]="DENY";
+    if(ctx.Request.Path!="/" && ctx.Request.Headers["X-TVSP"].ToString()!=token)
+    { ctx.Response.StatusCode=401; return; }
+    try { await next(); }
+    catch(Exception ex) when (ex is IOException or InvalidDataException or FormatException or XmlException
+        or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
+    {
+        if(ctx.Response.HasStarted) throw;
+        ctx.Response.StatusCode=400;
+        await ctx.Response.WriteAsJsonAsync(new {error=ex.Message});
+    }
+});
+app.MapGet("/",()=>Results.Content(page,"text/html"));
+app.MapGet("/state",()=>store.Current);
+app.MapGet("/tuners",async ()=>await Devices());
+app.MapPost("/tuners",async (string[] ids)=>{
+    var devices=await Devices();
+    if(ids.Any(id=>!devices.ContainsKey(id))) throw new InvalidDataException("Unknown tuner");
+    store.Update(s=>s with {Tuners=ids.Distinct().ToList()});
+});
+app.MapPost("/scan",async (int frequency,int bandwidth,Recorder recorder,Listings guide)=>{
+    Merge(await recorder.Scan(frequency,bandwidth));
+    guide.Reload();
+});
+app.MapPost("/channels",async (HttpRequest request,Listings guide)=>{
+    using var data=await Body(request);
+    Merge(Import.Xml(data).Elements("channel").Select(Import.Legacy).ToArray());
+    guide.Reload();
+});
+app.MapPost("/map",(string id,string channel,Listings guide)=>{
+    store.Update(s=>{
+        if(!s.Channels.ContainsKey(channel)) throw new InvalidDataException("Unknown channel");
+        return s with {Mapping=new(s.Mapping){[id]=channel}};
+    });
+    guide.Reload();
+});
+app.MapPost("/guide",async (HttpRequest request,Listings guide)=>{
+    using var data=await Body(request);
+    guide.Replace(data);
+});
+app.MapGet("/guide",(Listings guide,string? q,string? channel,int? offset)=>{
+    var list=guide.Shows.Where(s=>s.End>DateTimeOffset.UtcNow && (string.IsNullOrEmpty(channel)||s.Channel==channel)
+        && (string.IsNullOrEmpty(q)||s.Title.Contains(q,StringComparison.OrdinalIgnoreCase)));
+    return new {guide.Ids,guide.Error,shows=list.Skip(offset??0).Take(100)};
+});
+app.MapPost("/record",(Request r)=>store.Update(s=>{
+    if(r.Show.End<=DateTimeOffset.UtcNow) throw new InvalidDataException("Recording has already ended");
+    var next=s;
+    if(r.Repeat is not ("once" or "daily" or "weekly") || r.Count is <1 or >365)
+        throw new InvalidDataException("Invalid repetition");
+    for(int i=0;i<(r.Repeat is "daily" or "weekly" ? r.Count : 1);i++)
+    {
+        var start=new DateTimeOffset(r.Show.Start.LocalDateTime.AddDays(i*(r.Repeat=="weekly"?7:1)));
+        next=next.Add(r.Show with {Start=start,End=start+(r.Show.End-r.Show.Start)},r.Before,r.After);
+    }
+    return next;
+}));
+app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
+    if(!s.Channels.ContainsKey(rule.Channel) || string.IsNullOrWhiteSpace(rule.Title) ||
+        rule.Before is <0 or >720 || rule.After is <0 or >720) throw new InvalidDataException("Invalid rule");
+    return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.UtcNow);
+}));
+app.MapPost("/remove-rule",(Rule rule)=>store.Update(s=>s with {Rules=s.Rules.Where(r=>r!=rule).ToList()}));
+app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
+Console.WriteLine($"Open http://127.0.0.1:8421 using the key in {tokenFile}");
+app.Run();
+
+static async Task<Dictionary<string,string>> Devices() => (await Graph.Query("device"))
+    .ToDictionary(x=>(string)x.Element("id")!,x=>(string)x.Element("name")!);
+static async Task<MemoryStream> Body(HttpRequest request)
+{
+    var data=new MemoryStream();
+    await request.Body.CopyToAsync(data);
+    data.Position=0;
+    return data;
+}
+void Merge(Channel[] channels)
+{
+    if(channels.Length==0) throw new InvalidDataException("No channels found");
+    store.Update(s=>{
+        var copy=new Dictionary<string,Channel>(s.Channels);
+        foreach(var c in channels) { c.Validate(); copy[c.Name]=c; }
+        return s with {Channels=copy};
+    });
+}
+record Request(Show Show,int Before,int After,string Repeat,int Count);
+
+class Listings(Store store,ILogger<Listings> logger) : BackgroundService
+{
+    readonly string path=Path.Combine(Store.Root,"guide.xml");
+    readonly object gate=new();
+    DateTime loaded;
+    public List<Show> Shows {get;private set;}=[];
+    public string[] Ids {get;private set;}=[];
+    public string Error {get;private set;}="";
+    public void Replace(MemoryStream data)
+    {
+        lock(gate)
+        {
+            var tv=Import.Xml(data);
+            var shows=Parse(tv);
+            File.WriteAllBytes(path+".tmp",data.ToArray());
+            File.Move(path+".tmp",path,true);
+            Publish(tv,shows,File.GetLastWriteTimeUtc(path));
+        }
+    }
+    List<Show> Parse(XElement tv)
+    {
+        if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
+        return Import.Guide(tv,store.Current);
+    }
+    void Publish(XElement tv,List<Show> shows,DateTime stamp)
+    {
+        store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow));
+        Shows=shows;
+        Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
+        Error="";
+        loaded=stamp;
+    }
+    public void Reload(bool force=true)
+    {
+        lock(gate)
+        {
+            var stamp=File.GetLastWriteTimeUtc(path);
+            if(!File.Exists(path) || (!force && stamp==loaded)) return;
+            using var f=File.OpenRead(path);
+            var tv=Import.Xml(f);
+            Publish(tv,Parse(tv),stamp);
+        }
+    }
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
+        do
+        {
+            try { Reload(false); }
+            catch(Exception e) { Error=e.Message; logger.LogWarning(e,"Guide load failed"); }
+        } while(await timer.WaitForNextTickAsync(ct));
+    }
+}

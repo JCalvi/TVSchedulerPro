@@ -7,6 +7,7 @@ if (!$HelpersOnly) {
     Check-Build
     dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -o dist
     Check-Build
+    Copy-Item install.ps1 dist/
 }
 msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
