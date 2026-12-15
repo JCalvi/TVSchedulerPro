@@ -96,7 +96,27 @@ sealed class Graph : IAsyncDisposable
 class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
 {
     record Feed(string Tuner,Graph Producer);
-    record Session(Feed Feed,Graph Consumer,int Mode);
+    record Session(Feed Feed,Graph Consumer,int Mode)
+    {
+        long last=-1,changed=Environment.TickCount64,checkedAt;
+        public bool Stalled(string path)
+        {
+            // FileWriter reserves disk space in chunks. Its .info sidecar
+            // contains the actual byte offset, independent of the file size.
+            long now=Environment.TickCount64;
+            if(now-checkedAt<5000)return false;
+            checkedAt=now;
+            try
+            {
+                if(!File.Exists(path+".info"))return false;
+                using var stream=File.Open(path+".info",FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                long position=stream.Length>=8?new BinaryReader(stream).ReadInt64():0;
+                if(position!=last){last=position;changed=now;}
+                return now-changed>=60000;
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
     readonly Dictionary<(int,int),Feed> feeds=new();
     readonly Dictionary<Guid,Session> active=new();
     readonly SemaphoreSlim access=new(1);
@@ -158,12 +178,13 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         foreach(var (id,s) in active.ToArray())
         {
             var j=store.Current.Jobs.First(x=>x.Id==id);
-            var failed=s.Consumer.Exited || s.Feed.Producer.Exited;
+            var stalled=j.Pending && j.End>DateTimeOffset.Now && s.Stalled(j.File);
+            var failed=stalled || s.Consumer.Exited || s.Feed.Producer.Exited;
             if(!failed && j.Pending && j.End>DateTimeOffset.UtcNow) continue;
             active.Remove(id);
             await s.Consumer.DisposeAsync();
             var ok=!failed && s.Consumer.Clean && File.Exists(j.File) && new FileInfo(j.File).Length>0;
-            var reason=s.Feed.Producer.Exited?"Tuner producer stopped":failed?"Consumer stopped or lost data":"No usable output";
+            var reason=stalled?"No FileWriter progress for 60 seconds":s.Feed.Producer.Exited?"Tuner producer stopped":failed?"Consumer stopped or lost data":"No usable output";
             store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished"}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
             CaptureHistory.Write(id,ok?"Closed "+j.File:reason+" "+j.File);
             if(!ok && j.Pending)

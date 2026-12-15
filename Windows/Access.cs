@@ -31,7 +31,7 @@ sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string
         if(!req.IsHttps)return req.Host.Host=="127.0.0.1";
         return req.Host.Host==Address && Clients?.Contains(ctx.Connection.RemoteIpAddress?.ToString())==true;
     }
-    public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or
+    public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
         "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
 }

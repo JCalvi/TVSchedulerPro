@@ -166,6 +166,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
                 "/servlet/ApplyTransformRes"=>Html(Keyboard()),
                 KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!),
+                "/servlet/ContinuityImageDataRes"=>ContinuityImage(),
+                "/servlet/SignalStatisticsImageDataRes"=>SignalImage(),
                 Sch=>Schedule(),
                 Epg=>await Guide(),
                 Sys=>await SystemPage(),
