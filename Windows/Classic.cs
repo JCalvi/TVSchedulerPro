@@ -66,25 +66,48 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
-        // These original anchors already ask for confirmation. Submit the
-        // accepted action directly, retaining its query parameters and prompt.
-        if(name is "settings" or "templates/ArchiveList" or "templates/ArchiveTaskList")
-            html=html.Replace("onclick=\"return confirm(", "onclick=\"return confirmPost(this,",StringComparison.OrdinalIgnoreCase).Replace("</head>","""
-                <script>
-                function confirmPost(link,message) {
-                    if(confirm(message)) {
-                        const form=document.createElement('form');
-                        form.method='post';
-                        form.action=link.href;
-                        document.body.appendChild(form);
-                        form.submit();
-                    }
-                    return false;
-                }
-                </script></head>
-                """,StringComparison.OrdinalIgnoreCase);
+        if(name=="settings" || name.StartsWith("templates/"))
+            html=html.Replace("</head>",ActionScript+"</head>",StringComparison.OrdinalIgnoreCase);
         return html;
     }
+
+    // Only intercept known mutation links. Original inline confirmations run
+    // first, so a cancelled click is ignored and an accepted one posts once.
+    const string ActionScript="""
+        <script>
+        (()=>{
+          const prompts={
+            EpgAutoAddDataRes:{delete:'delete this Auto-Add rule',deleteMatch:'delete this match list','35':'remove this watch list entry','15':'run the Auto-Add scan'},
+            ScheduleDataRes:{'04':'delete this schedule','05':'extend this recording','06':'skip this schedule','09':'stop this recording'},
+            EpgDataRes:{add:'schedule this programme','26':'change the ignore setting for this programme','03':'reload the EPG','07':'delete this channel mapping','24':'move this channel mapping'},
+            SystemDataRes:{'13':'add this tuner','14':'remove this tuner','15':'move this tuner up','16':'move this tuner down',
+              '28':'change this capture path','30':'change this filename pattern','37':'remove this theme mapping','43':'send a test email',
+              '10':'delete this task',run:'run this task',keep:'keep this recording'},
+            ChannelDataRes:{'06':'delete this channel'},
+            ArchiveDataRes:{deleteAllArchives:'delete all archives'},
+            FileManagementDataRes:{'01':'permanently delete this recording'},
+            TaskManagementDataRes:{'04':'remove finished tasks'}
+          };
+          document.addEventListener('click',event=>{
+            const link=event.target.closest('a[href]');
+            if(!link || event.defaultPrevented || link.origin!==location.origin || !link.pathname.startsWith('/servlet/'))return;
+            const actions=prompts[link.pathname.slice(9)];
+            const query=new URL(link.href).searchParams;
+            const action=query.get('action');
+            if(!actions || !Object.hasOwn(actions,action))return;
+            event.preventDefault();
+            const label=link.dataset.item || query.get('file') || '';
+            const message='Are you sure you want to '+actions[action]+(label?' "'+label+'"':'')+'?';
+            if(!link.getAttribute('onclick')?.includes('return confirm(') && !window.confirm(message))return;
+            const form=document.createElement('form');
+            form.method='post';
+            form.action=link.href;
+            document.body.appendChild(form);
+            form.submit();
+          });
+        })();
+        </script>
+        """;
     string Template(string name,params (string key,object? value)[] fields)
     {
         var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
@@ -93,8 +116,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             text=Regex.Replace(text,"<span id=\"captcha\"[^>]*>.*?</span>",_=>Challenge(name),RegexOptions.Singleline);
         return Regex.Replace(text,@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
     }
-    static string Icon(string url,string image,string label,int size=24)=>
-        $"<a class='noUnder' href='{H(url)}'><img src='/images/{image}.png' align='absmiddle' border='0' width='{size}' height='{size}' title='{H(label)}' alt='{H(label)}'></a>";
+    static string Icon(string url,string image,string label,int size=24,string item="")=>
+        $"<a class='noUnder' data-item='{H(item)}' href='{H(url)}'><img src='/images/{image}.png' align='absmiddle' border='0' width='{size}' height='{size}' title='{H(label)}' alt='{H(label)}'></a>";
     static string Option(string value,string text,bool selected=false)=>$"<option value='{H(value)}' {(selected?"selected":"")}>{H(text)}</option>";
     static string Options(IEnumerable<string> items,string selected="")=>string.Concat(items.Select(i=>Option(i,i,i==selected)));
     static string Page(string title,string body)=>"""
@@ -159,7 +182,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     // Preserve the original link appearance without accepting state changes by GET.
     IResult Change(string destination,Action apply)
     {
-        if(!post) return Html(Page("Confirm","<form method='post'><input type='submit' value='Confirm'></form>"));
+        if(!post) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
         apply();
         return Go(destination);
     }

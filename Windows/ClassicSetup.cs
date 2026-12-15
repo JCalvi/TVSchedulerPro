@@ -36,7 +36,6 @@ sealed partial class Classic
         if(Action=="01")
         {
             var target=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown recording.");
-            if(!post) return Html(Page("Permanently delete recording?",H(target.File)+"<form method='post'><input type='submit' value='Delete recording'></form>"));
             return Change(route,()=>store.Update(s=>{
                 var f=new FileInfo(target.File);
                 if(!s.Managed.Contains(target)||!f.Exists||f.LinkTarget!=null||f.Length!=target.Size||f.LastWriteTimeUtc!=target.Modified)

@@ -218,6 +218,27 @@ async function verify(){
     await page.reload()
     assert.match(await page.innerText('body'),/Total matched: 0/)
     await capture('AutoAddResults')
+    const auto=base+'/servlet/EpgAutoAddDataRes?action=01'
+    const remove='a[href*="action=delete&index="]'
+    const title='Test & delete'
+    await seed('rules',JSON.stringify({channel:'ABC TV',title,before:5,after:10}))
+    await page.goto(auto)
+    const url=await page.locator(remove).evaluate(a=>a.href)
+    assert.equal((await page.request.get(url)).status(),405)
+    prompts.length=0
+    page.on('dialog',handleDialog)
+    await page.click(remove)
+    assert.equal(page.url(),auto)
+    assert.equal(prompts.length,1)
+    assert.ok(prompts[0].includes(title))
+    await page.reload()
+    assert.equal(await page.locator(remove).count(),1)
+    await submit(remove)
+    page.off('dialog',handleDialog)
+    assert.equal(prompts.length,2)
+    assert.equal(page.url(),auto)
+    assert.equal(await page.locator(remove).count(),0)
+    console.log('Auto-Add deletion: read-only GET, cancel and single confirmation passed')
     console.log('Single confirmation, cancellation and Auto-Add results passed')
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')

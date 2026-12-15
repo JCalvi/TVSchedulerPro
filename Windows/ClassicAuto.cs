@@ -15,6 +15,7 @@ sealed partial class Classic
             $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
             $"Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
     }
+    static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rule)));
     IResult AutoPage()
     {
         var state=S;
@@ -54,6 +55,8 @@ sealed partial class Classic
             case "04":case "delete":
                 return Change(Auto+"?action=01",()=>store.Update(s=>{
                     var edited=s.Rules.ToList();
+                    if(Action=="delete" && (index<0 || index>=edited.Count || RuleKey(edited[index])!=Q("rule")))
+                        throw new InvalidDataException("The Auto-Add list changed. Reload it and try again.");
                     if(index>=0) edited.RemoveAt(index);
                     if(Action=="04")
                     {
@@ -97,7 +100,7 @@ sealed partial class Classic
                 return Go(Auto+(matches?"?action=05":"?action=01"));
             case "01":case "":
                 return Html(Template("epg-auto-add",("list",string.Concat(rules.Select((r,i)=>Row((i+1).ToString(),H(r.Title),H(r.Channel),r.Before.ToString(),r.After.ToString(),
-                    Icon(Auto+"?action=03&index="+i,"edit","Edit")+Icon(Auto+"?action=delete&index="+i,"delete","Delete")))))));
+                    Icon(Auto+"?action=03&index="+i,"edit","Edit")+Icon(Auto+"?action=delete&index="+i+"&rule="+RuleKey(r),"delete","Delete",item:r.Title)))))));
             default:return Html(Unavailable());
         }
     }
