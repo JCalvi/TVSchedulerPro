@@ -311,3 +311,24 @@ img.blueIcon{vertical-align:middle;object-fit:contain}
   .dataList td{max-width:100%}
   .mapForm label{max-width:100%}
 }
+
+/* Desktop legacy lists share the modern page width and action geometry. */
+.legacyBar{width:min(1170px,94%);margin:24px auto 0}
+.legacyBar+.desktopList{width:min(1170px,94%);margin:16px auto 32px;padding:0;overflow:auto}
+.desktopList>.desktopTable{width:100%;border-collapse:collapse;text-align:left;margin:0}
+.desktopTable>tbody>tr>td{padding:var(--pad) 14px;border-bottom:1px solid var(--line)}
+.desktopTable>tbody>tr:nth-child(even){background:var(--alt)}
+.desktopTable>tbody>tr>td.itemheading{border-radius:0}
+.desktopTable>tbody>tr:last-child>td{border-bottom:0}
+.desktopTable .areaTitle{font-size:inherit}
+.desktopTable .matchAdd{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.matchAdd input[type=text]{width:min(100%,300px)}
+.matchChoices{display:grid;gap:4px;max-height:220px;overflow:auto;min-width:220px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--alt);text-align:left}
+.matchChoices label{display:flex;align-items:center;gap:7px}
+.legacy td.alignedActions{white-space:nowrap;text-align:right;vertical-align:middle}
+.alignedActions .actionSlot{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;width:32px;height:32px;margin:0;padding:0;border-radius:7px}
+.alignedActions .actionSlot img{width:23px;height:23px;object-fit:contain;margin:0}
+.alignedActions a.actionSlot:hover{background:var(--hover)}
+.alignedActions form{vertical-align:middle}
+.legacy .desktopTable td:has(>input:not([type=hidden],[type=checkbox],[type=radio])),.legacy .desktopTable td:has(>select){text-align:left}
+.compact .legacyBar{margin-top:15px}
