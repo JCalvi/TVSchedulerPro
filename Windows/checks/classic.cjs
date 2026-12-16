@@ -126,12 +126,21 @@ async function verify(){
       assert.ok(await table.evaluate(e=>e.getBoundingClientRect().width>=document.querySelector('nav').getBoundingClientRect().width*.9),title+' table must use the available page width')
       await capture(title.replaceAll(' ',''))
     }
+    // Edge may serialize end alignment differently. Check the actual geometry,
+    // not the spelling of its computed CSS value.
+    const rightAligned=async locator=>locator.evaluate(e=>{
+      const last=Array.from(e.children).filter(x=>x.getBoundingClientRect().width>0 && getComputedStyle(x).visibility!=='hidden').at(-1)
+      if(!last)return false
+      const gap=e.getBoundingClientRect().right-last.getBoundingClientRect().right
+      const inset=parseFloat(getComputedStyle(e).paddingRight)||0
+      return Math.abs(gap-inset)<=3
+    })
     for(const url of [sys+'08',base+'/servlet/ChannelDataRes',base+'/servlet/EpgAutoAddDataRes?action=01',base+'/servlet/EpgAutoAddDataRes?action=05']){
       await page.goto(url)
       const footer=page.locator('.transferFooter')
       assert.equal(await footer.count(),1,url)
       assert.equal(await footer.locator('a.transferLink').count(),2,url)
-      assert.equal(await footer.evaluate(e=>getComputedStyle(e).justifyContent),'flex-end')
+      assert.ok(await rightAligned(footer),url+' transfer links must be right aligned')
       assert.ok(await footer.locator('a').first().evaluate(e=>getComputedStyle(e).borderTopWidth==='0px'))
     }
     await page.goto(sys+'45')
@@ -139,7 +148,7 @@ async function verify(){
     for(const url of [sys+'02',epg+'16',epg+'22']){
       await page.goto(url)
       assert.ok(await page.locator('.formFooter input[type=submit]').first().isVisible(),url)
-      assert.equal(await page.locator('.formFooter').first().evaluate(e=>getComputedStyle(e).justifyContent),'flex-end')
+      assert.ok(await rightAligned(page.locator('.formFooter').first()),url+' submit must be right aligned')
     }
     assert.ok(await page.locator('.pageNote').isVisible())
     await page.goto(sys+'19')

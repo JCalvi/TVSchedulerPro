@@ -395,7 +395,7 @@ nav>a img,.band img,.tool img,.icon img{object-fit:contain}
 .desktopList .formFooter label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .desktopList .formFooter input[type=file]{max-width:min(100%,360px)}
 .desktopList .formFooter #check{margin-right:auto;text-align:left}
-.desktopList #captcha{display:none}
+.desktopList #captcha[style*='visibility:hidden'],.desktopList #captcha[style*='visibility: hidden']{display:none}
 .desktopList .pageNote{display:block;padding:12px 14px;color:var(--soft);text-align:left;white-space:normal;overflow-wrap:anywhere;font:inherit}
 .desktopList .sourceHelp{padding:16px 14px;text-align:left}
 .desktopList .sourceHelp p{margin:0 0 12px}
