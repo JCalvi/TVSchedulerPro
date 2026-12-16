@@ -20,7 +20,7 @@
     ['Now & Next','now_next','/servlet/EpgDataRes?action=now'],
     ['Guide','epg','/servlet/EpgDataRes?action=12&scrollto=-1'],
     ['Search','search','/servlet/EpgDataRes?action=22'],
-    ['Watch List','auto_add','/servlet/EpgAutoAddDataRes?action=36']
+    ['Watch List','watch','/servlet/EpgAutoAddDataRes?action=36']
   ]
   if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
@@ -53,7 +53,12 @@
       section.querySelector('h2').append(cell.querySelector('img'),title.textContent)
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
-        link.textContent=link.textContent.trim()
+        const label=link.textContent.trim()
+        const linkIcons={'Select Devices':'cardsetup','Channel Settings':'cardsetup','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Edit Watch List':'watch','EPG Auto-Add List':'auto_add','EPG Match Lists':'auto_add','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'cardsetup','EPG Data Report':'epg','Edit Tasks':'RunTask','Show Active Tasks':'RunTask','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Theme Interface Options':'settings'}
+        const icon=linkIcons[label]
+        const span=document.createElement('span');span.className='settingLabel'
+        if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
+        span.append(label);link.replaceChildren(span)
         section.append(link)
       }
       groups.lastElementChild.append(section)
@@ -126,9 +131,8 @@
   for(const img of document.images){
     const match=/^\/images\/(add|up01|down01|now_next)\.png$/i.exec(img.getAttribute('src'))
     if(!match)continue
-    img.src='/images/blue-'+match[1].toLowerCase()+'.svg'
     img.width=img.height=23
-    img.classList.add('blueIcon')
+    img.classList.add('actionIcon')
   }
 
   // Normalize legacy desktop screens without moving their form controls.
@@ -150,7 +154,12 @@
         for(const a of Array.from(center.querySelectorAll('a'))){
           if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(norm(a.textContent)))continue
           a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
-          if(/Add/.test(a.textContent)){const img=a.querySelector('img');if(img){img.src='/images/blue-add.svg';img.width=img.height=23}}
+          const img=a.querySelector('img')
+          if(img){
+            if(/Add/.test(a.textContent))img.src='/images/add.png'
+            else if(/Scan/i.test(a.textContent))img.src='/images/reload.png'
+            img.width=img.height=23
+          }
           tools.append(a)
         }
         heading.append(tools);center.before(heading);center.classList.add('desktopList')
@@ -188,7 +197,7 @@
   for(const cell of document.querySelectorAll('td')){
     if(cell.querySelector('td'))continue
     const links=Array.from(cell.querySelectorAll(':scope > a')).filter(a=>a.querySelector('img') && !a.textContent.trim())
-    const kind=a=>a.querySelector('img')?.getAttribute('src')?.match(/(?:blue-)?(up01|down01)\.(?:png|svg)$/i)?.[1]?.toLowerCase()
+    const kind=a=>a.querySelector('img')?.getAttribute('src')?.match(/(up01|down01)\.png$/i)?.[1]?.toLowerCase()
     if(!links.length || links.length===1 && !links.some(kind))continue
     cell.classList.add('alignedActions')
     for(const a of links) a.classList.add('actionSlot')
@@ -200,12 +209,11 @@
       else links[links.length-1].after(slot)
     }
   }
-  const sectionIcons={'Files & Paths':'files','EPG Options':'epg','EPG Data Source Options':'source','Capture Paths':'capture','Multiple Path Settings':'multipath','File Name Patterns':'pattern','Free Space':'disk'}
-  for(const h of document.querySelectorAll('main .band h2,nav>a')){
-    const name=h.textContent.trim().replace(/\s+/g,' ')
-    const key=sectionIcons[name] || ({'Watch List':'watch','Recordings':'recordings'}[name]) || (name.startsWith('Now Running')?'recording-live':null)
+  const sectionIcons={'Files & Paths':'files','EPG Options':'auto_add','EPG Data Source Options':'source','General Options':'general','Tasks':'RunTask','Devices and Channels':'cardsetup'}
+  for(const h of document.querySelectorAll('main .grid .band h2')){
+    const key=sectionIcons[h.textContent.trim().replace(/\s+/g,' ')]
     const image=h.querySelector('img')
-    if(key && image){image.src='/images/blue-'+key+'.svg';image.width=image.height=23}
+    if(key && image){image.src='/images/'+key+'.png';image.width=image.height=25}
   }
   for(const cell of document.querySelectorAll('td.alignedActions')){
     // Whitespace and legacy pipe separators must not alter fixed icon spacing.

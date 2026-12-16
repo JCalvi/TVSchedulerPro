@@ -88,10 +88,10 @@ sealed partial class Classic
             var method="<select name='AutoSelectType'>"+Option("0","Most Free Space",!first)+Option("1","First With Enough Space",first)+"</select>";
             var body=$"""
                 <div class="bar"><h1>Paths and Names</h1>{Tool(Sys+"?action=31","add","Add Path","primary")}</div>
-                <section class="dataList">{Band("ManageFiles","Capture Paths")}
+                <section class="dataList">{Band("capture","Capture Paths")}
                 <table><thead><tr><th>Folder</th><th>Available space</th><th>Actions</th></tr></thead>
                 <tbody>{RowsFor(s.Paths,"28")}</tbody></table></section>
-                <section>{Band("settings","Multiple Path Settings")}
+                <section>{Band("multipath","Multiple Path Settings")}
                 <form class="spaceSettings pad" action="?action=35" method="post">
                 {Setting("Minimum free space (soft)",Numeric("minSpaceSoft",s.Int("capture.minspacesoft",500)),"MB")}
                 {Setting("Minimum free space (hard)",Numeric("minSpaceHard",s.Int("capture.minspacehard",100)),"MB")}
@@ -101,7 +101,7 @@ sealed partial class Classic
                 {Setting("Capture data rate",Numeric("AverageDataRate",s.Int("capture.averagedatarate",6000000),1),"bits per second")}
                 <div><input class="primary" type="submit" value="Update"></div>
                 </form></section>
-                <section class="dataList">{Band("edit","File Name Patterns")}
+                <section class="dataList">{Band("pattern","File Name Patterns")}
                 <table><thead><tr><th>Pattern</th><th>Example</th><th>Actions</th></tr></thead>
                 <tbody>{RowsFor(s.Patterns,"30")}</tbody></table>
                 <form class="pad flex" name="newPattern" action="?action=29" method="post">

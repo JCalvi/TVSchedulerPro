@@ -27,7 +27,7 @@ sealed partial class Classic
         var body=new StringBuilder("<h1>System Status</h1>");
         body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
         body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
-        body.Append("<section>").Append(Band("ManageFiles","Free Space"));
+        body.Append("<section>").Append(Band("disk","Free Space"));
         foreach(var folder in state.Paths)
         {
             var free="Path not available";

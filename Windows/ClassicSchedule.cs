@@ -17,7 +17,7 @@ sealed partial class Classic
         foreach(var job in items.OrderBy(j=>j.Start))
         {
             string Button(string action,string image,string label)=>Icon($"{Sch}?action={action}&id={job.Id}",image,label);
-            string control=Running(job)?Button("09","stop","Stop"):Button("04","delete","Delete");
+            string control=Running(job)?Button("09","stopitem","Stop"):Button("04","delete","Delete");
             if(job.Pending)
             {
                 if(!Running(job)) control+=Button("01","edit","Edit");
@@ -59,7 +59,7 @@ sealed partial class Classic
     {
         var items=jobs.ToArray();
         if(items.Length==0 && empty=="")return "";
-        var header=Band(label=="Now Running"?"play":label=="Past Schedules"?"log":"schedule",label+(items.Length==0?"":" · "+items.Length));
+        var header=Band(label=="Now Running"?"recording-live":label=="Next Schedule"?"next-schedule":label=="Past Schedules"?"log":"schedule",label+(items.Length==0?"":" · "+items.Length));
         if(items.Length==0)return $"<section>{header}<div class='pad'>{empty}</div></section>";
         return "<section>"+header+"<div class='scroll'><table class='scheduletable'>"+
             "<colgroup><col style='width:30%'><col style='width:14%'><col style='width:10%'><col style='width:11%'><col style='width:10%'><col style='width:11%'><col style='width:14%'></colgroup>"+

@@ -62,6 +62,19 @@ async function verify(){
     await page.locator('#login input[type=submit]').click()
     await page.locator('nav a[href*="action=12"]').waitFor()
     assert.equal(await page.locator('nav>a').count(),8)
+    // All approved artwork is served as a real 128px PNG, with no old SVGs.
+    for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
+      const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
+      assert.equal(response.status(),200,name)
+      const bytes=await response.body()
+      assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name)
+      assert.equal(bytes.readUInt32BE(16),128,name)
+      assert.equal(bytes.readUInt32BE(20),128,name)
+    }
+    assert.equal(await page.locator('nav a img').count(),8)
+    assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),1)
+    assert.equal(await page.locator('nav a img[src="/images/ManageFiles.png"]').count(),1)
+
     assert.equal(await page.locator('#nowNext').count(),0)
     await page.selectOption('nav select','blue')
     await page.click('nav button')
@@ -200,7 +213,7 @@ async function verify(){
       assert.equal(page.url(),sys+'27')
       assert.ok((await page.innerText('body')).includes(selected))
       assert.match(await page.innerText('body'),/Free: [\d,]+ MB/)
-      assert.ok(await page.locator('a[href*="action=28"] img[src="/images/blue-up01.svg"]').count())
+      assert.ok(await page.locator('a[href*="action=28"] img[src="/images/up01.png"]').count())
       await capture('CapturePaths')
       await page.goto(epg+'16')
       const oldSource=await page.inputValue('#fileDIR')

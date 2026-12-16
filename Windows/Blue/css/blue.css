@@ -277,10 +277,10 @@ body.guide{height:100vh;min-height:0}
 .pageBack{display:flex;width:min(1170px,94%);margin:15px auto -5px;align-items:center;gap:6px;color:var(--ink);font-weight:600}
 .pageBack::before{content:"←";font-size:20px;line-height:1}
 .guide .pageBack{margin:6px auto}
-img.blueIcon{vertical-align:middle;object-fit:contain}
+img.actionIcon{vertical-align:middle;object-fit:contain}
 .rowActions{display:inline-grid;grid-auto-flow:column;grid-auto-columns:32px;align-items:center;vertical-align:middle}
-.rowActions a,a:has(>img.blueIcon:only-child):not(nav a,.tool){display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;border-radius:7px}
-.rowActions a:hover,a:has(>img.blueIcon:only-child):not(nav a,.tool):hover{background:var(--hover)}
+.rowActions a,a:has(>img.actionIcon:only-child):not(nav a,.tool){display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;border-radius:7px}
+.rowActions a:hover,a:has(>img.actionIcon:only-child):not(nav a,.tool):hover{background:var(--hover)}
 .rowActions img{margin:0}
 .dataList table,.pathHelp table{min-width:0}
 .dataList :is(th,td),.pathHelp td{white-space:normal;overflow-wrap:anywhere}
@@ -378,3 +378,9 @@ main .reportTable td:nth-child(3),main .reportTable td:nth-child(4){white-space:
 .matchAdd input{width:260px}
 .matchAdd button{display:inline-flex;align-items:center;white-space:nowrap}
 @media(max-width:700px){main .standardTable{display:table;min-width:540px}main .standardTable :is(thead,colgroup){display:table-header-group}main .standardTable colgroup{display:table-column-group}main .standardTable tbody{display:table-row-group}main .standardTable tr{display:table-row;padding:0}main .standardTable :is(td,th){display:table-cell;width:auto;padding:8px}main .standardTable td:first-child{width:auto;font-size:13px}.matchAdd input{width:100%}}
+
+/* Approved artwork: uniform visible slots, no extra image padding. */
+.settingLabel{display:flex;align-items:center;gap:10px;min-width:0}
+.settingLabel img{width:23px;height:23px;flex:none;object-fit:contain}
+.rowActions img,.alignedActions img{width:23px;height:23px;object-fit:contain}
+nav>a img,.band img,.tool img,.icon img{object-fit:contain}

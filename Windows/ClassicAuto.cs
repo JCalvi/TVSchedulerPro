@@ -49,7 +49,7 @@ sealed partial class Classic
                 var matchBody=$"""
                     <div class="bar pageHeading"><h1>EPG Match Lists</h1><form class="flex matchAdd" method="post" action="{Auto}">
                     <input type="hidden" name="action" value="06"><input name="name" required aria-label="Match list name" placeholder="Match list name">
-                    <button class="primary" type="submit"><img src="/images/blue-add.svg" alt="">Add Match List</button></form></div>
+                    <button class="primary" type="submit"><img src="/images/add.png" alt="">Add Match List</button></form></div>
                     <section class="dataList"><div class="scroll"><table class="standardTable matchTable"><colgroup><col style="width:110px"><col><col style="width:150px"></colgroup>
                     <thead><tr><th>Uses</th><th>Match List</th><th>Actions</th></tr></thead><tbody>{matchRows}</tbody></table></div>
                     <div class="pad flex endTools">{Tool(Auto+"?action=18","export","Export")}{Tool(Auto+"?action=30","import","Import")}</div></section>
