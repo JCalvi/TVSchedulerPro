@@ -101,6 +101,13 @@ static class Tray
             { await Task.Delay(1000,stop); }
         }
     }
+    [DllImport("NativeServices",CharSet=CharSet.Unicode,ExactSpelling=true)]
+    static extern int CopyKey(string key);
+    public static int CopyAccessKey()
+    {
+        try { return CopyKey(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()); }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException) { return CopyKey(""); }
+    }
     public static int Run()
     {
         using var mutex=new Mutex(true,@"Local\TVSPWindows-Tray",out bool started);

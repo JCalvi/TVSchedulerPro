@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using System.Xml;
 
 #if NATIVE_PREVIEW
+if(args is ["--copy-key"]) { Environment.ExitCode=Tray.CopyAccessKey(); return; }
 if(args is ["--tray"]) { Environment.ExitCode=Tray.Run(); return; }
 #endif
 if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }

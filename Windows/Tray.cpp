@@ -89,6 +89,12 @@ void command(HWND w,UINT id) {
         case 6:open(L"/settings.html");break;
         case 7:ShellExecuteW(w,L"open",L"services.msc",nullptr,nullptr,SW_SHOWNORMAL);break;
         case 8:DestroyWindow(w);break;
+        case 9:{
+            wchar_t exe[32768];
+            GetModuleFileNameW(nullptr,exe,32768);
+            ShellExecuteW(w,L"runas",exe,L"--copy-key",nullptr,SW_HIDE);
+            break;
+        }
         case 11:case 12:case 13:click=id-10;save(L"Default",click);break;
         case 14:twice=!twice;save(L"DoubleClick",twice);break;
         case 15:keepAwake=!keepAwake;save(L"Override",keepAwake);show(w);break;
@@ -107,6 +113,7 @@ void menu(HWND w){
     AppendMenuW(root,MF_SEPARATOR,0,nullptr);
     const wchar_t* labels[]={L"Show Status",L"Open Main Page",L"Open EPG Page",L"Schedules",L"Keyboard Interface",L"System Settings",L"Services"};
     for(int i=0;i<7;i++)AppendMenuW(root,MF_STRING,i+1,labels[i]);
+    AppendMenuW(root,MF_STRING,9,L"Copy Access Key...");
     for(DWORD i=1;i<=3;i++)AppendMenuW(defaults,MF_STRING|(click==i?MF_CHECKED:0),10+i,labels[i-1]);
     AppendMenuW(defaults,MF_SEPARATOR,0,nullptr);
     AppendMenuW(defaults,MF_STRING|(twice?MF_CHECKED:0),14,L"Double Click");
@@ -196,4 +203,29 @@ extern "C" int RunTray(){
     while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     for(auto h:images)if(h)DestroyIcon(h);
     return 0;
+}
+
+extern "C" int CopyKey(const wchar_t* key){
+    if(!key || wcslen(key)!=48){
+        MessageBoxW(nullptr,L"Cannot read the access key. Check that the service has started.",title,MB_ICONERROR);
+        return 1;
+    }
+    if(MessageBoxW(nullptr,L"Copy the local recorder access key to the clipboard? Paste it only in the TV Scheduler Pro sign-in page.",title,MB_YESNO|MB_ICONQUESTION)!=IDYES)return 0;
+    HWND owner=CreateWindowW(L"STATIC",L"",0,0,0,0,0,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    bool success=false;
+    if(owner && OpenClipboard(owner)){
+        SIZE_T bytes=(wcslen(key)+1)*sizeof(wchar_t);
+        HGLOBAL data=GlobalAlloc(GMEM_MOVEABLE,bytes);
+        void* buffer=data?GlobalLock(data):nullptr;
+        if(buffer){
+            memcpy(buffer,key,bytes);
+            GlobalUnlock(data);
+            if(EmptyClipboard())success=SetClipboardData(CF_UNICODETEXT,data)!=nullptr;
+        }
+        if(!success && data)GlobalFree(data);
+        CloseClipboard();
+    }
+    if(owner)DestroyWindow(owner);
+    if(!success)MessageBoxW(nullptr,L"Unable to copy the access key.",title,MB_ICONERROR);
+    return success?0:1;
 }
