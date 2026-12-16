@@ -37,7 +37,7 @@ sealed partial class Classic
             catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException) {}
             body.Append($"<div class='pad bar'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b></div>");
         }
-        body.Append($"</section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version} · Windows x64</p>");
+        body.Append($"</section><section class='pad bar'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version} · Windows x64</p>");
         return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
     }
 

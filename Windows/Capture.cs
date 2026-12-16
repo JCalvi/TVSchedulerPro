@@ -252,6 +252,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             finally { await ReleaseUnused(); }
         }
     }
+    internal volatile string WakeStatus="Checking";
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         try
@@ -262,7 +263,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             do
             {
                 await access.WaitAsync(ct);
-                try { wake.Refresh(store.Current); await Tick(ct); indicators.Update(store.Current.On("server.kbled"),active.Count); }
+                try { wake.Refresh(store.Current); WakeStatus=wake.Status; await Tick(ct); indicators.Update(store.Current.On("server.kbled"),active.Count); }
                 catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Scheduler tick failed"); }
                 finally { access.Release(); }
             } while(await timer.WaitForNextTickAsync(ct));

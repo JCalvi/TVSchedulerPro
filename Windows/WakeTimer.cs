@@ -12,7 +12,8 @@ sealed class WakeTimer(ILogger logger) : IDisposable
     [DllImport("kernel32.dll",SetLastError=true)]
     static extern bool CancelWaitableTimer(SafeWaitHandle timer);
     readonly SafeWaitHandle handle=CreateTimer(IntPtr.Zero,false,IntPtr.Zero);
-    DateTimeOffset? armed;
+    internal DateTimeOffset? Armed {get;private set;}
+    public string Status {get;private set;}="Checking";
     internal static DateTimeOffset? NextWake(State state,DateTimeOffset now)
     {
         int seconds=Math.Clamp(state.Int("schedule.wake.system",45),0,3600);
@@ -35,18 +36,38 @@ sealed class WakeTimer(ILogger logger) : IDisposable
     public void Refresh(State state)
     {
         var next=NextWake(state,DateTimeOffset.UtcNow);
-        if(handle.IsInvalid || next==armed)return;
-        if(next==null) CancelWaitableTimer(handle);
+        if(handle.IsInvalid)
+        {
+            Status="Could not create the Windows timer";
+            return;
+        }
+        if(next==Armed && next!=null)return;
+        if(next==null)
+        {
+            if(Armed!=null && !CancelWaitableTimer(handle))
+            {
+                Status=$"Could not cancel the Windows timer ({Marshal.GetLastWin32Error()})";
+                return;
+            }
+            Status=state.Int("schedule.wake.system",45)<=0?"Disabled":"No upcoming wake";
+        }
         else
         {
             var due=next.Value.UtcDateTime.ToFileTimeUtc();
             if(!SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,true))
             {
-                logger.LogWarning("Could not arm Windows wake timer ({Error})",Marshal.GetLastWin32Error());
+                int error=Marshal.GetLastWin32Error();
+                Status=$"Could not set the Windows timer ({error})";
+                logger.LogWarning("Could not arm Windows wake timer ({Error})",error);
                 return;
             }
+            // The call can succeed with ERROR_NOT_SUPPORTED when the OS
+            // can signal a timer but cannot resume this machine.
+            bool unsupported=Marshal.GetLastWin32Error()==50;
+            if(unsupported)logger.LogWarning("Windows reports wake from sleep is unsupported");
+            Status=unsupported?"Windows reports wake from sleep is unsupported":$"Timer set for {next.Value.LocalDateTime:ddd d MMM h:mm:ss tt}";
         }
-        armed=next;
+        Armed=next;
     }
     public void Dispose()=>handle.Dispose();
 }

@@ -51,6 +51,19 @@ static class Tests
         Check(WakeTimer.NextWake(imports,morning.AddHours(1))==morning.AddDays(1).AddMinutes(29),"next day XMLTV wake");
         Check(WakeTimer.NextWake(imports.SetOptions(("schedule.wake.system","0")),morning)==null,"zero disables wake");
         Check(WakeTimer.NextWake(imports.SetOptions(("guide.enabled","0")),morning)==null,"disabled imports never wake");
+        Check(WakeTimer.NextWake(imports.SetOptions(("guide.watch","1")),morning)==null,"watching external XMLTV does not wake");
+        using(var wake=new WakeTimer(Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance))
+        {
+            var start=DateTimeOffset.UtcNow.AddHours(1);
+            var test=wakeState.Jobs.Single();
+            var scheduled=test with {Show=test.Show with {Start=start,End=start.AddMinutes(30)}};
+            wake.Refresh(wakeState with {Jobs=[scheduled]});
+            Check(wake.Armed==scheduled.Start.AddSeconds(-45),"Windows timer armed");
+            wake.Refresh(wakeState with {Jobs=[scheduled with {Before=5}]});
+            Check(wake.Armed==start.AddMinutes(-5).AddSeconds(-45),"Windows timer rearmed after buffer edit");
+            wake.Refresh(state);
+            Check(wake.Armed==null,"Windows timer cancelled");
+        }
         var firstScan=new ScanReport();
         var secondScan=new ScanReport();
         state=state.ApplyRules(guide,now,firstScan).ApplyRules(guide,now,secondScan);

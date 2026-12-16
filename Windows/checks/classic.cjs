@@ -513,6 +513,8 @@ async function verify(){
     // Capture the notification on loopback. Never send test mail externally.
     const messages=[]
     const smtp=require('node:net').createServer(socket=>{
+      // Windows SmtpClient may reset the loopback socket after DATA is accepted.
+      socket.on('error',e=>{if(e.code!=='ECONNRESET'||!messages.length)throw e})
       socket.setEncoding('utf8')
       socket.write('220 localhost ready\r\n')
       let pending='',body=null
