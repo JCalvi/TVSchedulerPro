@@ -81,6 +81,6 @@ The build output is in `Windows\dist`. The [Windows recorder workflow](.github/w
 
 Copyright John Calvi 2010–2027.
 
-## Kodi PVR integration (preview branch)
+## Kodi PVR integration
 
-The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. This branch contains the experimental PVR server API and shared-tuner live-streaming implementation. See [backend preview instructions](Windows/PVR.md). The ordinary production branch is not yet updated with these changes.
+The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. The Windows installer includes the authenticated PVR server API and experimental shared-tuner live streaming. Install the Kodi add-on separately. See [PVR setup and testing](Windows/PVR.md).

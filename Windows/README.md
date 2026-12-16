@@ -96,6 +96,6 @@ In **Settings → EPG Data Source Settings**, select File Source and browse to y
 
 In **Email Notification**, select **Email on XMLTV update** for the Auto-Add summary. This takes precedence over the general EPG Data Loaded notification on a watched update. The previous guide stays available if parsing fails or no current or upcoming programmes match configured channels. Check the EPG Data Report for errors. The Windows service must have read access. For best results download to a .part file and rename it when complete.
 
-## Kodi PVR preview
+## Kodi PVR integration
 
-See [PVR.md](PVR.md) for the experimental backend API, installation and validation. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.
+The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) for setup and validation of the experimental live streaming feature. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.

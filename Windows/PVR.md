@@ -1,10 +1,10 @@
-# TVSP PVR backend preview
+# TVSP PVR backend
 
 The native Kodi client is maintained separately at https://github.com/JCalvi/pvr.tvschedulerpro. TVSP retains the recording engine, channels, XMLTV guide, timers, recording metadata and capture allocation.
 
 ## Install for testing
 
-Use a spare machine or test outside recording hours. Back up the application and %ProgramData%\TV Scheduler Pro Windows. Stop the TVSPWindows service and extract the matching [backend preview artifact](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/kodi-preview.yml) into the existing TVSP Windows application directory. Restart the service. Keep the old binaries for rollback and verify an ordinary TVSP recording before installing Kodi. The backend is not published to the production branch.
+Use a spare machine or test outside recording hours. Back up the application and %ProgramData%\TV Scheduler Pro Windows. Install the standard [Windows installer](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml) containing the PVR backend, or follow the manual ZIP upgrade instructions in [README.md](README.md). Keep the old binaries for rollback and verify an ordinary TVSP recording before installing Kodi.
 
 Install the client matching your Kodi major version (21 or 22) from its independent build. Configure the access key and local port (8421 by default). Do not use other clients competing for the same hardware. See the client's README and TESTING.md.
 
