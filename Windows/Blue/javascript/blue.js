@@ -152,6 +152,68 @@
     img.width=img.height=23
     img.classList.add('blueIcon')
   }
+
+  // Keep legacy form ownership intact while giving desktop lists shared layout.
+  const matchChoices=find('.matchChoices')
+  if(matchChoices){
+    const hidden=matchChoices.previousElementSibling
+    const sync=()=>{hidden.value=Array.from(matchChoices.querySelectorAll('input:checked'),e=>e.value).join('\n')}
+    matchChoices.addEventListener('change',sync)
+  }
+  if(legacy && !settings && !popup){
+    const center=find('body > center')
+    const auto=path.endsWith('/EpgAutoAddDataRes')
+    const channels=path.endsWith('/ChannelDataRes')
+    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && !action ? 'Channel List' : null
+    if(center && title){
+      const heading=document.createElement('div')
+      heading.className='legacyBar bar'
+      const h=document.createElement('h1'); h.textContent=title; heading.append(h)
+      const toolbar=document.createElement('div');toolbar.className='flex'
+      for(const a of Array.from(center.querySelectorAll('a'))){
+        if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(a.textContent.trim()))continue
+        a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
+        toolbar.append(a)
+      }
+      heading.append(toolbar)
+      center.before(heading)
+      center.classList.add('desktopList')
+      const table=center.querySelector(':scope > table')
+      if(table){
+        table.classList.add('desktopTable')
+        if(auto && action==='05'){
+          const first=table.rows[0]
+          if(first?.textContent.trim().toLowerCase()==='epg match lists') first.remove()
+          const form=table.querySelector('form')
+          const submit=form?.querySelector('input[type=submit]')
+          if(form && submit){
+            form.classList.add('matchAdd')
+            submit.value='+ Add Match List'
+          }
+        }else{
+          const first=table.rows[0]
+          if(first && !first.querySelector('input,select,form') && (channels || auto && (!action||action==='01'))) first.remove()
+        }
+      }
+    }
+  }
+  // Reserve arrow slots consistently in legacy action cells, including
+  // boundary rows which omit an unavailable move action.
+  for(const cell of document.querySelectorAll('td')){
+    if(cell.querySelector('td'))continue
+    const links=Array.from(cell.querySelectorAll(':scope > a')).filter(a=>a.querySelector('img'))
+    const kind=a=>a.querySelector('img')?.getAttribute('src')?.match(/(?:blue-)?(up01|down01)\.(?:png|svg)$/i)?.[1]?.toLowerCase()
+    if(!links.some(kind))continue
+    cell.classList.add('alignedActions')
+    for(const a of links) a.classList.add('actionSlot')
+    for(const k of ['up01','down01']){
+      if(links.some(a=>kind(a)===k))continue
+      const slot=document.createElement('span');slot.className='actionSlot';slot.setAttribute('aria-hidden','true')
+      const down=links.find(a=>kind(a)==='down01')
+      if(k==='up01' && down)down.before(slot)
+      else links[links.length-1].after(slot)
+    }
+  }
   window.showHelp=name=>{
     const width=Math.min(screen.availWidth-24,680), height=Math.min(screen.availHeight-90,560)
     window.open('/docs/popup/'+encodeURIComponent(name)+'.html','help_popup',
