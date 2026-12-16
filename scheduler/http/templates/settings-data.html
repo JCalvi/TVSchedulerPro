@@ -68,14 +68,7 @@ function checkSave()
 
 <table cellpadding="4" cellspacing="0" border="0" width="400">
    
-<tr>
-<td colspan="2" align="right">
-<a href='/settings.html' class="noUnder">
-<img border=0 src='/images/back.png' align='absmiddle' width='24' height='24'> 
-<span class='areaTitle'>System Index</span>
-</a>
-</td>
-</tr>
+
   
   
    
@@ -105,7 +98,7 @@ settings in the one file.
 
 <tr>
    
-<td valign="top" style="padding-left:50px;">   
+<td valign="top" class="backupControls">   
 <form name="saveForm" action='/servlet/SystemDataRes?action=38' method='POST' onSubmit="return checkSave();">
 
 <label><input type="checkbox" name="WatchList" value="true" checked> Watch List Data</label><br>
@@ -119,8 +112,7 @@ settings in the one file.
 <label><input type="checkbox" name="SystemProp" value="true" checked> System Setup Data</label><br>
 <label><input type="checkbox" name="Schedules" value="true" checked> Current Schedules Data</label><br>
 <label><input type="checkbox" name="AuthSettings" value="true" checked> Authentication Settings</label><br>
-<br>
-<input type="submit" value="Save Now">
+<div class="formFooter"><input type="submit" value="Save Now"></div>
 
 </form>
 
@@ -157,7 +149,7 @@ Then enter the security ID and click the "Load Now" button.
 </tr> 
 
 <tr>
-<td valign="top" style="padding-left:50px;">
+<td valign="top" class="backupControls">
 <FORM name="settings" action="/servlet/SystemDataRes?action=39" enctype="multipart/form-data" method="post" onSubmit="return checkID();">
 <INPUT type="file" name="file"><br>
 <br>
@@ -172,11 +164,7 @@ Then enter the security ID and click the "Load Now" button.
 <label><input type="checkbox" name="SystemProp" value="true" checked> System Setup Data</label><br>
 <label><input type="checkbox" name="Schedules" value="true" checked> Current Schedules Data</label><br>
 <label><input type="checkbox" name="AuthSettings" value="true" checked> Authentication Settings</label><br>
-<br>
-<INPUT type="submit" value="Load Now">
-<br><br>
-<span id="captcha" style="visibility:hidden;">Security ID <input type="text" size="6" maxlength="6" name="sessionID" value=""> <img id='SecurityImage' align='absmiddle' src='/images/secure-blank.png'> <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('security.captcha');" width='24' height='24'></span><br>
-<br>
+<div class="formFooter"><span id="captcha" style="visibility:hidden;">Security ID <input type="text" size="6" maxlength="6" name="sessionID" value=""> <img id='SecurityImage' align='absmiddle' src='/images/secure-blank.png'> <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('security.captcha');" width='24' height='24'></span><input type="submit" value="Load Now"></div>
 </FORM>
 </td>
 </tr>     

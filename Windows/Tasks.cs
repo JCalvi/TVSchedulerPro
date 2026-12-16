@@ -147,7 +147,7 @@ sealed partial class Classic
             Tool(route+"?action=04","delete","Remove Finished")+Tool(route+"?action=05","log","Show Archive");
         return Html(Screen(title,$"""
             <div class="bar pageHeading"><h1>{title}</h1><div class="flex">{actions}</div></div>
-            <section class="dataList"><div class="scroll"><table class="standardTable taskStatusTable">
+            <section class="dataList"><div class="scroll"><table class="standardTable taskStatusTable"><colgroup><col style="width:19%"><col style="width:15%"><col style="width:28%"><col style="width:72px"><col><col style="width:135px"></colgroup>
             <thead><tr><th>Task Created</th><th>Name</th><th>Target</th><th>Delay</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{rows}</tbody></table></div></section>
             """));
