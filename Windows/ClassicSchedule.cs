@@ -38,6 +38,40 @@ sealed partial class Classic
         }
         return result.ToString();
     }
+    const string ScheduleSizing="""
+        <script>
+        // The programme details popup is reused after Add Schedule redirects here.
+        if(window.opener && window.name==='popup'){
+          window.addEventListener('load',()=>{
+            const table=document.querySelector('.scheduletable');
+            const width=Math.min(screen.availWidth,Math.max(800,table.scrollWidth)+48+Math.max(0,outerWidth-innerWidth));
+            const height=Math.min(screen.availHeight,document.body.scrollHeight+32+Math.max(0,outerHeight-innerHeight));
+            if(width>outerWidth || height>outerHeight){
+              const w=Math.max(outerWidth,width), h=Math.max(outerHeight,height);
+              window.moveTo((screen.availLeft||0)+(screen.availWidth-w)/2,(screen.availTop||0)+(screen.availHeight-h)/2);
+              window.resizeTo(w,h);
+            }
+          },{once:true});
+        }
+        </script>
+        <style>
+        table.areaHeading,table.scheduletable{max-width:100%}
+        table.scheduletable td.itemdata:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+        @media(max-width:850px){
+          body{margin:6px}
+          table.areaHeading,table.scheduletable{width:100%}
+          td[nowrap]{white-space:normal}
+          table.scheduletable tr.rowHi,table.scheduletable tr.rowLow{
+            display:flex;flex-wrap:wrap;align-items:center;padding:4px;gap:2px 6px
+          }
+          table.scheduletable,table.scheduletable>tbody,table.scheduletable>tbody>tr{display:block}
+          table.scheduletable td.itemheading{display:block;white-space:normal}
+          table.scheduletable td.itemdata{white-space:normal;overflow-wrap:anywhere}
+          table.scheduletable td.itemdata:nth-child(2){flex:1 1 65%;font-weight:bold}
+          table.scheduletable td.itemdata:last-child{margin-left:auto}
+        }
+        </style>
+        """;
     string ScheduleList()
     {
         var state=S;
@@ -49,7 +83,7 @@ sealed partial class Classic
             ("NoSchedules",state.Jobs.Count==0?Heading("No Schedule Items"):""),
             ("PastSchedules",past==""?"":Heading("Past Schedules")+past+"<tr><td colspan='9'><br></td></tr>"),
             ("PendingSchedules",(future==""?"":Heading("Pending Schedules")+future)+ScanSummary()),
-            ("deleteAction",Option("0","Archive",!state.DeleteHistory)+Option("1","Delete",state.DeleteHistory)),("deleteAfter",state.HistoryHours));
+            ("deleteAction",Option("0","Archive",!state.DeleteHistory)+Option("1","Delete",state.DeleteHistory)),("deleteAfter",state.HistoryHours)).Replace("</head>",ScheduleSizing+"</head>");
     }
     string Calendar()
     {

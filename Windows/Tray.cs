@@ -13,16 +13,16 @@ static class Tray
     [DllImport("NativeServices")] static extern void SetTrayStatus(int port,int count,int minutes,int failures);
     [DllImport("NativeServices")] static extern IntPtr ChoosePath(Picker kind);
 
-    // One-way local pipes. The desktop never reads the settings, web key or recording names.
-    static NamedPipeServerStream Server(string name,bool status)
+    // Only the playback pipe accepts requests from the recording service.
+    static NamedPipeServerStream Server(string name,bool status,bool playback=false)
     {
         using var identity=WindowsIdentity.GetCurrent();
         var acl=new PipeSecurity();
         acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
         acl.AddAccessRule(new PipeAccessRule(identity.User!,PipeAccessRights.FullControl,AccessControlType.Allow));
         var reader=new SecurityIdentifier(status?WellKnownSidType.InteractiveSid:WellKnownSidType.LocalSystemSid,null);
-        acl.AddAccessRule(new PipeAccessRule(reader,PipeAccessRights.Read,AccessControlType.Allow));
-        return NamedPipeServerStreamAcl.Create(name,PipeDirection.Out,1,PipeTransmissionMode.Byte,
+        acl.AddAccessRule(new PipeAccessRule(reader,playback?PipeAccessRights.ReadWrite:PipeAccessRights.Read,AccessControlType.Allow));
+        return NamedPipeServerStreamAcl.Create(name,playback?PipeDirection.InOut:PipeDirection.Out,1,PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,0,32768,acl);
     }
     public static async Task Broadcast(Store db,int port,CancellationToken stop)
@@ -110,7 +110,55 @@ static class Tray
     }
     static void StartPickers(int port,CancellationToken stop)
     {
+        _=AcceptPlayback(port,stop);
         foreach(var kind in Enum.GetValues<Picker>())_=AcceptPicker(port,kind,stop);
+    }
+    static async Task AcceptPlayback(int port,CancellationToken stop)
+    {
+        while(!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var pipe=Server($"TVSP-Play-{port}",false,true);
+                await pipe.WaitForConnectionAsync(stop);
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                var header=new byte[4];
+                await pipe.ReadExactlyAsync(header,timeout.Token);
+                int length=BitConverter.ToInt32(header);
+                if(length is <1 or >131072)continue;
+                var bytes=new byte[length];
+                await pipe.ReadExactlyAsync(bytes,timeout.Token);
+                bool opened=OpenRecording(Encoding.UTF8.GetString(bytes));
+                await pipe.WriteAsync(new byte[]{opened?(byte)1:(byte)0},timeout.Token);
+            }
+            catch(OperationCanceledException) when(!stop.IsCancellationRequested) { }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            { await Task.Delay(500,stop); }
+        }
+    }
+    static bool OpenRecording(string path)
+    {
+        try
+        {
+            if(!State.Local(path))return false;
+            var file=new FileInfo(path);
+            if(!Classic.Media(file)||!file.Exists||file.LinkTarget!=null)return false;
+            for(var d=file.Directory;d!=null;d=d.Parent)
+                if((d.Attributes & FileAttributes.ReparsePoint)!=0)return false;
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true" &&
+                Environment.GetEnvironmentVariable("TVSP_TEST_PLAY")=="1")
+            {
+                Console.WriteLine("Play recording: "+file.FullName);
+                return true;
+            }
+            using var player=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file.FullName)
+                {UseShellExecute=true,Verb="open",ErrorDialog=false});
+            return true; // An existing player may accept the file without creating a new process.
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        { return false; }
     }
     static async Task AcceptPicker(int port,Picker kind,CancellationToken stop)
     {

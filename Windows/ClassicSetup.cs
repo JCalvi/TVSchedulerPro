@@ -36,7 +36,24 @@ sealed partial class Classic
     static readonly byte[] fileKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
     static string FileStamp(FileInfo f,bool play)=>Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(fileKey,
         Encoding.UTF8.GetBytes(play?$"stream|{f.FullName}|{f.CreationTimeUtc.Ticks}":$"{f.FullName}|{f.CreationTimeUtc.Ticks}|{f.LastWriteTimeUtc.Ticks}|{f.Length}")));
-    static bool Media(FileInfo f)=>f.Extension.ToLowerInvariant() is ".ts" or ".tp" or ".mpg" or ".mpeg" or ".dvr-ms" or ".rec" or ".pva" or ".avi" or ".mpv" or ".mpa" or ".mp4" or ".mkv" or ".m2ts";
+    const string PlayScript="""
+        <script>
+        document.addEventListener('click',async event=>{
+          const button=event.target.closest('button[data-play]');
+          if(!button || button.disabled)return;
+          button.disabled=true;
+          try {
+            const result=await fetch(button.dataset.play,{method:'POST'});
+            if(result.status===204)return;
+            if(result.status===503)alert('Start the TV Scheduler Pro Windows tray and try again.');
+            else if(result.status===422)alert('Windows could not open the recording. Check folder permissions and the default app for this file type.');
+            else alert('Recording unavailable. Refresh the file list and try again.');
+          } catch { alert('Could not contact the recorder.'); }
+          finally { button.disabled=false; }
+        });
+        </script>
+        """;
+    internal static bool Media(FileInfo f)=>f.Extension.ToLowerInvariant() is ".ts" or ".tp" or ".mpg" or ".mpeg" or ".dvr-ms" or ".rec" or ".pva" or ".avi" or ".mpv" or ".mpa" or ".mp4" or ".mkv" or ".m2ts";
     static bool CaptureFolder(DirectoryInfo folder,string[] roots)
     {
         var parents=new Stack<DirectoryInfo>();
@@ -65,7 +82,7 @@ sealed partial class Classic
         string FileArgs(FileInfo f,bool play=false)=>"&file="+U(f.FullName)+"&stamp="+FileStamp(f,play)+"&sort="+sort;
         if(Action is "01" or "02" or "task" or "play")
         {
-            if((Action is "01" or "task")&&!post)return Results.StatusCode(405);
+            if((Action is "01" or "task" or "play")&&!post)return Results.StatusCode(405);
             if(!State.Local(Q("file")))return Results.NotFound();
             var file=new FileInfo(Q("file"));
             if(file.Directory==null || !CaptureFolder(file.Directory,roots))return Results.NotFound();
@@ -79,11 +96,8 @@ sealed partial class Classic
             if(!Valid())return Results.NotFound();
             if(Action=="play")
             {
-                if(!state.OnDefaultPlay)return Results.NotFound();
-                var stream=File.Open(file.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-                return Results.File(stream,file.Extension.ToLowerInvariant() switch {
-                    ".ts" or ".tp" or ".m2ts"=>"video/mp2t",".mp4"=>"video/mp4",".avi"=>"video/x-msvideo",
-                    ".mkv"=>"video/x-matroska",_=>"video/mpeg"},enableRangeProcessing:true);
+                if(!state.OnDefaultPlay || !Media(file))return Results.NotFound();
+                return new Playback(file.FullName);
             }
             if(Busy(file))throw new InvalidDataException("Recording in progress. Wait for it to finish.");
             if(Action=="02")
@@ -159,11 +173,12 @@ sealed partial class Classic
                     var args=FileArgs(f);
                     if(!Busy(f))
                         link=Icon(route+"?action=01"+args,"delete","Delete recording")+" "+Icon(route+"?action=02"+args,"RunTask","Run Task");
-                    if(state.OnDefaultPlay) link+=" "+Icon(route+"?action=play"+FileArgs(f,true),"play","Play Now");
+                    if(state.OnDefaultPlay && Media(f))
+                        link+=$" <button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>";
                 }
                 rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
             }
-            return Html(Layout(header,state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links));
+            return Html(Layout(header+PlayScript,state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links));
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException)
         {

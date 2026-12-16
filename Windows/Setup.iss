@@ -42,8 +42,8 @@ Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized
 [Messages]
-WelcomeLabel2=Install the Windows recorder and tray alongside TV Scheduler Pro V299.%n%nInstall outside recording hours. Setup will restart the Windows recorder on upgrade. Use different tuners for each recorder.
-FinishedLabel=Right-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.%n%nThe original V299 installation is separate.
+WelcomeLabel2=Setup will install TV Scheduler Pro Windows and its tray icon on your computer.%n%nIf you are upgrading, wait for recordings to finish before continuing. Setup will restart the recording service.
+FinishedLabel=Right-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.
 [Code]
 const
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\TVSPWindows';
@@ -132,7 +132,7 @@ begin
   Result := '';
   Root := ExpandConstant('{commonappdata}\{#Name}');
   if FileExists(ExpandConstant('{app}\win\Tray.exe')) or FileExists(ExpandConstant('{app}\TVSchedulerPro.jar')) then begin
-    Result := 'Select a separate installation directory from V299.'; Exit;
+    Result := 'This folder contains another installation of TV Scheduler Pro. Choose a separate folder.'; Exit;
   end;
   if (RegisteredPath(SourceFilter) = '') <> (RegisteredPath(SinkFilter) = '') then begin
     Result := 'Incomplete x64 TSMemoryShare registration. Repair the existing filters first.'; Exit;
