@@ -10,10 +10,10 @@ sealed partial class Classic
         if(report==null || Q("scan")!=report.Id) return "";
         string DetailsFor(IEnumerable<Show> shows,string label,string colour)=>string.Concat(
             shows.OrderBy(p=>p.Start).Select(p=>$"<strong style='color:{colour}'>{label}</strong> - {H(p.Title)} ({H(p.Channel)}, {p.Start.LocalDateTime:ddd dd MMM h:mm tt})<br>"));
-        return "<tr><td colspan='9'><br><span class='areaTitle'>Auto-Add Scan Results</span><p>"+
-            DetailsFor(report.Added,"ADDED","#00ff00")+DetailsFor(report.Conflicts,"ERROR - Item overlapped","#800000")+
+        return "<section class='scan'><img alt='' src='/images/auto_add.png'><div><b>Auto-Add Scan Results</b><p>"+
+            DetailsFor(report.Added,"ADDED","var(--success)")+DetailsFor(report.Conflicts,"ERROR - Item overlapped","var(--error)")+
             $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
-            $"Removed obsolete timers: {report.Removed} &nbsp; Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></td></tr>";
+            $"Removed obsolete timers: {report.Removed} &nbsp; Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></div></section>";
     }
     static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Contracts.Bytes(rule)));
     IResult AutoPage()

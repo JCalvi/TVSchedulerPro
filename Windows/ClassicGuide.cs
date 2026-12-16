@@ -119,6 +119,7 @@ sealed partial class Classic
     {
         switch(Action)
         {
+            case "now":return Html(NowNext(DateTimeOffset.Now));
             case "12":return Html(Grid());
             case "22":return Html(Search());
             case "25":return Go(Selected is Job j?GridUrl(j.Start):Epg+"?action=12");

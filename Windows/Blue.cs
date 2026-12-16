@@ -1,0 +1,74 @@
+using System.Text;
+
+sealed partial class Classic
+{
+    internal static string Decorate(string html, State state)
+    {
+        var end=html.IndexOf("</head>",StringComparison.OrdinalIgnoreCase);
+        if(end<0)return html;
+        var running=state.Jobs.Where(Running).Select(j=>j.Show.Title).ToArray();
+        var status=running.Length==0?"Ready":"Recording "+string.Join(", ",running);
+        var viewport=html.Contains("name=\"viewport\"")?"":"<meta name='viewport' content='width=device-width,initial-scale=1'>";
+        return html.Insert(end,viewport+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><script defer src='/javascript/blue.js'></script>");
+    }
+
+    static string Screen(string title,string body,string scripts="")=>
+        $"<!doctype html><html><head><title>{H(title)}</title><script src='/javascript/main.js'></script>{ActionScript}{scripts}</head><body><main>{body}</main></body></html>";
+    static string Tool(string url,string image,string label,string style="")=>
+        $"<a class='tool {style}' href='{H(url)}'><img alt='' src='/images/{image}.png'>{H(label)}</a>";
+    static string Band(string image,string label)=>$"<div class='bar band'><h2><img src='/images/{image}.png' alt=''>{H(label)}</h2></div>";
+    const string Refresh="<script src='/javascript/refresh.js'></script>";
+
+    string Status()
+    {
+        var state=S;
+        var now=DateTimeOffset.Now;
+        var jobs=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
+        var body=new StringBuilder("<div class='bar'><h1>System Status</h1><div class='flex'>");
+        body.Append(Tool(Auto+"?action=36","auto_add","Watch List")).Append(Tool(Epg+"?action=now","now_next","Now & Next"))
+            .Append(Tool(Epg+"?action=12&scrollto=-1","epg","Show EPG","primary")).Append("</div></div>");
+        body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
+        body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
+        body.Append("<section>").Append(Band("ManageFiles","Free Space"));
+        foreach(var folder in state.Paths)
+        {
+            var free="Path not available";
+            try { free=$"{new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace/1048576:N0} MB free"; }
+            catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException) {}
+            body.Append($"<div class='pad bar'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b></div>");
+        }
+        body.Append($"</section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version} · Windows x64</p>");
+        return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
+    }
+
+    string NowNext(DateTimeOffset now)
+    {
+        var state=S;
+        var groups=guide.Shows.Where(p=>p.End>now).ToLookup(p=>p.Channel);
+        var channels=state.Mapping.Values.Concat(state.Channels.Keys).Distinct().Where(state.Channels.ContainsKey);
+        var timers=state.Jobs.Where(j=>j.Pending).ToLookup(j=>j.Show.Channel);
+        var body=new StringBuilder("<div class='bar'><h1>Now &amp; Next</h1><div class='flex'>");
+        body.Append(Tool(Epg+"?action=now","reload","Refresh")).Append(Tool(Epg+"?action=12&scrollto=-1","epg","Show EPG","primary"));
+        body.Append("</div></div><section id='nowNext'>").Append(Band("now_next","On TV · "+When(now)));
+        body.Append("<div class='pair labels'><b>Channel</b><b>Now</b><b>Next</b></div>");
+        string Cell(Show? p,bool live)
+        {
+            var prefix=live?"Now":"Next";
+            if(p==null)return $"<div data-label='{prefix}' class='muted'>No listing</div>";
+            var timer=timers[p.Channel].FirstOrDefault(j=>state.SameProgramme(j.Show,p));
+            string mark=timer==null?"":$"<span class='tag {H(timer.Status)}'>{H(timer.Status)}</span>";
+            var date=p.Start.LocalDateTime.Date==now.LocalDateTime.Date?"":p.Start.LocalDateTime.ToString("ddd d MMM ");
+            var progress=live?$"<progress aria-label='Programme elapsed' max='100' value='{(int)(100*((now-p.Start)/(p.End-p.Start)))}'></progress>":"";
+            return $"<div data-label='{prefix}'><a class='programme' target='popup' href='{H(Details(p))}'>{H(Name(p))}</a> {mark}<small>{date}{When(p.Start)} – {When(p.End)}</small>{progress}</div>";
+        }
+        if(groups.Count==0)body.Append("<div class='pad'>No EPG items</div>");
+        foreach(var channel in channels)
+        {
+            var shows=groups[channel];
+            var current=shows.Where(p=>p.Start<=now).MaxBy(p=>p.Start);
+            var next=shows.Where(p=>p.Start>now).MinBy(p=>p.Start);
+            body.Append($"<div class='pair'><b>{H(channel)}</b>{Cell(current,true)}{Cell(next,false)}</div>");
+        }
+        return Screen("Now & Next",body.Append("</section>").ToString());
+    }
+}

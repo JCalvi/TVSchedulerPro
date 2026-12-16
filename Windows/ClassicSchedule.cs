@@ -6,7 +6,6 @@ sealed partial class Classic
     static readonly string[] Modes=["TS-Full","DVR-MS","TS-Mux","Cyberlink MpgMux"];
     static string Radio(string field,object value,string text,bool check)=>
         $"<label><input type='radio' name='{field}' value='{H(value)}' {(check?"checked":"")}>{H(text)}</label><br>";
-    static string Heading(string title)=>$"<tr><td colspan='9' class='itemheading'>{H(title)}</td></tr>";
     static string Row(params string[] values)=>"<tr>"+string.Concat(values.Select(v=>$"<td class='itemdata'>{v}</td>"))+"</tr>";
     static string HeadingRow(params string[] values)=>Row(values).Replace("itemdata","itemheading");
     static string When(DateTimeOffset time)=>time.LocalDateTime.ToString("hh:mm tt",CultureInfo.InvariantCulture);
@@ -32,8 +31,8 @@ sealed partial class Classic
                 var count=simultaneous.Select(j=>S.Channels.GetValueOrDefault(j.Show.Channel)?.Mux).Distinct().Count();
                 links=$"({count}) "+links;
             }
-            var row=Row(links,H(job.Show.Title),$"<b>{When(job.Start)}</b>",job.Start.LocalDateTime.ToString("ddd, d MMM",CultureInfo.InvariantCulture),
-                Minutes(job.End-job.Start)+"min",H(job.Show.Channel),Kinds[job.Repeat],H(job.Status),control);
+            var row=Row(links+" <b>"+H(job.Show.Title)+"</b>",$"<b>{When(job.Start)}</b><br><small>{job.Start.LocalDateTime:ddd, d MMM}</small>",
+                Minutes(job.End-job.Start)+" min",H(job.Show.Channel),Kinds[job.Repeat],$"<span class='tag {H(job.Status)}'>{H(job.Status)}</span>",control);
             result.Append(row.Replace("<tr>",i++%2==0?"<tr class='rowHi'>":"<tr class='rowLow'>"));
         }
         return result.ToString();
@@ -44,6 +43,7 @@ sealed partial class Classic
         if(window.opener && window.name==='popup'){
           window.addEventListener('load',()=>{
             const table=document.querySelector('.scheduletable');
+            if(!table)return;
             const width=Math.min(screen.availWidth,Math.max(800,table.scrollWidth)+48+Math.max(0,outerWidth-innerWidth));
             const height=Math.min(screen.availHeight,document.body.scrollHeight+32+Math.max(0,outerHeight-innerHeight));
             if(width>outerWidth || height>outerHeight){
@@ -54,36 +54,46 @@ sealed partial class Classic
           },{once:true});
         }
         </script>
-        <style>
-        table.areaHeading,table.scheduletable{max-width:100%}
-        table.scheduletable td.itemdata:nth-child(2){white-space:normal;overflow-wrap:anywhere}
-        @media(max-width:850px){
-          body{margin:6px}
-          table.areaHeading,table.scheduletable{width:100%}
-          td[nowrap]{white-space:normal}
-          table.scheduletable tr.rowHi,table.scheduletable tr.rowLow{
-            display:flex;flex-wrap:wrap;align-items:center;padding:4px;gap:2px 6px
-          }
-          table.scheduletable,table.scheduletable>tbody,table.scheduletable>tbody>tr{display:block}
-          table.scheduletable td.itemheading{display:block;white-space:normal}
-          table.scheduletable td.itemdata{white-space:normal;overflow-wrap:anywhere}
-          table.scheduletable td.itemdata:nth-child(2){flex:1 1 65%;font-weight:bold}
-          table.scheduletable td.itemdata:last-child{margin-left:auto}
-        }
-        </style>
         """;
+    string ScheduleGroup(string label,IEnumerable<Job> jobs,bool overlaps,string empty="")
+    {
+        var items=jobs.ToArray();
+        if(items.Length==0 && empty=="")return "";
+        var header=Band(label=="Past Schedules"?"log":"schedule",label+(items.Length==0?"":" · "+items.Length));
+        if(items.Length==0)return $"<section>{header}<div class='pad'>{empty}</div></section>";
+        return "<section>"+header+"<div class='scroll'><table class='scheduletable'>"+
+            "<colgroup><col style='width:30%'><col style='width:14%'><col style='width:10%'><col style='width:11%'><col style='width:10%'><col style='width:11%'><col style='width:14%'></colgroup>"+
+            "<thead><tr><th>Programme</th><th>Start</th><th>Duration</th><th>Channel</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>"+
+            Rows(items,overlaps)+"</tbody></table></div></section>";
+    }
+
     string ScheduleList()
     {
         var state=S;
         bool overlap=N("ShowOverlap")==1;
-        var past=Rows(state.Jobs.Where(j=>!j.Pending),overlap);
-        var future=Rows(state.Jobs.Where(j=>j.Pending),overlap);
-        var toggle=$"<a href='{Sch}{(overlap?"":"?ShowOverlap=1")}' class='noUnder'><img border=0 src='/images/{(overlap?"stop":"log")}.png' align='absmiddle' width='24' height='24'> <span class='areaTitle'>{(overlap?"Hide":"Show")} Overlaps</span></a>";
-        return Template("schedulelist",("OverlapIcon",toggle),
-            ("NoSchedules",state.Jobs.Count==0?Heading("No Schedule Items"):""),
-            ("PastSchedules",past==""?"":Heading("Past Schedules")+past+"<tr><td colspan='9'><br></td></tr>"),
-            ("PendingSchedules",(future==""?"":Heading("Pending Schedules")+future)+ScanSummary()),
-            ("deleteAction",Option("0","Archive",!state.DeleteHistory)+Option("1","Delete",state.DeleteHistory)),("deleteAfter",state.HistoryHours)).Replace("</head>",ScheduleSizing+"</head>");
+        var body="<div class='bar'><h1>Current Schedules</h1><div class='flex'>"+
+            Tool(Sch+(overlap?"":"?ShowOverlap=1"),overlap?"stop":"log",(overlap?"Hide":"Show")+" Overlaps")+
+            Tool(Sch+"?action=01","addsch","Add New","primary")+"</div></div>"+
+            ScheduleGroup("Pending Schedules",state.Jobs.Where(j=>j.Pending),overlap,state.Jobs.Count==0?"No Schedule Items":"")+
+            ScanSummary()+ScheduleGroup("Past Schedules",state.Jobs.Where(j=>!j.Pending),overlap);
+        var archive=$"""
+            <section><details><summary>Archive and retention</summary>
+            <form class="pad flex" method="post" action="{Sch}" onsubmit="return confirm('Apply this action to matching schedules?')">
+            <input type="hidden" name="action" value="13">
+            <select name="deleteaction"><option value="0">Archive</option><option value="1">Delete</option></select>
+            schedules older than <select name="older"><option value="-1">All</option><option value="0">Now</option>
+            <option value="1">1 minute</option><option value="60">1 hour</option><option value="1440" selected>1 Day</option>
+            <option value="7200">5 Days</option><option value="20160">14 Days</option></select>
+            with status of <select name="status"><option value="-1">All</option><option value="3" selected>Finished</option>
+            <option value="5">Error</option><option value="1">Skipped</option></select><button>Submit</button></form>
+            <form class="pad flex" method="post" action="{Sch}"><input type="hidden" name="action" value="14">
+            Auto <select name="deleteaction">{Option("0","Archive",!state.DeleteHistory)}{Option("1","Delete",state.DeleteHistory)}</select>
+            schedules <input type="number" min="0" max="999" name="deleteafter" value="{state.HistoryHours}"> hours after finishing
+            <button>Update</button><button type="button" onclick="showHelp('sch.autodel')">Help</button>
+            <a href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
+            </details></section>
+            """;
+        return Screen("Current Schedules",body+archive,Refresh+ScheduleSizing);
     }
     string Calendar()
     {

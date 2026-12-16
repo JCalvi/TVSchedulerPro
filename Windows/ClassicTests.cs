@@ -17,7 +17,8 @@ sealed partial class Classic
                 foreach(var v in values) if(!html.Contains(v,StringComparison.OrdinalIgnoreCase))
                     throw new Exception("Missing classic HTML: "+v);
             }
-            Check(ui.Status(),"TV Scheduler Pro System Status","/images/logo.png","No running captures","No pending schedules","No EPG items");
+            Check(ui.Status(),"TV Scheduler Pro System Status","/images/now_next.png","No running captures","No pending schedules");
+            Check(ui.NowNext(DateTimeOffset.Now),"No EPG items");
             var importedRules=RulesXml(Encoding.UTF8.GetBytes("<auto-add><item enabled='true'><matchList><matchListName>News</matchListName><matchListName>Evening</matchListName></matchList><autoDel enabled='true' keepFor='9'/><existingCheckType>2</existingCheckType></item></auto-add>"));
             if(importedRules.Count!=1||importedRules[0].Names().Count()!=2||importedRules[0].KeepDays!=9||importedRules[0].CheckType!=2) throw new Exception("V299 compound import");
             var export=new State {Rules=[new Rule("ABC","Example",2,5,ExcludeRepeats:true)]};
@@ -48,7 +49,14 @@ sealed partial class Classic
             foreach(var f in new[]{"sample.ts.xml","sample.nfo","tvshow.nfo"})
                 System.Xml.Linq.XElement.Load(Path.Combine(temp.FullName,f));
             Console.WriteLine("General settings, EPG padding, ignored title tolerances and XML/NFO output passed");
-            Check(ui.Status(),"News &lt;live&gt;","ABC%20%26%20One");
+            Check(ui.NowNext(now),"News &lt;live&gt;","ABC%20%26%20One","<progress","No listing");
+            var following=show with {Title="Next item",Start=show.End,End=show.End.AddMinutes(30)};
+            guide.Shows.Insert(0,following);
+            Check(ui.NowNext(now),"News &lt;live&gt;","Next item");
+            var boundary=ui.NowNext(show.End);
+            Check(boundary,"Next item","No listing");
+            if(boundary.Contains("News &lt;live&gt;"))throw new Exception("Expired programme displayed");
+            guide.Shows.Remove(following);
             Check(ui.Grid(),"News &lt;live&gt;","/css/category.css","showTitle");
             Check(ui.ScheduleList(),"Pending Schedules","News &lt;live&gt;");
             Check(ui.Edit(),"ABC &amp; One");

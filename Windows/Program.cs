@@ -108,7 +108,7 @@ app.MapPost("/session",(HttpContext ctx)=>{
         Path="/",Secure=ctx.Request.IsHttps,HttpOnly=true,SameSite=SameSiteMode.Strict });
     return Results.Ok();
 });
-app.MapGet("/windows",()=>Results.Content(page,"text/html"));
+app.MapGet("/windows",()=>Results.Content(Classic.Decorate(page,store.Current),"text/html"));
 foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
     app.MapMethods(route,["GET","POST"], async (HttpContext ctx)=>{
         var ui=new Classic(store,ctx.RequestServices.GetRequiredService<Listings>(),ctx.RequestServices.GetRequiredService<Recorder>(),Devices);

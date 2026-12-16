@@ -16,7 +16,6 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
 {
     static readonly string Root=Path.Combine(AppContext.BaseDirectory,"Classic");
     static readonly FileExtensionContentTypeProvider Types=new();
-    static readonly Lazy<ThemeSheet> StatusSheet=new(()=>Sheet("status"));
     static readonly Lazy<ThemeSheet> GridSheet=new(()=>Sheet("epg-Calvi"));
     static ThemeSheet Sheet(string file)
     {
@@ -53,7 +52,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     public static string LoginPage(bool auth)=>Login.Replace("<!--credentials-->",auth?
         "<tr><td>Username</td><td><input id='user' required autocomplete='username'></td></tr><tr><td>Password</td><td><input type='password' required id='password' autocomplete='current-password'></td></tr>":"");
     const string Login="""
-        <html><head><title>TV Scheduler Pro</title><link rel="stylesheet" href="/css/main.css"></head>
+        <html><head><title>TV Scheduler Pro</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/blue.css"><script src="/javascript/blue.js" defer></script></head>
         <body><center><br><br><img src="/images/logo.png" align="absmiddle" width="64" height="64">
         <span class="pageTitle"> TV Scheduler Pro</span><br><br>
         <form id="login"><table><tr><td class="itemheading">Access key</td>
@@ -154,13 +153,15 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     bool post;
     string agent="";
     IFormFile? upload;
-    static IResult Html(string content)=>Results.Content(content,"text/html; charset=utf-8");
+    bool keyboard;
+    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S),"text/html; charset=utf-8");
     static IResult Go(string url)=>Results.Redirect(url);
     static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
     public async Task<IResult> Render(HttpContext ctx)
     {
         var req=ctx.Request;
         agent=req.Headers.UserAgent.ToString();
+        keyboard=req.Path.Value is "/servlet/ApplyTransformRes" or KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo;
         post=HttpMethods.IsPost(req.Method);
         foreach(var item in req.Query) fields[item.Key]=item.Value.ToString();
         try
@@ -209,44 +210,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         return Go(destination);
     }
     static XAttribute A(string key,object value)=>new(key,value);
-    static XElement Clock(string name,DateTime d)=>new(name,A("hour_12",d.ToString("hh",CultureInfo.InvariantCulture)),A("minute",d.ToString("mm")),A("am_pm",d.Hour<12?"am":"pm"));
     static long Id(Show show)=>show.Start.ToUnixTimeMilliseconds();
     static string Details(Show show)=>$"{Epg}?action=06&id={Id(show)}&channel={U(show.Channel)}";
     static int Minutes(TimeSpan span)=>(int)span.TotalMinutes;
-    string Status()
-    {
-        var now=DateTimeOffset.Now;
-        var state=S;
-        XElement Item(Job j)
-        {
-            var diff=j.Start-now;
-            return new("item",new XElement("id",j.Id),Clock("start",j.Start.LocalDateTime),
-                new XElement("duration",Minutes(j.End-j.Start)),new XElement("name",j.Show.Title),
-                new XElement("channel",j.Show.Channel),new XElement("status",j.Status),
-                new XElement("time_to_action",A("days",diff.Days),A("hours",diff.Hours),A("minutes",diff.Minutes)));
-        }
-        static XElement? Entry(string tag,Show? show)=>show==null?null:new XElement(tag,
-            new XElement("id",Id(show)),new XElement("name",show.Title),Clock("start",show.Start.LocalDateTime),
-            new XElement("duration",Minutes(show.End-show.Start)));
-        var pending=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
-        var list=new XElement("now_and_next");
-        var groups=guide.Shows.Where(s=>s.End>now).ToLookup(s=>s.Channel);
-        foreach(var name in state.Mapping.Values.Concat(groups.Select(g=>g.Key)).Distinct().Where(state.Channels.ContainsKey))
-        {
-            var g=groups[name];
-            // The original stylesheet inserts the channel directly into a JS string.
-            list.Add(new XElement("channel",A("ws_channel",name),A("url_channel",U(name)),
-                Entry("now",g.FirstOrDefault(x=>x.Start<=now)),Entry("next",g.FirstOrDefault(x=>x.Start>now))));
-        }
-        var free="Path not found";
-        try { free=$"{new DriveInfo(Path.GetPathRoot(state.Folder)!).AvailableFreeSpace/1048576:N0} MB"; }
-        catch(IOException) { }
-        var root=new XElement("status",
-            new XElement("now_running",state.Jobs.Where(j=>j.Status=="Recording").Select(Item)),
-            new XElement("next",pending.TakeWhile(j=>j.Start<pending[0].End).Select(Item)),list,
-            new XElement("freeSpace",new XElement("drive",A("path",state.Folder),A("free",free))),
-            new XElement("version",A("scheduler",typeof(Classic).Assembly.GetName().Version!.ToString()),A("capture_engine","Windows x64")),
-            Clock("time",now.LocalDateTime));
-        return WithActions(Transform(StatusSheet,root));
-    }
 }

@@ -12,8 +12,8 @@ label{display:inline-grid;gap:4px;margin:4px 8px 10px 0;font-size:14px}input[typ
 .row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-top:1px solid #dae3e9;padding:12px 0;overflow-wrap:anywhere}
 .row div{flex:1;min-width:180px;white-space:pre-line}small{display:block;color:#456277}#notice{color:#a33419;white-space:pre-wrap}
 button.stop{background:#943d30}#notice:not(:empty){margin-bottom:15px}strong{color:#02665c}
-</style>
-<header><h1>TV Scheduler Pro</h1><nav></nav></header>
+</style></head><body class="toolsPage">
+<div id="toolTabs"></div>
 <main><div id="notice" role="alert"></div>
 <section id="login"><h2>Connect to the recorder</h2>
 <p>Enter the key from %ProgramData%\TV Scheduler Pro Windows\access.txt</p>
@@ -110,9 +110,9 @@ async function change(path,data){await api(path,data);await full()}
 function select(name){
  tab=name
  document.querySelectorAll('[data-tab]').forEach(s=>s.hidden=s.dataset.tab!==name)
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.textContent===name))
+ document.querySelectorAll('#toolTabs button').forEach(b=>b.classList.toggle('active',b.textContent===name))
 }
-for(const name of ['Schedule','Guide','Setup'])document.querySelector('nav').append(button(name,()=>select(name)))
+for(const name of ['Schedule','Guide','Setup'])document.querySelector('#toolTabs').append(button(name,()=>select(name)))
 async function listings(){
  const data=await api('guide?'+new URLSearchParams({q:val('q'),channel:val('filter'),offset}))
  options('ids',data.ids);$('results').replaceChildren()
