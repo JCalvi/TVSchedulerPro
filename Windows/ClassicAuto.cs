@@ -42,7 +42,7 @@ sealed partial class Classic
             }));
             case "05":
                 var uses=rules.SelectMany(r=>r.Names().Distinct()).CountBy(n=>n).ToDictionary();
-                return Html(Template("epg-matchLists",("title","Epg Match Lists"),("list",
+                return Html(Template("epg-matchLists",("title","EPG Match Lists"),("list",
                     string.Concat(names.Select(n=>$"<tr><td nowrap>{uses.GetValueOrDefault(n)}</td><td nowrap>{H(n)}</td><td nowrap align='right'>"+
                         Icon(Auto+"?action=deleteMatch&name="+U(n),"delete","Delete",item:n)+" "+
                         Icon(Auto+"?action=08&name="+U(n),"edit","Edit criteria")+" "+
@@ -64,7 +64,7 @@ sealed partial class Classic
                 var channel=show!=null?(state.Get("schedule.aachan","1")=="1"?show.Channel:"*"):rule?.Channel??"";
                 var initial="<tr><td><strong>Match List</strong></td><td><input name='title' required list='names' value='"+H(title)+"'><datalist id='names'>"+Options(names)+"</datalist></td></tr>"+
                     Row("Channel","<select name='channel'>"+Option("*","All channels",channel=="*")+Options(state.Channels.Keys.Order(),channel)+"</select>");
-                return Html(Template("epg-auto-addform",("exists",$"<label><input type='checkbox' name='noRepeat' {Checked(rule?.ExcludeRepeats??state.On("schedule.aarpt"))}>Exclude repeats</label>"),("initialMatchList",initial+Row("Additional match lists (one per line)",$"<textarea name='additional'>{H(string.Join("\n",rule?.Additional??[]))}</textarea>")+
+                return Html(Template("epg-auto-addform",("exists",$"<label><input type='checkbox' name='noRepeat' {Checked(rule?.ExcludeRepeats??state.On("schedule.aarpt"))}>Exclude repeats</label>"),("initialMatchList",initial+Row("Additional Match Lists","<input type='hidden' name='additional' value='"+H(string.Join("\n",rule?.Additional??[]))+"'><div class='matchChoices'>"+string.Concat(names.Select((n,i)=>$"<label><input type='checkbox' data-match-choice value='{H(n)}' {Checked(rule?.Additional?.Contains(n)==true)}>{H(n)}</label>"))+"</div>")+
                     Row("Duplicate check","<select name='checkType'>"+string.Concat(new[]{"Exact timer only","Same channel","All channels"}.Select((v,i)=>Option(i.ToString(),v,(rule?.CheckType??1)==i)))+"</select>")),("index",index),("startBuff",rule?.Before??state.Int("schedule.buffer.start",5)),("endBuff",rule?.After??state.Int("schedule.buffer.end",10)),
                     ("AutoDelete",Checked(rule?.KeepDays>0)),("keepFor",rule?.KeepDays>0?rule.KeepDays:state.KeepDefault),("captureTypes",Radio("captype",-1,"AutoSelect",(rule?.Mode??-1)<0)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,rule?.Mode==i)))),("fileNamePatterns",PatternChoices(rule?.Pattern??"default")),
                     ("CapturePath",PathChoices(rule?.PathIndex??-1)),("tasks",TaskChoices(rule?.TaskName??""))));
