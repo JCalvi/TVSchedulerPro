@@ -9,12 +9,12 @@ jobs:
   build:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: microsoft/setup-msbuild@v2
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: microsoft/setup-msbuild@v3
+      - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
       - run: node Windows/checks/interface.cjs
@@ -23,19 +23,19 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           node Windows/checks/classic.cjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: Classic-interface
           path: classic-previews
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: TVSchedulerPro-win-x64
           path: Windows/dist
       - name: Build and test Windows installer
         run: ./Windows/checks/installer.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: TVSchedulerPro-Setup-x64
           path: Windows/installer/TVSchedulerPro-Setup-x64.exe
