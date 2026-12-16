@@ -38,10 +38,32 @@ sealed partial class Classic
         {
             case "02":return Html(GeneralPage());
             case "03":return Change(Sys+"?action=02",SaveGeneral);
-            case "19":return Html(Template("ShowThemes",("agentString",H(agent)),("themeList",Options(Themes,s.Get("path.theme","calvi"))),
-                ("epg_themeList",Options(Sheets,s.Get("path.theme.epg",Sheets[0]))),("themeMappings",string.Concat(s.Agents.Select(p=>
-                Row(H(p.Key),H(p.Value),$"<a href='?action=37&amp;agent={U(p.Key)}'>Remove</a>")))))
-                .Replace("</body>","<center><a href='/servlet/ApplyTransformRes?xml=null&amp;xsl=kb-root'>Open keyboard interface</a></center></body>"));
+            case "19":
+                var themeOptions=Options(Themes,s.Get("path.theme","calvi"));
+                var epgOptions=Options(Sheets,s.Get("path.theme.epg",Sheets[0]));
+                var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(p.Value),
+                    Tool(Sys+"?action=37&agent="+U(p.Key),"delete","Remove"))));
+                if(mappings=="")mappings="<tr><td colspan='3' class='emptyState'>No browser theme mappings configured.</td></tr>";
+                return Html(Screen("Theme Options",$"""
+                    <div class="bar pageHeading"><h1>Theme Options</h1>{Tool("/servlet/ApplyTransformRes?xml=null&xsl=kb-root","settings","Show Theme Interface","primary")}</div>
+                    <section>{Band("settings","Theme Settings")}
+                    <form method="post" action="{Sys}"><input type="hidden" name="action" value="20">
+                    <table class="standardTable themeSettingsTable"><tbody>
+                    <tr><td>Default EPG Theme</td><td><select name="epg_theme">{epgOptions}</select></td></tr>
+                    <tr><td>Default Keyboard Theme</td><td><select name="theme">{themeOptions}</select></td></tr>
+                    </tbody></table><div class="formFooter"><input type="submit" class="primary" value="Apply Settings"></div></form></section>
+                    <section class="dataList">{Band("settings","Browser Agent to Theme Mapping")}
+                    <div class="scroll"><table class="standardTable themeMappingTable"><colgroup><col><col style="width:22%"><col style="width:125px"></colgroup>
+                    <thead><tr><th>Agent String</th><th>Theme</th><th>Actions</th></tr></thead><tbody>{mappings}</tbody></table></div>
+                    <form class="formFooter themeMappingForm" method="post" action="{Sys}"><input type="hidden" name="action" value="36">
+                    <input type="text" name="agent" aria-label="Browser agent" required value="{H(agent)}">
+                    <select name="theme" aria-label="Keyboard theme">{themeOptions}</select>
+                    <input type="submit" class="primary" value="Add Mapping"></form></section>
+                    <section><details class="taskHelp"><summary>Browser agent mapping help</summary><div class="pad">
+                    <p>Map a browser user agent to a keyboard theme for phones, portable devices or other browsers. The text field is initially populated with the current browser's user agent.</p>
+                    <p>A mapping can use a substring such as Firefox. Matching is case-insensitive, with the longest matching substring taking priority. Select a theme and add the mapping, then use Show Theme Interface to test it.</p>
+                    </div></details></section>
+                    """));
             case "20":case "36":case "37":return Change(Sys+"?action=19",()=>store.Update(x=>{
                 var name=Q("agent").Trim();
                 if(Action!="37"&&!Themes.Contains(Q("theme"))) throw new InvalidDataException("Unknown keyboard theme.");

@@ -449,3 +449,27 @@ main .taskHelp .pad p+p{margin-top:10px}
 .desktopList .producerFooter{padding:12px 14px;border-top:1px solid var(--line)}
 .desktopList .producerFooter .tool{min-height:36px}
 @media(max-width:700px){.headingForm{width:100%}.headingForm input[type=text]{flex:1 1 140px}.desktopList .xmlPicker input#fileDIR{flex-basis:100%}.taskConfigTable,.taskStatusTable,.recordingTable{min-width:680px!important}}
+
+/* Keep section titles and final form actions consistent across settings pages. */
+.desktopList.sourcePage .sourceTitleCell{padding:0!important;border:0}
+.desktopList.sourcePage .sourceTitleCell .sourcePageHeading{width:100%;border-radius:0}
+.desktopList .backupControls{padding:0!important}
+.desktopList .backupControls form>label,.desktopList .backupControls form>input[type=file]{margin-left:14px}
+.desktopList .backupControls form{padding-top:12px}
+.desktopList .backupControls .formFooter{margin-top:12px}
+main .themeSettingsTable td:first-child{width:36%}
+main .themeSettingsTable td:last-child{text-align:left}
+main .themeSettingsTable select{width:min(100%,400px)}
+main .themeMappingTable{table-layout:fixed}
+main .themeMappingForm input[name=agent]{flex:1 1 250px;min-width:0}
+main .themeMappingForm select{width:min(100%,240px)}
+main .taskStatusTable{table-layout:fixed}
+main .taskStatusTable th{white-space:nowrap;overflow-wrap:normal}
+main .taskStatusTable th:first-child{width:19%}
+main .taskStatusTable th:nth-child(2){width:15%}
+main .taskStatusTable th:nth-child(3){width:28%}
+main .taskStatusTable th:nth-child(4){width:72px}
+main .taskStatusTable th:nth-child(5){width:auto}
+main .taskStatusTable th:last-child{width:135px}
+main .taskStatusTable td:nth-child(3){overflow-wrap:anywhere}
+@media(max-width:700px){main .themeMappingTable{min-width:540px}.themeMappingForm input[name=agent]{flex-basis:100%}}
