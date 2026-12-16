@@ -1,123 +1,82 @@
-**Experimental Java-free Windows x64 build** | [Build, test and migration instructions](Windows/README.md)
+# TV Scheduler Pro
 
-The instructions below apply to the legacy releases.
+TV Scheduler Pro is a Windows TV recording and scheduling application for digital television tuners. It runs as a background Windows service, with a browser-based interface and an optional Windows system tray application.
 
-TV Scheduler Pro JC Build
-Copyright John Calvi 2010-2027.
-Original Code Copyright (c) 2009 Blue Bit Solutions (www.bluebit.com.au)
+The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The recorder is compiled to native machine code and does not require a separately installed .NET runtime.
 
-Version 298+ Requires Java 25 or higher.
-  1. Minimum JAVA Version 25.
+## Download
 
+[**Download the latest successful Windows build**](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml?query=is%3Asuccess)
 
-Version 296+ Requires Java 21 or higher.
-  1. Minimum JAVA Version 21.
-  2. Resets the "email notifications > security" setting. Be sure to re-select the appropriate protocol if you had STARTTLS or SSL selected previously.
-  3. Has a default filename type option. If upgrading from earlier version you need to add the "default" filenametype if you want to use it and assign it to auto-adds as desired.
+Open the latest successful run and choose the appropriate artifact:
 
-Version 285+ Moves Data from the install directory to the ProgramData Directory
-BACKUP BEFORE INSTALLING JUST IN CASE!!!
+| Artifact | Description |
+| --- | --- |
+| **TVSchedulerPro-Setup-x64** | Recommended Windows installer |
+| **TVSchedulerPro-win-x64** | ZIP package for manual installation or upgrades |
+| **Classic-interface** | Screenshots from automated browser tests |
 
-Version 282+ Requires Java 11 or higher.
-Fully compatible with OpenJava, no need to run a java installer (but you can if you want).
+Sign in to GitHub to download workflow artifacts. These are development builds; verify recordings on your own hardware before relying on unattended operation.
 
-Please use the following instructions to get a working installed system.
+## Features
 
-Versions 285+
+- Schedule television recordings manually or directly from the electronic programme guide (EPG).
+- Now & Next listings, programme search, watch lists and configurable guide layouts.
+- Automatic recording using prioritised match lists, programme criteria and conflict management.
+- Multiple BDA-compatible tuners, channel scanning and concurrent recordings where tuner capacity permits.
+- XMLTV guide import from local files, folders or HTTP(S) sources, with scheduled or automatic file-change updates.
+- Recording browser, playback through the default Windows player, configurable recording paths, file naming and automatic retention.
+- Optional email notifications, recording logs, task automation and settings backup/restore.
+- Windows service, tray controls, wake timers and optional sleep or hibernation management.
+- Redesigned desktop interface with Daylight, V299 Blue and Midnight colour schemes, compact mode and a separate keyboard-friendly interface.
 
-64-Bit Version
-1. Download "https://adoptopenjdk.net/releases.html?variant=openjdk11&jvmVariant=hotspot#x64_win"
+## System requirements
 
-If you have downloaded the installable Java version then
-    2. Install the Java Version, follow the prompts.
+- Windows 10 or Windows 11, x64.
+- Compatible digital TV tuner with Windows BDA drivers.
+- Microsoft Visual C++ x64 runtime for native capture components.
+- Sufficient local disk space and a compatible browser.
 
-OR if you have downloaded the zip version and want to install to a folder of your choice...
-    2. Extract it to a folder of your choice,
-      a. eg. C:\Program Files\Java\jre
-      b. Add the bin folder to your windows path, ie. edit environment variables and add C:\Program Files\Java\jre\bin
+## Installation
 
-OR if you have downloaded the zip version and you prefer it to be all part of TVSP...
-    2. Extract it to C:\Program Files\TV Scheduler Pro\jre, (or wherever you have installed TVSP, the installer will edit the wrapper.conf automatically).
+1. Download and extract the Windows installer artifact.
+2. Run `TVSchedulerPro-Setup-x64.exe` as an administrator.
+3. Open TV Scheduler Pro from the Windows tray or visit [http://127.0.0.1:8421/](http://127.0.0.1:8421/).
+4. If prompted, use **Copy Access Key** from the tray menu.
+5. Under **Settings**, select your capture devices, scan or import channels, configure recording paths and set up your XMLTV guide source.
+6. Make a short test recording and verify playback.
 
-3. Install TV Scheduler Pro, it should install and startup.
+The installer creates the automatic **TVSPWindows** service. The tray is optional; scheduled recordings continue with the tray closed.
 
-Note: DO NOT have both a 32 and 64 bit version of JAVA on your system using the environment path method.
-  Even if the 32bit one is not in the path, if the folders have the same names and the 64bit version is in the path the wrapper gets confused.
-  If you must have both for other reasons ensure the 64bit version is first in the path and the 32bit version has a different folder name
-  e.g. 64bit -> C:\Program Files\Java\jdk-11.0.2+9-jre
-       32bit -> C:\Program Files (x86)\Java32\jdk-11.0.2+9-jre
-  The wrapper does not differentiate the (x86) part properly.
-  OR, install the java version required into the TVSP folder, eg "C:\Program Files\TV Scheduler Pro\jre"
-  Another solution is to edit the wrapper.conf file and point it directly to the correct installation.
-    The disadvantage with this is updating java. This can be eased by making the folder name more generic
-    e.g. C:\Program Files\Java\jre  OR...
-         C:\TV Scheduler Pro\jre
-    That way you can copy new Java versions into the same folder (Don't forget to stop the TVSP service first)
+| Location | Default |
+| --- | --- |
+| Application | `C:\Program Files\TVSP Windows` |
+| Settings and service data | `%ProgramData%\TV Scheduler Pro Windows` |
+| Local web interface | `http://127.0.0.1:8421/` |
 
-32-Bit Version on a 32bit OS
-1. Download "https://adoptopenjdk.net/releases.html?variant=openjdk11&jvmVariant=hotspot#x32_win"
-2. Extract it to a folder of your choice,
-  a. eg. C:\Program Files\Java\jre
-  b. Add the bin folder to your windows path, ie. edit environment variables and add C:\Program Files\Java\jre\bin
-OR if you prefer it to be all part of TVSP...
-2. Extract it to C:\Program Files\TV Scheduler Pro\jre, installer will edit the wrapper.conf automatically.
-3. Install TV Scheduler Pro, it should install and startup.
+## Upgrading and restoring settings
 
-Note: I do not recommend installing 32bit TVSP on a 64bit OS.
-The 64bit version works perfectly fine and there will be less issues with supported Java etc in the future.
+Back up your application folder, ProgramData and recordings before upgrading. Install outside recording hours. The installer supports upgrades of an existing Windows edition; settings and recordings are retained.
 
+Use **Settings → Settings Backup** to export or restore selected settings groups. Existing TV Scheduler Pro settings and recordings can also be migrated; review imported tasks, capture paths and schedules before enabling automatic recording.
 
+For manual ZIP upgrades, migration, advanced configuration and rollback, see the [Windows installation and configuration guide](Windows/README.md).
 
-Versions 282-284
-64-Bit Version
-1. Download "https://adoptopenjdk.net/releases.html?variant=openjdk11&jvmVariant=hotspot#x64_win"
-2. Extract it to a folder of your choice,
-  a. recommended is C:\Program Files\Java\jre
-  b. Add the bin folder to your windows path, ie. edit environment variables and add C:\Program Files\Java\jre\bin
-OR if you prefer it to be all part of TVSP...
-2. Extract it to C:\TV Scheduler Pro\jre
-  a. try to install and when it errors on startup
-  b. edit wrapper.conf,
-  c. comment out "wrapper.java.command=java" to "#wrapper.java.command=java"
-  d. uncomment "#wrapper.java.command=jre\bin\java" to wrapper.java.command=jre\bin\java
-3. Install TV Scheduler Pro, it should install and startup.
-Note: DO NOT have both a 32 and 64 bit version of JAVA on your system.
-  Even if the 32bit one is not in the path, if the folders have the same names and the 64bit version is in the path the wrapper gets confused.
-  If you must have both for other reasons ensure the 64bit version is first in the path and the 32bit version has a different folder name
-  e.g. 64bit -> C:\Program Files\Java\jdk-11.0.2+9-jre
-       32bit -> C:\Program Files (x86)\Java32\jdk-11.0.2+9-jre
-  The wrapper does not differentiate the (x86) part properly.
-  Another solution is to edit the wrapper.conf file and point it directly to the correct installation.
-    The disadvantage with this is updating java. This can be eased by making the folder name more generic
-    e.g. C:\Program Files\Java\jre  OR...
-         C:\TV Scheduler Pro\jre
-    That way you can copy new Java versions into the same folder (Don't forget to stop the TVSP service first)
+## Building from source
 
+Install Visual Studio 2022 with Desktop development with C++, the Windows SDK and the .NET 10 SDK. From a Developer PowerShell at the repository root:
 
-32-Bit Version (on 32bit OS)
-1. Download "https://adoptopenjdk.net/releases.html?variant=openjdk11&jvmVariant=hotspot#x32_win"
-2. Extract it to a folder of your choice,
-  a. recommended is C:\Program Files\Java\jdk-11.0.2+9-jre
-  b. Add the bin folder to your windows path, ie. edit environment variables and add C:\Program Files\Java\jdk-11.0.2+9-jre\bin
-OR if you prefer it to be all part of TVSP...
-2. Extract it to C:\TV Scheduler Pro\jre
-  a. try to install and when it errors on startup
-  b. edit wrapper.conf,
-  c. comment out "wrapper.java.command=java" to "#wrapper.java.command=java"
-  d. uncomment "#wrapper.java.command=jre\bin\java" to wrapper.java.command=jre\bin\java
-3. Install TV Scheduler Pro, it should install and startup.
+```powershell
+.\Windows\build.ps1
+```
 
+The build output is in `Windows\dist`. The [Windows recorder workflow](.github/workflows/windows.yml) builds the application, runs automated tests and produces the installer and interface screenshots.
 
-32-Bit Version (on 64bit OS)
-1. Download "https://adoptopenjdk.net/releases.html?variant=openjdk11&jvmVariant=hotspot#x32_win"
-2. Extract it to a folder of your choice,
-  a. recommended is C:\Program Files (x86)\Java\jdk-11.0.2+9-jre
-  b. Add the bin folder to your windows path, ie. edit environment variables and add C:\Program Files (x86)\Java\jdk-11.0.2+9-jre\bin
-OR if you prefer it to be all part of TVSP...
-2. Extract it to C:\TV Scheduler Pro\jre
-  a. try to install and when it errors on startup
-  b. edit wrapper.conf,
-  c. comment out "wrapper.java.command=java" to "#wrapper.java.command=java"
-  d. uncomment "#wrapper.java.command=jre\bin\java" to wrapper.java.command=jre\bin\java
-3. Install TV Scheduler Pro, it should install and startup.
+## Documentation and support
 
+- [Windows installation, configuration and migration](Windows/README.md)
+- [Advanced configuration, compatibility and tray controls](Windows/V299.md)
+- [Report a bug or suggest an improvement](https://github.com/JCalvi/TVSchedulerPro/issues)
+- [Build and test results](https://github.com/JCalvi/TVSchedulerPro/actions)
+
+Copyright John Calvi 2010–2027.
