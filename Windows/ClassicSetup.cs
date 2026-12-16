@@ -210,6 +210,7 @@ sealed partial class Classic
             case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Where(f=>f.Expires!=DateTimeOffset.MaxValue).Select(f=>Row(H(f.Modified.ToLocalTime()),H(f.File),H(f.Expires.LocalDateTime),$"<a href='?action=keep&amp;file={U(f.File)}'>Keep</a>")))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
             case "keep":return Change(Sys+"?action=06",()=>store.Update(s=>s with {Managed=s.Managed.Select(f=>f.File==Q("file")?f with {Expires=DateTimeOffset.MaxValue}:f).ToList()}));
             case "45":return Html(Template("settings-data",("usingCAPTCHA","false"))
+                .Replace("System Setup Data","System Setup Data (includes email settings)")
                 .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
                 .Replace("like to load form the settings file.","like to load from the settings file.")
                 .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")

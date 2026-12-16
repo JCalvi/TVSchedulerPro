@@ -96,6 +96,11 @@ sealed partial class Classic
                 ui.upload=new FormFile(stream,0,stream.Length,"file","Settings.zip");
                 await ui.LoadBackup();
             }
+            var oldMail=new Dictionary<string,string>{{"email.server","obsolete.example.test"},{"email.from","obsolete@example.test"}};
+            var currentMail=db.Current.SetOptions(("email.server.address","current.example.test"),("email.server.port","587"),("email.auth.password","sealed"));
+            ImportLegacyEmail(currentMail,oldMail,[]);
+            if(oldMail.ContainsKey("email.server")||oldMail.ContainsKey("email.from")||oldMail["email.server.address"]!="current.example.test"||
+                oldMail["email.auth.password"]!="sealed")throw new Exception("Legacy settings replaced current mail configuration");
             var original=db.Current;
             try { Restore(true).GetAwaiter().GetResult(); throw new Exception("Accepted invalid ZIP"); }
             catch(InvalidDataException) { }

@@ -35,7 +35,7 @@ sealed partial class Classic
                 "Channels"=>s.Channels.Values.ToArray(),"DeviceSelection"=>s.Tuners,"ChannelMapping"=>s.Mapping,
                 "WatchList"=>s.Watch,"MatchList"=>new MatchBackup(s.Matches,s.Criteria),
                 "AutoAdd"=>new AutoBackup(s.Rules,s.Ignored,s.IgnoredShows),"Tasks"=>s.Tasks,"AgentMapping"=>s.Agents,
-                "SystemProp"=>new SetupBackup(s.Folder,s.Options.Where(p=>!LoginKeys.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value),s.HistoryHours,s.DeleteHistory),
+                "SystemProp"=>new SetupBackup(s.Folder,s.Options.Where(p=>p.Key!="email.server" && !LoginKeys.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value),s.HistoryHours,s.DeleteHistory),
                 "Schedules"=>s.Jobs,"AuthSettings"=>new LoginBackup(State.Seal(File.ReadAllText(Path.Combine(Store.Root,"access.txt")).Trim()),s.WebCredentials.User,s.WebCredentials.Password,s.WebCredentials.Enabled,s.Get("security.groups")),
                 _=>throw new InvalidDataException()
             };
@@ -72,6 +72,28 @@ sealed partial class Classic
         var matches=Xml(bytes,"match-list").Elements("MatchList").ToDictionary(e=>Attr(e,"name"),
             e=>e.Elements("MatchListItem").Elements().Select(Criterion.From).ToList());
         return new(matches.Keys.ToList(),matches);
+    }
+    static void ImportLegacyEmail(State current,Dictionary<string,string> map,List<string> notes)
+    {
+        // JC.299 exported email.server even though its form changed email.server.address.
+        // Never mix a partial SMTP profile with another server's credentials.
+        map.Remove("email.server",out var legacy);
+        bool complete=!string.IsNullOrWhiteSpace(map.GetValueOrDefault("email.server.address")) &&
+            map.ContainsKey("email.server.port") && map.ContainsKey("email.security") &&
+            map.ContainsKey("email.auth.enabled") && (map["email.auth.enabled"]!="1" ||
+                (map.ContainsKey("email.auth.user") && map.ContainsKey("email.auth.password")));
+        if(complete)return;
+        if(!string.IsNullOrWhiteSpace(current.Get("email.server.address")))
+        {
+            foreach(var key in map.Keys.Where(k=>k.StartsWith("email.",StringComparison.Ordinal)).ToArray())map.Remove(key);
+            foreach(var pair in current.Options.Where(p=>p.Key.StartsWith("email.",StringComparison.Ordinal) && p.Key!="email.server"))
+                map[pair.Key]=pair.Value;
+            notes.Add("Incomplete legacy email backup. Kept current email settings.");
+            return;
+        }
+        if(string.IsNullOrWhiteSpace(map.GetValueOrDefault("email.server.address")) && !string.IsNullOrWhiteSpace(legacy))
+            map["email.server.address"]=legacy;
+        notes.Add("Legacy email settings are incomplete. Verify the SMTP server, port, security and login before sending.");
     }
     static State ApplyPart(State s,string key,byte[] data,bool old,List<string> notes,bool trusted=false)
     {
@@ -123,7 +145,6 @@ sealed partial class Classic
                 if(old)
                 {
                     map["schedule.padding.version"]="2";
-                    map["email.server.address"]=map.GetValueOrDefault("email.server",map.GetValueOrDefault("email.server.address",""));
                     foreach(var k in State.Secrets) if(map.TryGetValue(k,out var value)) map[k]=State.Seal(value);
                 }
                 else if(!trusted) foreach(var k in State.Secrets)
@@ -141,6 +162,9 @@ sealed partial class Classic
                 foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled").ToList()) map[k]="0";
                 notes.Add("Review automatic email, guide downloads and space cleanup before enabling them again.");
                 }
+                if(old)ImportLegacyEmail(s,map,notes);
+                else if(trusted && map.TryGetValue("email.auth.password",out var password) && password!="")
+                    State.Reveal(password);
                 var paths=map.GetValueOrDefault("capture.path",setup.Folder).Split(';').Where(p=>State.Local(p)&&Directory.Exists(p)).ToList();
                 if(paths.Count==0) { paths.Add(s.Folder); notes.Add("Kept current folder because the saved path was unavailable."); }
                 map["capture.path"]=string.Join(';',paths);
