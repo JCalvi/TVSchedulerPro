@@ -215,6 +215,9 @@
       else links[links.length-1].after(slot)
     }
   }
+  for(const h of document.querySelectorAll('main .band h2')){
+    if(h.textContent.trim()==='Free Space')h.querySelector('img').src='/images/blue-disk.svg'
+  }
   window.showHelp=name=>{
     const width=Math.min(screen.availWidth-24,680), height=Math.min(screen.availHeight-90,560)
     window.open('/docs/popup/'+encodeURIComponent(name)+'.html','help_popup',
