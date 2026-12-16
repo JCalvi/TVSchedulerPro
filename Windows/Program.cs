@@ -71,7 +71,7 @@ app.Use(async (ctx,next)=>{
     var settings=store.Current;
     if(settings.On("security.accesslog")) AccessLog.Record(req);
     bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
-    if(path.StartsWith("/api/pvr/",StringComparison.Ordinal) && !headerAuth)
+    if(path.StartsWith("/api/pvr/",StringComparison.OrdinalIgnoreCase) && !headerAuth)
     { ctx.Response.StatusCode=401; return; }
     if(!headerAuth)
     {

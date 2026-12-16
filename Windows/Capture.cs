@@ -94,7 +94,7 @@ sealed class Graph : IAsyncDisposable
     }
 }
 
-class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
+partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
 {
     record Feed(string Tuner,Graph Producer);
     record Session(Feed Feed,Graph Consumer,int Mode)
@@ -154,7 +154,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     async Task ReleaseUnused()
     {
         foreach(var pair in feeds.ToArray())
-            if(!active.Values.Any(s=>s.Feed==pair.Value))
+            if(!active.Values.Any(s=>s.Feed==pair.Value)&&live?.Feed!=pair.Value)
             {
                 feeds.Remove(pair.Key);
                 await pair.Value.Producer.DisposeAsync();
@@ -167,6 +167,11 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(!feeds.TryGetValue(c.Mux,out var feed))
         {
             var tuner=Free();
+            if(tuner==null && live!=null && !active.Values.Any(s=>s.Feed==live.Feed))
+            {
+                await StopLiveLocked();
+                tuner=Free();
+            }
             if(tuner==null)
             {
                 store.Set(j.Id,x=>x.Pending ? x with {Status="Conflict"} : x);
@@ -240,6 +245,7 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             Mail.Notify(state,ok?"capfinished":"onwarning",j.Show.Title+" "+j.File);
             _=TaskQueue.Start(store,ok?(j.TaskName==""&&j.Repeat==5?state.Get("tasks.deftask"):j.TaskName):state.Get("tasks.nodataerrortask"),j.File,s.Feed.Tuner,s.Mode);
         }
+        await ReapLiveLocked();
         await ReleaseUnused();
         store.Update(s=>s.Advance(DateTimeOffset.Now));
         if(DateTimeOffset.UtcNow>=nextCleanup)
@@ -288,8 +294,15 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         }
         finally
         {
-            await Task.WhenAll(active.Values.Select(s=>s.Consumer.DisposeAsync().AsTask()));
-            await Task.WhenAll(feeds.Values.Select(f=>f.Producer.DisposeAsync().AsTask()));
+            await access.WaitAsync();
+            try
+            {
+                shuttingDown=true;
+                await StopLiveLocked();
+                await Task.WhenAll(active.Values.Select(s=>s.Consumer.DisposeAsync().AsTask()));
+                await Task.WhenAll(feeds.Values.Select(f=>f.Producer.DisposeAsync().AsTask()));
+            }
+            finally { access.Release(); }
         }
     }
 }

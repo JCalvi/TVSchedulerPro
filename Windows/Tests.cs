@@ -87,6 +87,16 @@ static class Tests
         var temp=Directory.CreateTempSubdirectory();
         try
         {
+            var liveFile=Path.Combine(temp.FullName,"live.ts");
+            File.WriteAllBytes(liveFile,new byte[4096]);
+            Check(Recorder.LiveOffset(liveFile,4096)==0,"PVR live missing sidecar is not readable");
+            var pointer=new byte[8];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(pointer,188);
+            File.WriteAllBytes(liveFile+".info",pointer);
+            Check(Recorder.LiveOffset(liveFile,4096)==188,"PVR live reads only committed bytes");
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(pointer,8192);
+            File.WriteAllBytes(liveFile+".info",pointer);
+            Check(Recorder.LiveOffset(liveFile,4096)==0,"PVR live rejects invalid offset");
             var db=new Store(temp.FullName);
             var sample=job with {Before=5,Pattern="default",Show=job.Show with {
                 Title="Muster Dogs: Where Are They Now?",Start=new DateTimeOffset(new DateTime(2026,12,16,13,5,0,DateTimeKind.Local))}};

@@ -37,7 +37,7 @@ def main():
     meta=ET.SubElement(xml,'extension',point='xbmc.addon.metadata')
     ET.SubElement(meta,'platform').text='windows-x86_64'
     ET.SubElement(meta,'summary',lang='en_GB').text='TV Scheduler Pro recording and guide preview'
-    ET.SubElement(meta,'description',lang='en_GB').text='Requires the TVSP PVR API preview service. Live TV is not implemented.'
+    ET.SubElement(meta,'description',lang='en_GB').text='Requires the TVSP PVR API preview service. Live TV is experimental; timeshift is not implemented.'
     ET.SubElement(meta,'license').text='GPL-3.0-or-later'
     ET.indent(xml);ET.ElementTree(xml).write(addon/'addon.xml',encoding='utf-8',xml_declaration=True)
     dist=root/'dist';dist.mkdir(exist_ok=True)

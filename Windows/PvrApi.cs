@@ -28,7 +28,7 @@ static class PvrApi
     }
     internal static PvrChannel[] Channels(State s)=>Unique(s.Channels.Values.OrderBy(c=>c.Name,StringComparer.Ordinal)
         .Select((c,i)=>new PvrChannel(ChannelId(c),c.Name,i+1,c.Video<0&&c.Audio>=0)),c=>c.Id);
-    static Channel ChannelFor(State s,int id)
+    internal static Channel ChannelFor(State s,int id)
     {
         var found=s.Channels.Values.Where(c=>ChannelId(c)==id).ToArray();
         return found.Length==1?found[0]:throw new InvalidDataException("Unknown or ambiguous channel");
@@ -104,6 +104,8 @@ static class PvrApi
     public static void Map(WebApplication app)
     {
         var api=app.MapGroup("/api/pvr/v1");
+        api.MapGet("/live/{channel:int}",async (HttpContext ctx,Recorder recorder,int channel)=>
+            await recorder.StreamLive(ctx,channel));
         api.MapGet("/channels",(Store s)=>Results.Json(Channels(s.Current),Contracts.Web.PvrChannelArray));
         api.MapGet("/epg/{channel:int}",(Store s,Listings g,int channel,long start,long end)=>
             Results.Json(Guide(s.Current,g.Shows,channel,start,end),Contracts.Web.PvrProgrammeArray));

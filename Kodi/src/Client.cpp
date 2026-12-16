@@ -69,12 +69,46 @@ struct Connection {
   }
   json Get(const std::string& path) const{return Request(L"GET",path);}
 };
+// Dedicated streaming HTTP connection: no proxy, redirects or keys in URLs.
+class LiveHttp {
+  Handle session;
+  Handle connection;
+  Handle request;
+public:
+  LiveHttp(const Connection& c,unsigned int channel)
+    :session(WinHttpOpen(L"TVSP Kodi Live/0.1",WINHTTP_ACCESS_TYPE_NO_PROXY,
+      WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)),
+     connection(WinHttpConnect(session.value,L"127.0.0.1",static_cast<INTERNET_PORT>(c.port),0)),
+     request(WinHttpOpenRequest(connection.value,L"GET",Wide("/api/pvr/v1/live/"+std::to_string(channel)).c_str(),
+       nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,0)) {
+    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,45000))throw std::runtime_error("Live HTTP timeout setup failed");
+    DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof(redirects)))
+      throw std::runtime_error("Cannot disable live redirects");
+    const auto headers=Wide("X-TVSP: "+c.key+"\r\n");
+    if(!WinHttpSendRequest(request.value,headers.c_str(),static_cast<DWORD>(headers.size()),
+      WINHTTP_NO_REQUEST_DATA,0,0,0)||!WinHttpReceiveResponse(request.value,nullptr))
+      throw std::runtime_error("Live stream not available");
+    DWORD status=0,size=sizeof(status);
+    if(!WinHttpQueryHeaders(request.value,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+      WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)||status!=200)
+      throw std::runtime_error("TVSP rejected live request");
+    if(!WinHttpSetTimeouts(request.value,3000,3000,5000,20000))throw std::runtime_error("Live HTTP read timeout setup failed");
+  }
+  int Read(unsigned char* data,unsigned int size) {
+    DWORD count=0;
+    if(!WinHttpReadData(request.value,data,std::min(size,65536u),&count))return -1;
+    return static_cast<int>(count);
+  }
+};
 template<class F> PVR_ERROR Guard(F f) {
   try{f();return PVR_ERROR_NO_ERROR;}
   catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP PVR request failed; check service and access key");return PVR_ERROR_SERVER_ERROR;}
 }
 }
 class Client final:public CInstancePVRClient {
+  std::mutex liveMutex;
+  std::unique_ptr<LiveHttp> liveStream;
   std::mutex streamMutex;
 #ifdef TVSP_KODI22
   std::map<int64_t,std::unique_ptr<kodi::vfs::CFile>> streams;
@@ -101,6 +135,23 @@ public:
     c.SetSupportsRecordingsDelete(false);
     return PVR_ERROR_NO_ERROR;
   }
+  bool OpenLiveStream(const PVRChannel& c) override {
+    std::lock_guard<std::mutex> guard(liveMutex);
+    liveStream.reset();
+    try {
+      Connection conn;conn.Validate();
+      liveStream=std::make_unique<LiveHttp>(conn,c.GetUniqueId());return true;
+    }catch(const std::exception&){kodi::Log(ADDON_LOG_ERROR,"TVSP live tuner unavailable");return false;}
+  }
+  int ReadLiveStream(unsigned char* b,unsigned int n) override {
+    std::lock_guard<std::mutex> guard(liveMutex);return liveStream?liveStream->Read(b,n):-1;
+  }
+  void CloseLiveStream() override {std::lock_guard<std::mutex> guard(liveMutex);liveStream.reset();}
+  int64_t SeekLiveStream(int64_t,int) override {return -1;}
+  int64_t LengthLiveStream() override {return -1;}
+  bool CanPauseStream() override {return false;}
+  bool CanSeekStream() override {return false;}
+  bool IsRealTimeStream() override {return true;}
   PVR_ERROR GetBackendName(std::string& s) override{s="TV Scheduler Pro";return PVR_ERROR_NO_ERROR;}
   PVR_ERROR GetBackendVersion(std::string& s) override{s="PVR API v1 preview";return PVR_ERROR_NO_ERROR;}
   PVR_ERROR GetChannelsAmount(int& n) override{return Guard([&]{n=static_cast<int>(Connection().Get("/channels").size());});}
