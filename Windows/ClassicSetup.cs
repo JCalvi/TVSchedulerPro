@@ -34,8 +34,8 @@ sealed partial class Classic
     // A listing authorises actions on that exact file snapshot, without adding
     // older recordings to the scheduler's automatic retention list.
     static readonly byte[] fileKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
-    static string FileStamp(FileInfo f)=>Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(fileKey,
-        Encoding.UTF8.GetBytes($"{f.FullName}|{f.CreationTimeUtc.Ticks}|{f.LastWriteTimeUtc.Ticks}|{f.Length}")));
+    static string FileStamp(FileInfo f,bool play)=>Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(fileKey,
+        Encoding.UTF8.GetBytes(play?$"stream|{f.FullName}|{f.CreationTimeUtc.Ticks}":$"{f.FullName}|{f.CreationTimeUtc.Ticks}|{f.LastWriteTimeUtc.Ticks}|{f.Length}")));
     static bool Media(FileInfo f)=>f.Extension.ToLowerInvariant() is ".ts" or ".tp" or ".mpg" or ".mpeg" or ".dvr-ms" or ".rec" or ".pva" or ".avi" or ".mpv" or ".mpa" or ".mp4" or ".mkv" or ".m2ts";
     static bool CaptureFolder(DirectoryInfo folder,string[] roots)
     {
@@ -62,7 +62,7 @@ sealed partial class Classic
         bool Visible(FileInfo f)=>masks.Contains(f.Extension)&&(f.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint|FileAttributes.Directory))==0;
         bool Tracked(FileInfo f)=>known[f.FullName].Any(x=>x.Size==f.Length && x.Modified==f.LastWriteTimeUtc);
         bool Busy(FileInfo f)=>S.Jobs.Any(j=>Running(j)&&f.FullName.Equals(j.File,StringComparison.OrdinalIgnoreCase));
-        string Args(FileInfo f)=>"&file="+U(f.FullName)+"&stamp="+FileStamp(f)+"&sort="+sort;
+        string FileArgs(FileInfo f,bool play=false)=>"&file="+U(f.FullName)+"&stamp="+FileStamp(f,play)+"&sort="+sort;
         if(Action is "01" or "02" or "task" or "play")
         {
             if((Action is "01" or "task")&&!post)return Results.StatusCode(405);
@@ -74,7 +74,7 @@ sealed partial class Classic
             {
                 file.Refresh();
                 return file.Exists && Visible(file) && (ctx==null?Tracked(file):
-                    (Media(file)||Tracked(file)) && FileStamp(file)==Q("stamp"));
+                    (Media(file)||Tracked(file)) && FileStamp(file,Action=="play")==Q("stamp"));
             }
             if(!Valid())return Results.NotFound();
             if(Action=="play")
@@ -89,7 +89,7 @@ sealed partial class Classic
             if(Action=="02")
             {
                 var tasks=string.Concat(state.Tasks.Where(t=>t.Value.Enabled).OrderBy(t=>t.Key).Select(t=>
-                    $"<tr><td class='itemheading'><a class='noUnder' href='{H(route+"?action=task&task="+U(t.Key)+Args(file))}'>{H(t.Key)}</a></td></tr>"));
+                    $"<tr><td class='itemheading'><a class='noUnder' href='{H(route+"?action=task&task="+U(t.Key)+FileArgs(file))}'>{H(t.Key)}</a></td></tr>"));
                 return Html(Template("CommandList",("filename",H(file.Name)),("backURL",H(destination)),
                     ("commandList",tasks==""?Row("No enabled tasks."):tasks)));
             }
@@ -156,10 +156,10 @@ sealed partial class Classic
                 string link="";
                 if(Media(f)||Tracked(f))
                 {
-                    var args=Args(f);
+                    var args=FileArgs(f);
                     if(!Busy(f))
                         link=Icon(route+"?action=01"+args,"delete","Delete recording")+" "+Icon(route+"?action=02"+args,"RunTask","Run Task");
-                    if(state.OnDefaultPlay) link+=" "+Icon(route+"?action=play"+args,"play","Play Now");
+                    if(state.OnDefaultPlay) link+=" "+Icon(route+"?action=play"+FileArgs(f,true),"play","Play Now");
                 }
                 rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
             }

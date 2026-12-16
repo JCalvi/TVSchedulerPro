@@ -162,10 +162,26 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
         var path=config.RecordingPath(store,j,ext);
-        _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
-        if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
-        store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
-        var consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
+        Graph consumer;
+        try
+        {
+            _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
+            if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
+            store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
+            consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
+        }
+        catch
+        {
+            // Keep any partial stream but release an unused reservation for retries.
+            try
+            {
+                var empty=new FileInfo(path);
+                if(empty.Exists && empty.Length==0 && empty.LinkTarget==null)empty.Delete();
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            { log.LogWarning(e,"Could not release empty capture file"); }
+            throw;
+        }
         consumer.RecordingId=j.Id;
         active.Add(j.Id,new(feed,consumer,c.Mode));
         CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
