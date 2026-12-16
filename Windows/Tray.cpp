@@ -9,6 +9,7 @@
 #include <strsafe.h>
 #include <string>
 #include <atomic>
+#include "TrayPower.h"
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
 #pragma comment(lib,"advapi32.lib")
@@ -24,8 +25,97 @@ UINT restart;
 bool installed=false,keepAwake=false,block=false;
 int last=-1,errors=-1;
 DWORD click=1,twice=1;
-std::wstring icons;
-HICON images[4]={};
+HICON images[36]={};
+TrayPower timer;
+DWORD mode=0;
+HWND warningWindow=nullptr;
+std::atomic<ULONGLONG> refreshed{0};
+
+bool tvspPlan(){
+    GUID* scheme=nullptr;
+    if(PowerGetActiveScheme(nullptr,&scheme)!=ERROR_SUCCESS)return false;
+    wchar_t name[512]={};
+    DWORD size=sizeof(name);
+    auto result=PowerReadFriendlyName(nullptr,scheme,nullptr,nullptr,reinterpret_cast<PUCHAR>(name),&size);
+    LocalFree(scheme);
+    return result==ERROR_SUCCESS && wcsstr(name,L"TVSP")!=nullptr;
+}
+bool legacyRunning(){
+    HANDLE shared=OpenFileMappingW(FILE_MAP_READ,FALSE,L"Global\\$TVSchedulerProSHARED$");
+    if(!shared)return GetLastError()!=ERROR_FILE_NOT_FOUND;
+    CloseHandle(shared);
+    return true;
+}
+void dismiss(){
+    if(warningWindow)DestroyWindow(warningWindow);
+    warningWindow=nullptr;
+}
+void resetClock(){timer.reset();dismiss();}
+LRESULT CALLBACK prompt(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDYES)){
+        resetClock();return 0;
+    }
+    if(msg==WM_COMMAND && LOWORD(wp)==IDNO){
+        timer.deadline=1; // Revalidate on next timer tick.
+        return 0;
+    }
+    return DefWindowProcW(w,msg,wp,lp);
+}
+bool warn(HWND owner){
+    if(!warningWindow){
+        auto instance=GetModuleHandleW(nullptr);
+        WNDCLASSW wc={};
+        wc.lpfnWndProc=prompt;
+        wc.hInstance=instance;
+        wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+        wc.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);
+        wc.lpszClassName=L"TVSPWindowsSleepPrompt";
+        RegisterClassW(&wc);
+        int x=(GetSystemMetrics(SM_CXSCREEN)-490)/2,y=(GetSystemMetrics(SM_CYSCREEN)-155)/2;
+        warningWindow=CreateWindowExW(WS_EX_TOPMOST|WS_EX_CONTROLPARENT,wc.lpszClassName,title,
+            WS_CAPTION|WS_SYSMENU|WS_POPUP,x,y,490,155,owner,nullptr,instance,nullptr);
+        if(!warningWindow)return false;
+        auto control=[&](LPCWSTR cls,LPCWSTR text,int id,int left,int top,int width,DWORD flags){
+            return CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,left,top,width,32,
+                warningWindow,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),instance,nullptr);
+        };
+        if(!control(L"STATIC",L"",10,8,16,450,SS_CENTER) ||
+           !control(L"BUTTON",L"Yes, keep working",IDYES,40,55,180,WS_TABSTOP|BS_DEFPUSHBUTTON) ||
+           !control(L"BUTTON",L"No",IDNO,260,55,150,WS_TABSTOP))return false;
+        ShowWindow(warningWindow,SW_SHOW);
+        SetForegroundWindow(warningWindow);
+        SetFocus(GetDlgItem(warningWindow,IDYES));
+    }
+    auto msg=std::wstring(mode==4?L"Hibernating":L"Sleeping")+L" in "+std::to_wstring(timer.remaining)+L" seconds. Keep working?";
+    return SetDlgItemTextW(warningWindow,10,msg.c_str())!=FALSE;
+}
+std::wstring sleepText(){
+    switch(timer.phase){
+        case TrayPower::Offline:return L"Service unavailable";
+        case TrayPower::Recording:return L"Disabled by Capture";
+        case TrayPower::OtherRecorder:return L"Disabled while V299 is running";
+        case TrayPower::WrongPlan:return L"Disabled by Power Plan";
+        case TrayPower::Counting:case TrayPower::Warn:
+            return std::to_wstring(timer.remaining)+(mode==4?L" seconds to hibernate":L" seconds to sleep");
+        default:return L"Force Sleep Not Enabled";
+    }
+}
+void powerTick(HWND w){
+    auto now=GetTickCount64();
+    int n=now-refreshed.load()<6000?active.load():-1;
+    auto phase=timer.update(now/1000,mode,n,minutes.load(),mode && tvspPlan(),mode && legacyRunning());
+    if(phase==TrayPower::Warn){
+        if(!warn(w))resetClock();
+        return;
+    }
+    dismiss();
+    if(phase==TrayPower::Suspend){
+        resetClock();
+        if(!SetSuspendState(mode==4,FALSE,FALSE))
+            MessageBoxW(w,L"Windows could not enter the requested power state.",title,MB_ICONWARNING);
+    }
+}
+
 
 DWORD read(const wchar_t* key,DWORD fallback) {
     DWORD value=0,size=sizeof(value);
@@ -42,20 +132,28 @@ void show(HWND window,bool balloon=false) {
     int n=active.load(),due=minutes.load(),failed=failures.load();
     std::wstring status=n<0?L"Service unavailable":n>0?L"Recording ("+std::to_wstring(n)+L")":
         due<0?L"Running":L"Next recording in "+std::to_wstring(due)+L" min";
-    if(keepAwake) status+=L" - Power override";
+    bool imminent=n==0 && TrayPower::protectedCapture(n,due);
+    if(imminent)status=L"Capture imminent - "+status;
+    if(timer.phase==TrayPower::Counting || timer.phase==TrayPower::Warn)status+=L" - "+sleepText();
     if(balloon) {
-        MessageBoxW(window,status.c_str(),title,MB_OK|MB_ICONINFORMATION);
+        auto next=due<0?std::wstring(L"No future schedules"):std::to_wstring(due/60)+L" Hours "+std::to_wstring(due%60)+L" Minutes";
+        auto info=std::wstring(title)+L" ("+std::to_wstring(port.load())+L")\n"+
+            (n<0?L"Service unavailable":n>0?L"Capturing":imminent?L"Capture imminent":L"Idle")+
+            L"\nCurrent captures: "+(n<0?std::wstring(L"Unknown"):std::to_wstring(n))+
+            L"\nTime to next: "+(n<0?L"Unknown":next)+L"\nForce Sleep: "+sleepText();
+        MessageBoxW(window,info.c_str(),title,MB_OK|MB_ICONINFORMATION);
         return;
     }
-    bool imminent=n>=0 && due>=0 && due<=5;
-    bool prevent=keepAwake && (n>0 || imminent);
+    bool prevent=keepAwake && TrayPower::protectedCapture(n,due);
     if(prevent!=block){
-        SetThreadExecutionState(ES_CONTINUOUS|(prevent?ES_SYSTEM_REQUIRED:0));
+        if(!SetThreadExecutionState(ES_CONTINUOUS|(prevent?ES_SYSTEM_REQUIRED|ES_AWAYMODE_REQUIRED:0)) && prevent)
+            SetThreadExecutionState(ES_CONTINUOUS|ES_SYSTEM_REQUIRED);
         if(prevent) ShutdownBlockReasonCreate(window,L"TV Scheduler Pro is recording or about to record.");
         else ShutdownBlockReasonDestroy(window);
         block=prevent;
     }
-    auto image=images[n<0?0:n>0?1:imminent?2:3];
+    auto image=images[n<0?0:n>0?2+(n<=6?n:0):imminent?9+due:
+        timer.phase==TrayPower::Counting?20+timer.remaining/60:timer.phase==TrayPower::Warn?20:1];
     if(!image) image=LoadIconW(nullptr,IDI_APPLICATION);
     wchar_t tip[128];
     StringCchPrintfW(tip,128,L"%s (%d) - %s",title,port.load(),status.c_str());
@@ -66,7 +164,7 @@ void show(HWND window,bool balloon=false) {
         else if(n<last)note=L"Recording stopped";
     }
     last=n; errors=failed;
-    if(!installed||note||wcscmp(icon.szTip,tip)!=0) {
+    if(!installed||image!=icon.hIcon||note||wcscmp(icon.szTip,tip)!=0) {
         icon.uFlags=NIF_ICON|NIF_MESSAGE|NIF_TIP;
         icon.hIcon=image;
         StringCchCopyW(icon.szTip,128,tip);
@@ -83,7 +181,7 @@ void command(HWND w,UINT id) {
     switch(id) {
         case 1:show(w,true);break;
         case 2:open(L"/");break;
-        case 3:open(L"/servlet/EpgDataRes?action=12");break;
+        case 3:open(L"/servlet/EpgDataRes?action=12&scrollto=-1");break;
         case 4:open(L"/servlet/ScheduleDataRes");break;
         case 5:open(L"/servlet/ApplyTransformRes?xml=null&xsl=kb-root");break;
         case 6:open(L"/settings.html");break;
@@ -99,11 +197,9 @@ void command(HWND w,UINT id) {
         case 14:twice=!twice;save(L"DoubleClick",twice);break;
         case 15:keepAwake=!keepAwake;save(L"Override",keepAwake);show(w);break;
         case 16:case 17:
-            if(active.load()!=0 || (minutes.load()>=0 && minutes.load()<=5)){
-                MessageBoxW(w,L"Check the service and upcoming recordings before sleeping.",title,MB_ICONWARNING);break;
-            }
-            if(MessageBoxW(w,L"Sleep this computer now? Check any other recorders first.",title,MB_YESNO|MB_DEFBUTTON2)==IDYES)
-                if(!SetSuspendState(id==17,FALSE,FALSE)) MessageBoxW(w,L"Windows could not enter the requested power state.",title,MB_ICONWARNING);
+            mode=mode==id-13?0:id-13;
+            save(L"ForceSleep",mode);
+            resetClock();powerTick(w);show(w);
             break;
     }
 }
@@ -119,8 +215,8 @@ void menu(HWND w){
     AppendMenuW(defaults,MF_STRING|(twice?MF_CHECKED:0),14,L"Double Click");
     AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(defaults),L"Default Action");
     AppendMenuW(root,MF_STRING|(keepAwake?MF_CHECKED:0),15,L"Power Override");
-    AppendMenuW(power,MF_STRING,16,L"Sleep S3");
-    AppendMenuW(power,MF_STRING,17,L"Hibernate S4");
+    AppendMenuW(power,MF_STRING|(mode==3?MF_CHECKED:0),16,L"Sleep S3");
+    AppendMenuW(power,MF_STRING|(mode==4?MF_CHECKED:0),17,L"Hibernate S4");
     AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(power),L"Force Sleep");
     AppendMenuW(root,MF_SEPARATOR,0,nullptr);
     AppendMenuW(root,MF_STRING,8,L"Close Tray Icon");
@@ -135,13 +231,21 @@ void menu(HWND w){
 LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM a,LPARAM b){
     if(msg==restart && restart!=0){installed=false;show(w);return 0;}
     switch(msg){
-        case WM_TIMER:show(w);return 0;
+        case WM_TIMER:powerTick(w);show(w);return 0;
+        case WM_POWERBROADCAST:
+            if(a==PBT_APMSUSPEND || a==PBT_APMRESUMEAUTOMATIC || a==PBT_APMRESUMESUSPEND){
+                resetClock();refreshed=0;
+            }
+            if(a==PBT_APMQUERYSUSPEND && block)return BROADCAST_QUERY_DENY;
+            return TRUE;
         case callback:
             if(b==WM_RBUTTONUP)menu(w);
             if(b==(twice?WM_LBUTTONDBLCLK:WM_LBUTTONUP))command(w,click);
             if(b==NIN_BALLOONUSERCLICK)command(w,4);
             return 0;
-        case WM_QUERYENDSESSION:return !block;
+        case WM_QUERYENDSESSION:
+            show(w);
+            return b!=0 || !block;
         case WM_DESTROY:
             Shell_NotifyIconW(NIM_DELETE,&icon);
             if(block)ShutdownBlockReasonDestroy(w);
@@ -173,20 +277,25 @@ extern "C" PWSTR ChooseFolder(){
     return result;
 }
 extern "C" void SetTrayStatus(int p,int n,int due,int failed){
-    port=p;minutes=due;failures=failed;active=n;
+    port=p;minutes=due;failures=failed;active=n;refreshed=GetTickCount64();
 }
 extern "C" int RunTray(){
     FreeConsole();
     wchar_t file[32768];
     GetModuleFileNameW(nullptr,file,32768);
-    icons=std::wstring(file);
+    std::wstring icons(file);
     icons=icons.substr(0,icons.rfind(L'\\')+1)+L"win\\";
-    const wchar_t* names[]={L"stopped",L"capturing",L"pending",L"running"};
-    for(int i=0;i<4;i++)
-        images[i]=static_cast<HICON>(LoadImageW(nullptr,(icons+names[i]+L".ico").c_str(),IMAGE_ICON,16,16,LR_LOADFROMFILE));
+    for(int i=0;i<36;i++){
+        std::wstring name=i==0?L"stopped":i==1?L"running":i<9?L"capturing":i<20?L"pending":L"sleep";
+        int suffix=i<2?0:i<9?i-2:i<20?i-9:i-20;
+        if(suffix)name+=std::to_wstring(suffix);
+        images[i]=static_cast<HICON>(LoadImageW(nullptr,(icons+name+L".ico").c_str(),IMAGE_ICON,16,16,LR_LOADFROMFILE));
+    }
+    mode=read(L"ForceSleep",0);
+    if(mode!=3 && mode!=4)mode=0;
     click=read(L"Default",1);
     if(click<1||click>3)click=1;
-    twice=read(L"DoubleClick",1);
+    twice=read(L"DoubleClick",0);
     keepAwake=read(L"Override",1)!=0;
     WNDCLASSW wc={};
     wc.lpfnWndProc=procedure;
@@ -200,7 +309,7 @@ extern "C" int RunTray(){
     show(w);
     SetTimer(w,1,1000,nullptr);
     MSG msg;
-    while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    while(GetMessageW(&msg,nullptr,0,0)>0){if(warningWindow && IsDialogMessageW(warningWindow,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}
     for(auto h:images)if(h)DestroyIcon(h);
     return 0;
 }

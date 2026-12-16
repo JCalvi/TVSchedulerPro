@@ -34,7 +34,7 @@ static class Tray
                 await pipe.WaitForConnectionAsync(stop);
                 var jobs=db.Current.Jobs;
                 int count=jobs.Count(j=>j.Status is "Recording" or "Starting");
-                var next=jobs.Where(j=>j.Status=="Waiting").Min(j=>(DateTimeOffset?)j.Start);
+                var next=jobs.Where(j=>j.Pending && j.Status is not ("Recording" or "Starting")).Min(j=>(DateTimeOffset?)j.Start);
                 int minutes=next==null?-1:Math.Max(0,(int)Math.Ceiling((next.Value-DateTimeOffset.Now).TotalMinutes));
                 int failures=jobs.Count(j=>j.Status is "Failed" or "Missed" or "Conflict");
                 var data=new byte[16];

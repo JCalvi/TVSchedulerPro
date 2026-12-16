@@ -27,7 +27,10 @@ sealed class WakeTimer(ILogger logger) : IDisposable
             var wake=next.Value.AddSeconds(-lead);
             var due=(wake>now?wake:next.Value).UtcDateTime.ToFileTimeUtc();
             if(!SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,true))
+            {
                 logger.LogWarning("Could not arm Windows wake timer ({Error})",Marshal.GetLastWin32Error());
+                return;
+            }
         }
         armed=next;
     }
