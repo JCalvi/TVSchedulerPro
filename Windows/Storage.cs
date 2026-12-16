@@ -47,23 +47,53 @@ partial record State
         if(Free(folder)<soft&&On("capture.deletetofreespace")) store.Update(s=>s.Purge(Path.GetPathRoot(folder),soft));
         if(Free(folder)<soft) Mail.Notify(this,"freespacelow",folder);
         if(Free(folder)<hard) throw new IOException("Below hard free space limit.");
-        var pattern=j.Pattern is "" or "default"?Patterns.FirstOrDefault(v=>v!="default")??"%y%m%d-%h%M %n":j.Pattern;
+        return ReserveRecording(folder,j,extension);
+    }
+    internal string ReserveRecording(string folder,Job j,string extension)
+    {
+        bool Default(string p)=>string.IsNullOrWhiteSpace(p)||p.Equals("default",StringComparison.OrdinalIgnoreCase);
+        var pattern=Default(j.Pattern)?Patterns.FirstOrDefault(p=>!Default(p))??"(%y-%m-%d %h-%M) %n":j.Pattern;
         string Segment(string v)
         {
-            var text=ExpandPattern(v,j.Show);
-            text=Regex.Replace(text,"[^a-zA-Z0-9 _.-]","_").Trim(' ','.');
-            return text==""?"Recording":text[..Math.Min(text.Length,96)];
+            var text=ExpandPattern(v,j.Show with {Start=j.Start});
+            text=Regex.Replace(text,@"[^a-zA-Z0-9 ()._&+,'!#@-]","-").Trim(' ','.');
+            if(text=="")return "Recording";
+            return Regex.IsMatch(text,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)",RegexOptions.IgnoreCase)?"_"+text:text;
         }
         var parts=pattern.Split('/','\\').Select(Segment).ToArray();
-        foreach(var part in parts.SkipLast(1)) folder=Path.Combine(folder,part);
         Directory.CreateDirectory(folder);
-        return Path.Combine(folder,$"{parts[^1]} {Guid.NewGuid():N}.{extension}");
+        foreach(var part in parts.SkipLast(1))
+        {
+            folder=Path.Combine(folder,part);
+            if((Directory.CreateDirectory(folder).Attributes & FileAttributes.ReparsePoint)!=0)
+                throw new IOException("Recording subfolder cannot be a link.");
+        }
+        // Claim the name before starting DirectShow, which opens its output with CREATE_ALWAYS.
+        for(int i=0;i<10000;i++)
+        {
+            var suffix=(i==0?"":"-"+i)+"."+extension;
+            int limit=253-Path.Combine(folder,"x").Length-suffix.Length;
+            if(limit<1)throw new IOException("Recording folder exceeds DirectShow limit.");
+            var stem=parts[^1][..Math.Min(parts[^1].Length,limit)].TrimEnd(' ','.');
+            var path=Path.Combine(folder,stem+suffix);
+            if(File.Exists(path+".info")||Directory.Exists(path))continue;
+            try
+            {
+                using var claim=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                return path;
+            }
+            catch(IOException) when(File.Exists(path)) { }
+        }
+        throw new IOException("No unused recording filename available.");
     }
     internal static string ExpandPattern(string pattern,Show show)
     {
         var time=show.Start.LocalDateTime;
-        return Regex.Replace(pattern,"%[ymdhMnstcD]",m=>m.Value switch {
-            "%n"=>show.Title,"%s"=>show.Subtitle,"%t"=>show.Category,"%c"=>show.Channel,"%D"=>time.ToString("dddd"),
+        string Clean(string value)=>Regex.Replace(value.Trim(),"[^a-zA-Z0-9 ()]","-");
+        var expanded=Regex.Replace(pattern,"%[ymdhMnstcD]",m=>m.Value switch {
+            "%n"=>Clean(show.Title),"%s"=>Clean(show.Subtitle),"%t"=>Clean(show.Categories is {Length:>0}?string.Join("-",show.Categories):show.Category),
+            "%c"=>Clean(show.Channel),"%D"=>time.ToString("ddd",System.Globalization.CultureInfo.InvariantCulture),
             "%y"=>time.ToString("yyyy"),"%M"=>time.ToString("mm"),"%m"=>time.ToString("MM"),"%h"=>time.ToString("HH"),_=>time.ToString("dd")});
+        return Regex.Replace(expanded," +"," ").Trim();
     }
 }

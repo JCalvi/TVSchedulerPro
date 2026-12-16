@@ -31,40 +31,80 @@ sealed partial class Classic
             foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
                 if(masks.Contains(f.Extension) && listed.Add(f.FullName)) yield return f;
     }
-    IResult Files()
+    // A listing authorises actions on that exact file snapshot, without adding
+    // older recordings to the scheduler's automatic retention list.
+    static readonly byte[] fileKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+    static string FileStamp(FileInfo f)=>Convert.ToHexString(System.Security.Cryptography.HMACSHA256.HashData(fileKey,
+        Encoding.UTF8.GetBytes($"{f.FullName}|{f.CreationTimeUtc.Ticks}|{f.LastWriteTimeUtc.Ticks}|{f.Length}")));
+    static bool Media(FileInfo f)=>f.Extension.ToLowerInvariant() is ".ts" or ".tp" or ".mpg" or ".mpeg" or ".dvr-ms" or ".rec" or ".pva" or ".avi" or ".mpv" or ".mpa" or ".mp4" or ".mkv" or ".m2ts";
+    static bool CaptureFolder(DirectoryInfo folder,string[] roots)
+    {
+        var parents=new Stack<DirectoryInfo>();
+        for(var d=folder;d!=null;d=d.Parent)
+        {
+            parents.Push(d);
+            if(roots.Contains(Path.TrimEndingDirectorySeparator(d.FullName),StringComparer.OrdinalIgnoreCase))
+                return parents.All(p=>p.Exists && (p.Attributes & FileAttributes.ReparsePoint)==0);
+        }
+        return false;
+    }
+    IResult Files(HttpContext? ctx=null)
     {
         const string route="/servlet/FileManagementDataRes";
-        if(Action=="task")return Change(route,()=>{
-            var saved=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown file.");
-            var info=new FileInfo(saved.File);
-            if(!info.Exists||info.LinkTarget!=null||info.Length!=saved.Size||info.LastWriteTimeUtc!=saved.Modified||S.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)
-                throw new InvalidDataException("File or task unavailable.");
-            _=TaskQueue.Start(store,Q("task"),saved.File);
-        });
-        if(Action=="01")
+        var state=S;
+        var roots=state.Paths.Where(State.Local).Select(Path.GetFullPath).Select(p=>Path.TrimEndingDirectorySeparator(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var masks=RecordingMasks(state);
+        var known=state.Managed.ToLookup(x=>x.File,StringComparer.OrdinalIgnoreCase);
+        var sort=Q("sort",ctx?.Request.Cookies["tvsp-files"]??"newest");
+        if(sort is not ("oldest" or "az" or "za"))sort="newest";
+        if(ctx!=null && Q("sort")!="")ctx.Response.Cookies.Append("tvsp-files",sort,new CookieOptions{MaxAge=TimeSpan.FromDays(365),SameSite=SameSiteMode.Strict});
+        string Location(string directory)=>route+"?path="+U(directory)+"&sort="+sort;
+        bool Visible(FileInfo f)=>masks.Contains(f.Extension)&&(f.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint|FileAttributes.Directory))==0;
+        bool Tracked(FileInfo f)=>known[f.FullName].Any(x=>x.Size==f.Length && x.Modified==f.LastWriteTimeUtc);
+        bool Busy(FileInfo f)=>S.Jobs.Any(j=>Running(j)&&f.FullName.Equals(j.File,StringComparison.OrdinalIgnoreCase));
+        string Args(FileInfo f)=>"&file="+U(f.FullName)+"&stamp="+FileStamp(f)+"&sort="+sort;
+        if(Action is "01" or "02" or "task" or "play")
         {
-            var target=S.Managed.SingleOrDefault(f=>f.File==Q("file"))??throw new InvalidDataException("Unknown recording.");
-            return Change(route,()=>store.Update(s=>{
-                var f=new FileInfo(target.File);
-                if(!s.Managed.Contains(target)||!f.Exists||f.LinkTarget!=null||f.Length!=target.Size||f.LastWriteTimeUtc!=target.Modified)
-                    throw new InvalidDataException("Recording changed. No file deleted.");
-                f.Delete();
-                return s with {Managed=s.Managed.Where(x=>x!=target).ToList()};
+            if((Action is "01" or "task")&&!post)return Results.StatusCode(405);
+            if(!State.Local(Q("file")))return Results.NotFound();
+            var file=new FileInfo(Q("file"));
+            if(file.Directory==null || !CaptureFolder(file.Directory,roots))return Results.NotFound();
+            var destination=Location(file.DirectoryName!);
+            bool Valid()
+            {
+                file.Refresh();
+                return file.Exists && Visible(file) && (ctx==null?Tracked(file):
+                    (Media(file)||Tracked(file)) && FileStamp(file)==Q("stamp"));
+            }
+            if(!Valid())return Results.NotFound();
+            if(Action=="play")
+            {
+                if(!state.OnDefaultPlay)return Results.NotFound();
+                var stream=File.Open(file.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                return Results.File(stream,file.Extension.ToLowerInvariant() switch {
+                    ".ts" or ".tp" or ".m2ts"=>"video/mp2t",".mp4"=>"video/mp4",".avi"=>"video/x-msvideo",
+                    ".mkv"=>"video/x-matroska",_=>"video/mpeg"},enableRangeProcessing:true);
+            }
+            if(Busy(file))throw new InvalidDataException("Recording in progress. Wait for it to finish.");
+            if(Action=="02")
+            {
+                var tasks=string.Concat(state.Tasks.Where(t=>t.Value.Enabled).OrderBy(t=>t.Key).Select(t=>
+                    $"<tr><td class='itemheading'><a class='noUnder' href='{H(route+"?action=task&task="+U(t.Key)+Args(file))}'>{H(t.Key)}</a></td></tr>"));
+                return Html(Template("CommandList",("filename",H(file.Name)),("backURL",H(destination)),
+                    ("commandList",tasks==""?Row("No enabled tasks."):tasks)));
+            }
+            if(Action=="task")return Change(destination,()=>{
+                if(state.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)throw new InvalidDataException("Task unavailable.");
+                _=TaskQueue.Start(store,Q("task"),file.FullName);
+            });
+            return Change(destination,()=>store.Update(s=>{
+                if(Busy(file)||!Valid())throw new InvalidDataException("Recording changed. No file deleted.");
+                file.Delete();
+                return s with {Managed=s.Managed.Where(x=>!x.File.Equals(file.FullName,StringComparison.OrdinalIgnoreCase)).ToList()};
             }));
         }
-        var known=S.Managed.ToDictionary(x=>x.File,StringComparer.OrdinalIgnoreCase);
-        if(Action=="play")
-        {
-            // Only locally tracked completed recordings may be streamed by the service.
-            if(!S.OnDefaultPlay||!known.TryGetValue(Q("file"),out var entry)) return Results.NotFound();
-            var f=new FileInfo(entry.File);
-            if(!f.Exists||f.LinkTarget!=null||entry.Size!=f.Length||entry.Modified!=f.LastWriteTimeUtc) return Results.NotFound();
-            return Results.File(f.FullName,f.Extension==".ts"?"video/mp2t":"video/mpeg",enableRangeProcessing:true);
-        }
-        var state=S;
         var dir=Q("path",Q("dir"));
-        var roots=state.Paths.Select(Path.GetFullPath).Select(p=>Path.TrimEndingDirectorySeparator(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        string FolderLink(string folder,string title)=>$"<strong><a class='noUnder' href='{route}?path={U(folder)}'>{H(title)}</a></strong>";
+        string FolderLink(string folder,string title)=>$"<strong><a class='noUnder' href='{H(Location(folder))}'>{H(title)}</a></strong>";
         string Layout(string header,string rows)=>Template("FileList",("tableHeader",header),("fileList",rows));
         if(dir=="")
         {
@@ -85,39 +125,41 @@ sealed partial class Classic
             return Html(Layout("<tr><td class='itemheading' nowrap><strong>Capture Paths</strong></td></tr>",
                 string.Concat(roots.Order(StringComparer.OrdinalIgnoreCase).Select(PathRow))));
         }
-        if(!Path.IsPathFullyQualified(dir))return Results.NotFound();
+        if(!State.Local(dir))return Results.NotFound();
         var folder=new DirectoryInfo(dir);
         var full=Path.TrimEndingDirectorySeparator(folder.FullName);
         bool rootPath=roots.Contains(full,StringComparer.OrdinalIgnoreCase);
-        // Check the configured ancestor before accessing any user-supplied path.
-        var parents=new Stack<DirectoryInfo>();
-        for(var d=folder;!roots.Contains(Path.TrimEndingDirectorySeparator(d.FullName),StringComparer.OrdinalIgnoreCase);)
-        {
-            parents.Push(d);
-            if(d.Parent==null)return Results.NotFound();
-            d=d.Parent;
-        }
-        var back=rootPath?$"<strong><a class='noUnder' href='{route}'>..</a></strong>":FolderLink(folder.Parent!.FullName,"..");
-        var header=$"<tr><td colspan='3'>{back}</td></tr>";
+        var back=rootPath?route:Location(folder.Parent?.FullName??"");
+        var choices=Option("newest","Newest first",sort=="newest")+Option("oldest","Oldest first",sort=="oldest")+
+            Option("az","Name A–Z",sort=="az")+Option("za","Name Z–A",sort=="za");
+        var header=$"""
+            <tr><td><strong><a class='noUnder' href='{H(back)}'><img src='/images/back.png' align='absmiddle' width='24' height='24' border='0'> Back</a></strong></td>
+            <td colspan='2' align='right' nowrap><form style='margin:0' method='get' action='{route}'>
+            <input type='hidden' name='path' value='{H(full)}'><label>Sort <select name='sort' onchange='this.form.submit()'>{choices}</select></label></form></td></tr>
+            """;
         try
         {
-            if(parents.Any(d=>!d.Exists || (d.Attributes & FileAttributes.ReparsePoint)!=0) || !folder.Exists)
-                return Html(Layout(header,Row("Folder unavailable")));
+            if(!CaptureFolder(folder,roots))return Results.NotFound();
             var folders=folder.GetDirectories().Where(d=>(d.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
                 .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
             var links=string.Concat(folders.Select(d=>$"<tr><td colspan='3'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
-            var masks=RecordingMasks(state);
             var rows=new StringBuilder();
-            foreach(var f in folder.GetFiles().Where(f=>masks.Contains(f.Extension)&&(f.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
-                .OrderBy(f=>f.Name,StringComparer.OrdinalIgnoreCase))
+            var files=folder.GetFiles().Where(Visible);
+            var comparer=StringComparer.OrdinalIgnoreCase;
+            var ordered=sort switch {
+                "az"=>files.OrderBy(f=>f.Name,comparer),
+                "za"=>files.OrderByDescending(f=>f.Name,comparer),
+                "oldest"=>files.OrderBy(f=>f.LastWriteTimeUtc).ThenBy(f=>f.Name,comparer),
+                _=>files.OrderByDescending(f=>f.LastWriteTimeUtc).ThenBy(f=>f.Name,comparer)};
+            foreach(var f in ordered)
             {
                 string link="";
-                if(known.ContainsKey(f.FullName))
+                if(Media(f)||Tracked(f))
                 {
-                    link=Icon(route+"?action=01&file="+U(f.FullName),"delete","Delete recording");
-                    foreach(var task in state.Tasks.Where(t=>t.Value.Enabled))
-                        link+=Icon(route+"?action=task&task="+U(task.Key)+"&file="+U(f.FullName),"RunTask",task.Key);
-                    if(state.OnDefaultPlay) link+=Icon(route+"?action=play&file="+U(f.FullName),"play","Play Now");
+                    var args=Args(f);
+                    if(!Busy(f))
+                        link=Icon(route+"?action=01"+args,"delete","Delete recording")+" "+Icon(route+"?action=02"+args,"RunTask","Run Task");
+                    if(state.OnDefaultPlay) link+=" "+Icon(route+"?action=play"+args,"play","Play Now");
                 }
                 rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
             }

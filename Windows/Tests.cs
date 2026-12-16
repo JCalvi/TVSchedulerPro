@@ -71,6 +71,16 @@ static class Tests
         try
         {
             var db=new Store(temp.FullName);
+            var sample=job with {Before=5,Pattern="default",Show=job.Show with {
+                Title="Muster Dogs: Where Are They Now?",Start=new DateTimeOffset(new DateTime(2026,12,16,13,5,0,DateTimeKind.Local))}};
+            var naming=state.SetOptions(("capture.filename.patterns","default;(%y-%m-%d %h-%M) %n;%n"));
+            var first=naming.ReserveRecording(temp.FullName,sample,"ts");
+            Check(Path.GetFileName(first)=="(2026-12-16 13-00) Muster Dogs- Where Are They Now-.ts","V299 buffered filename and punctuation");
+            File.WriteAllText(first,"original");
+            var second=naming.ReserveRecording(temp.FullName,sample,"ts");
+            Check(second==Path.ChangeExtension(first,null)+"-1.ts" && File.ReadAllText(first)=="original","number only collisions without overwriting");
+            var nested=naming.ReserveRecording(temp.FullName,sample with {Pattern=@"%n\%n S%yE%m%d",Show=sample.Show with {Title="Hard Quiz"}},"ts");
+            Check(nested==Path.Combine(temp.FullName,"Hard Quiz","Hard Quiz S2026E1216.ts"),"nested capture pattern");
             db.Update(_=>state);
             db.Set(job.Id,j=>j with {Status="Recording"});
             db=new Store(temp.FullName);
