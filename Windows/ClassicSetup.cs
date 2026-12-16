@@ -229,22 +229,30 @@ sealed partial class Classic
     {
         bool ids=Q("showid")=="true";
         var selected=S.Tuners;
-        var rows=new StringBuilder($"<tr><td colspan='3' style='border: 1px solid #FFFFFF;'><table width='100%' border='0' cellpadding='0' cellspacing='0'><tr><td><strong>Currently Selected Devices</strong></td><td align='right'><a style='text-decoration:none;color:white;font-size:12px' href='?action=04&showid={(!ids).ToString().ToLowerInvariant()}'>{(ids?"Hide":"Show")} IDs</a></td></tr></table></td></tr>");
+        var rows=new StringBuilder();
+        var available=new StringBuilder();
         Dictionary<string,string> detected=[];
         var error="";
-        try { detected=await devices(); } catch(IOException e) { error=H(e.Message); }
+        try { detected=await devices(); } catch(IOException ex) { error=H(ex.Message); }
         for(int i=0;i<selected.Count;i++)
         {
             var id=selected[i];
-            string Button(string a,string name,int size)=>Icon($"{Sys}?action={a}&tunerID={i}",name,name,size);
-            rows.Append(Row(i.ToString(),": "+H(detected.GetValueOrDefault(id,id))+(ids?" ("+H(id)+")":"")+(detected.ContainsKey(id)?"":" <img src='/images/exclaim.png' width='22' height='24'>"),Button("14","delete",24)+" "+Button("15","up01",7)+" "+Button("16","down01",7)));
+            string Button(string action,string name,string label)=>Icon($"{Sys}?action={action}&tunerID={i}",name,label);
+            rows.Append(Row(i.ToString(),H(detected.GetValueOrDefault(id,id))+(ids?" ("+H(id)+")":"")+(detected.ContainsKey(id)?"":" <img src='/images/exclaim.png' width='22' height='24' alt='Missing device'>"),
+                "<div class='rowActions'>"+Button("14","delete","Remove")+(i>0?Button("15","up01","Move up"):"<span></span>")+(i+1<selected.Count?Button("16","down01","Move down"):"<span></span>")+"</div>"));
         }
         if(selected.Count==0) rows.Append("<tr><td colspan='3'>No devices selected</td></tr>");
-        rows.Append("<tr><td colspan='3'><strong>&nbsp;</strong></td></tr><tr><td colspan='3' style='border: 1px solid white;'><strong>Devices Available But Not Selected</strong></td></tr>");
         foreach(var (id,name) in detected.Where(d=>!selected.Contains(d.Key)))
-            rows.Append(Row("&nbsp;",H(name),Icon(Sys+"?action=13&tunerID="+U(id),"add","ADD")));
-        if(error!="") rows.Append("<tr><td colspan='3'>"+error+"</td></tr>");
-        return Template("CardSetup",("cardCount",S.Jobs.Count(Running)),("cardList",rows));
+            available.Append(Row("",H(name)+(ids?" ("+H(id)+")":""),"<div class='rowActions'>"+Icon(Sys+"?action=13&tunerID="+U(id),"add","Add")+"</div>"));
+        if(available.Length==0)available.Append("<tr><td colspan='3'>No additional devices available</td></tr>");
+        string Table(string title,string contents)=>"<section class='dataList'>"+Band("cardsetup",title)+
+            "<div class='scroll'><table class='standardTable deviceTable'><colgroup><col style='width:72px'><col><col style='width:150px'></colgroup><thead><tr><th>Order</th><th>Device</th><th>Actions</th></tr></thead><tbody>"+contents+"</tbody></table></div></section>";
+        var body="<div class='bar pageHeading'><h1>Device Selection</h1>"+Tool(Sys+"?action=04&showid="+(!ids).ToString().ToLowerInvariant(),"info",ids?"Hide IDs":"Show IDs")+"</div>"+
+            (S.Jobs.Any(Running)?"<section class='pad'>A capture is running. Device changes are unavailable until it finishes.</section>":"")+
+            (error==""?"":"<section class='pad'>"+error+"</section>")+Table("Currently Selected Devices",rows.ToString())+
+            Table("Devices Available But Not Selected",available.ToString())+
+            "<section>"+Band("help","Device information")+"<div class='pad'>Use the arrows to change tuner priority. Remove or add devices using the action icons. Show IDs to inspect unique device identifiers. Missing devices are marked with a warning icon.</div></section>";
+        return Screen("Device Selection",body);
     }
     static readonly Lazy<Dictionary<string,string>> Stations=new(()=>File.ReadLines(Path.Combine(Root,"stationdata.list"))
         .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2)).GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim()));

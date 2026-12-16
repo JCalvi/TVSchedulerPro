@@ -74,28 +74,6 @@
     window.addEventListener('resize',fit)
     new ResizeObserver(fit).observe(find('#mainTable'))
   }
-  if (legacy && !settings) {
-    const center=find('body > center')
-    if (center) {
-      const titles={'02':'General Options','41':'Email Notifications','45':'Settings Backup','19':'Theme Options'}
-      const name=path.endsWith('/SystemDataRes') ? titles[action] : find('form[name=qsearch]') ? 'Quick Search the EPG' : ''
-      if (name && !center.querySelector('h1')) {
-        const title=document.createElement('h1')
-        title.textContent=name
-        center.prepend(title)
-        for (const label of center.querySelectorAll(':scope > .areaTitle')) {
-          if (label.textContent.trim()===name) label.remove()
-        }
-      }
-      for(const td of center.querySelectorAll('td')) {
-        if (td.style.border && td.querySelector(':scope > .areaTitle')) td.classList.add('groupLabel')
-      }
-      if (path.endsWith('/FileManagementDataRes')) {
-        center.insertAdjacentHTML('afterbegin','<h1>Recorded Files</h1>')
-        center.querySelectorAll(':scope > table').forEach(t=>t.classList.add('files'))
-      }
-    }
-  }
   const head=document.createElement('header')
   head.innerHTML=`<svg viewBox="0 0 1500 160" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#c8e6ff"><path d="M-30 10Q400 215 810 97T1580 60" stroke-width="54" opacity=".085"/><path d="M-30 -20Q400 200 810 83T1580 46" opacity=".32"/><path d="M-30 117Q310 -4 750 100T1510 12" opacity=".19" stroke-width="2"/><circle cx="1260" cy="124" r="240" opacity=".1" stroke-width="32" stroke-dasharray="2 10"/><circle cx="1260" cy="124" r="257" opacity=".13"/></g></svg><div class="wrap"><div class="clock"></div>
     <a href="/" class="brand"><img src="/images/logo.png" alt="">TV Scheduler Pro</a>
@@ -153,42 +131,54 @@
     img.classList.add('blueIcon')
   }
 
-  // Keep legacy form ownership intact while giving desktop lists shared layout.
-  
+  // Normalize legacy desktop screens without moving their form controls.
   if(legacy && !settings && !popup){
     const center=find('body > center')
-    const auto=path.endsWith('/EpgAutoAddDataRes')
-    const channels=path.endsWith('/ChannelDataRes')
-    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && find('table.channelList') ? 'Channel List' : path.endsWith('/SystemDataRes') && action==='04' ? 'Device Selection' : null
-    if(center && title){
-      const heading=document.createElement('div')
-      heading.className='legacyBar bar'
-      const h=document.createElement('h1'); h.textContent=title; heading.append(h)
-      const toolbar=document.createElement('div');toolbar.className='flex'
-      for(const a of Array.from(center.querySelectorAll('a'))){
-        if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(a.textContent.trim()))continue
-        a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
-        if(/Add/.test(a.textContent)){const img=a.querySelector('img');if(img){img.src='/images/blue-add.svg';img.width=img.height=23}}
-        toolbar.append(a)
-      }
-      heading.append(toolbar)
-      center.before(heading)
-      center.classList.add('desktopList')
-      const table=center.querySelector(':scope > table')
-      if(table){
-        table.classList.add('desktopTable')
-        if(auto && action==='05'){
-          const first=table.rows[0]
-          if(first?.textContent.trim().toLowerCase()==='epg match lists') first.remove()
-          const form=table.querySelector('form')
-          const submit=form?.querySelector('input[type=submit]')
-          if(form && submit){
-            form.classList.add('matchAdd')
-            submit.value='+ Add Match List'
+    if(center){
+      const auto=path.endsWith('/EpgAutoAddDataRes'),sys=path.endsWith('/SystemDataRes'),epg=path.endsWith('/EpgDataRes'),channels=path.endsWith('/ChannelDataRes')
+      const norm=s=>s.trim().replace(/\s+/g,' ')
+      const routeTitle=sys?({'':'System Info','02':'General Options','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme Options','41':'Email Notifications','45':'Settings Backup'}[action||'']):
+        auto?({'01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options','33':'Edit Watch List','36':'Watch List','25':'Auto-Add Conflicts'}[action||'01']):
+        epg?({'02':'EPG Data Report','16':'EPG Data Source Settings','22':'Quick Search the EPG'}[action]):channels&&find('table.channelList')?'Channel List':
+        path.endsWith('/FileManagementDataRes')?'Recorded Files':null
+      const candidate=center.querySelector('h1,.areaHeading .areaTitle,:scope > .areaTitle,:scope > p > .areaTitle,:scope > strong,:scope > p > strong')
+      const name=routeTitle|| (candidate&&norm(candidate.textContent)) || (document.title!=='Timer Control'&&document.title!=='TV Scheduler Pro'?document.title:'')
+      if(name){
+        const heading=document.createElement('div');heading.className='legacyBar bar pageHeading'
+        const h=document.createElement('h1');h.textContent=name;heading.append(h)
+        const tools=document.createElement('div');tools.className='flex'
+        for(const a of Array.from(center.querySelectorAll('a'))){
+          if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(norm(a.textContent)))continue
+          a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
+          if(/Add/.test(a.textContent)){const img=a.querySelector('img');if(img){img.src='/images/blue-add.svg';img.width=img.height=23}}
+          tools.append(a)
+        }
+        heading.append(tools);center.before(heading);center.classList.add('desktopList')
+        const names=new Set([name,sys&&action==='06'?'System Auto Deletable Files':'',sys&&action==='04'?'Device Selection':''])
+        for(const label of center.querySelectorAll('h1,.areaTitle,strong,b')){
+          if(names.has(norm(label.textContent)) && !label.closest('a') && !label.querySelector('input,select,button'))label.remove()
+        }
+        if(channels||auto&&(!action||action==='01')){
+          const table=center.querySelector('table')
+          const first=table?.rows[0]
+          if(first&&first.querySelector('table')&&!first.querySelector('input,select,form'))first.remove()
+        }
+        const isForm=sys&&['02','41','45','19','08'].includes(action)||epg&&['16','22'].includes(action)||auto&&['03','14'].includes(action)
+        if(isForm)center.classList.add('formPage')
+        for(const table of center.querySelectorAll('table')){
+          // Layout-only wrappers must not impose their original fixed widths.
+          table.classList.add('desktopTable')
+          if(!table.querySelector('table')){
+            table.classList.add('leafTable')
+            for(const tr of table.rows){
+              if(tr.cells.length===1 && tr.cells[0].colSpan>1 && tr.cells[0].querySelector('strong,.areaTitle')&&!tr.cells[0].querySelector('input,select,form,button')){
+                tr.cells[0].classList.add('groupLabel')
+              }
+            }
           }
-        }else{
-          const first=table.rows[0]
-          if(first && first.querySelector('table') && !first.querySelector('input,select,form') && (channels || auto && (!action||action==='01'))) first.remove()
+        }
+        for(const td of center.querySelectorAll('td')){
+          if(td.style.border&&td.querySelector(':scope > .areaTitle'))td.classList.add('groupLabel')
         }
       }
     }
@@ -213,7 +203,7 @@
   const sectionIcons={'Files & Paths':'files','EPG Options':'epg','EPG Data Source Options':'source','Capture Paths':'capture','Multiple Path Settings':'multipath','File Name Patterns':'pattern','Free Space':'disk'}
   for(const h of document.querySelectorAll('main .band h2,nav>a')){
     const name=h.textContent.trim().replace(/\s+/g,' ')
-    const key=sectionIcons[name] || ({'Watch List':'watch','Recordings':'recordings'}[name])
+    const key=sectionIcons[name] || ({'Watch List':'watch','Recordings':'recordings'}[name]) || (name.startsWith('Now Running')?'recording-live':null)
     const image=h.querySelector('img')
     if(key && image){image.src='/images/blue-'+key+'.svg';image.width=image.height=23}
   }

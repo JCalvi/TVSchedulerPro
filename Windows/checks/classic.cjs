@@ -105,6 +105,15 @@ async function verify(){
       await page.goto(url)
       assert.ok(await page.locator('[name="'+field+'"]').first().isEnabled(),field)
     }
+    for(const [url,title] of [[sys+'04','Device Selection'],[sys+'06','Auto Delete List'],[sys+'','System Info'],[sys+'41','Email Notifications'],[sys+'02','General Options'],[epg+'02','EPG Data Report'],[base+'/servlet/EpgAutoAddDataRes?action=05','EPG Match Lists'],[base+'/servlet/ChannelDataRes','Channel List']]){
+      await page.goto(url)
+      assert.equal(await page.locator('h1').count(),1,title)
+      assert.equal(await page.locator('h1').innerText(),title)
+      const table=page.locator('main .standardTable,.desktopList .leafTable').first()
+      assert.ok(await table.evaluate(e=>e.getBoundingClientRect().width>=document.querySelector('nav').getBoundingClientRect().width*.9),title+' table must use the available page width')
+      await capture(title.replaceAll(' ',''))
+    }
+    await page.goto(sys+'19')
     const theme=page.locator('select[name=epg_theme]')
     const submit=async selector=>{
       await Promise.all([page.waitForNavigation(),page.locator(selector).first().click()])
@@ -445,7 +454,7 @@ async function verify(){
     // Create the match list through the UI before choosing it on the rule.
     await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
     await page.fill('input[name=name]','Another show')
-    await submit('input[type=submit]')
+    await submit('.matchAdd button[type=submit]')
     await page.goto(auto)
     await page.click('a[href*="action=03&index=0"]')
     const additional=page.locator('.matchChoices input[type=checkbox][value="Another show"]')

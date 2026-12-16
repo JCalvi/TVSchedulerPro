@@ -343,3 +343,38 @@ img.blueIcon{vertical-align:middle;object-fit:contain}
 .desktopTable td.alignedActions select{min-width:55px;font-size:inherit!important;background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
 .legacyBar .tool img{width:23px;height:23px;object-fit:contain}
 @media(max-width:700px){.desktopTable:has(.matchChoices)>tbody>tr>td:first-child{width:auto}.legacyBar .flex{gap:5px}}
+
+/* One desktop page frame, regardless of the original template nesting. */
+.pageHeading{width:100%;padding:18px 20px;background:var(--paper);border-radius:12px;box-shadow:0 4px 16px #18388818}
+.legacy>.legacyBar.pageHeading{width:min(1170px,94%);margin:24px auto 0}
+.compact .pageHeading{padding:13px 20px}
+.legacy>.desktopList{width:min(1170px,94%);padding:0;text-align:left}
+.desktopList :is(p,form,table){margin-inline:0}
+.desktopList table.desktopTable{width:100%!important;max-width:100%;border-collapse:collapse;text-align:left;table-layout:auto}
+.desktopList table.desktopTable>tbody>tr>td{vertical-align:middle}
+.desktopList table.desktopTable:not(.leafTable)>tbody>tr>td{padding:0;border:0;background:transparent}
+.desktopList .leafTable>tbody>tr>td{padding:var(--pad) 14px;border-bottom:1px solid var(--line);white-space:normal}
+.desktopList .leafTable>tbody>tr>td:is(.itemheading,.groupLabel,.systemheading){background:linear-gradient(105deg,#1e51bd,#386ce1);color:white;border-radius:0;text-align:left;font-weight:600;padding:9px 14px}
+.desktopList .leafTable>tbody>tr:nth-child(even){background:var(--alt)}
+.desktopList .leafTable>tbody>tr>td.alignedActions{white-space:nowrap;text-align:right}
+.desktopList .leafTable>tbody>tr>td.itemheading:last-child:has(+td){text-align:right}
+.desktopList .leafTable>tbody>tr>td:empty{padding-block:0}
+.desktopList.formPage .leafTable>tbody>tr>td:first-child:not([colspan]){width:36%;text-align:left}
+.desktopList.formPage .leafTable>tbody>tr>td:nth-child(2){text-align:left}
+.desktopList.formPage .leafTable :is(input[type=text],input[type=password],input[type=number],select,textarea){width:min(100%,400px);max-width:100%}
+.desktopList.formPage .leafTable input[type=number]{width:120px}
+.desktopList.formPage .leafTable td:has(>input[type=submit]){text-align:right}
+.desktopList.formPage .leafTable tr:has(td:only-child[colspan]):not(:has(.groupLabel,input,button,a)){display:none}
+.desktopList.formPage input[type=checkbox]{width:17px;height:17px}
+main .standardTable{min-width:0;table-layout:auto;width:100%;text-align:left}
+main .standardTable :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere}
+main .standardTable :is(th,td):last-child{text-align:right}
+main .standardTable thead th{background:linear-gradient(105deg,#1e51bd,#386ce1);color:white}
+main .standardTable .rowActions{white-space:nowrap}
+main .matchTable td:last-child,main .deviceTable td:last-child{width:150px}
+main .reportTable td:nth-child(3),main .reportTable td:nth-child(4){white-space:nowrap}
+.endTools{justify-content:flex-end}
+.matchAdd{justify-content:flex-end}
+.matchAdd input{width:260px}
+.matchAdd button{display:inline-flex;align-items:center;white-space:nowrap}
+@media(max-width:700px){main .standardTable{display:table;min-width:540px}main .standardTable :is(thead,colgroup){display:table-header-group}main .standardTable colgroup{display:table-column-group}main .standardTable tbody{display:table-row-group}main .standardTable tr{display:table-row;padding:0}main .standardTable :is(td,th){display:table-cell;width:auto;padding:8px}main .standardTable td:first-child{width:auto;font-size:13px}.matchAdd input{width:100%}}
