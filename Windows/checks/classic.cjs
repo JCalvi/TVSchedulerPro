@@ -77,6 +77,8 @@ async function verify(){
     assert.ok(await page.locator('body.dark.compact').count())
     const [details]=await Promise.all([page.waitForEvent('popup'),page.locator('#nowNext a').first().click()])
     await details.locator('a[href*="action=add&"]').waitFor()
+    const popupIcons=await details.locator('.rowActions img').evaluateAll(items=>items.map(i=>i.getBoundingClientRect().top))
+    assert.ok(popupIcons.length>=4 && Math.max(...popupIcons)-Math.min(...popupIcons)<1)
     await details.close()
     await page.selectOption('nav select','')
     await page.click('nav button')
@@ -93,6 +95,15 @@ async function verify(){
     await capture('Schedules')
     await page.goto(base)
     await capture('Home')
+    const aligned=async root=>{
+      const centres=await root.locator('.rowActions img').evaluateAll(images=>images.map(img=>{
+        const rect=img.getBoundingClientRect()
+        return rect.top+rect.height/2
+      }))
+      assert.ok(centres.length>=2 && Math.max(...centres)-Math.min(...centres)<1,'Aligned action icons')
+    }
+    for(const icon of ['live','next','space','watch','recordings'])
+      assert.ok(await page.locator('img[src="/images/blue-'+icon+'.svg"]').first().evaluate(i=>i.naturalWidth>0))
     await page.locator('nav a[href*="action=12"]').click()
     await page.locator('.epgProgram').first().waitFor({state:'attached'})
     await capture('Guide')
@@ -442,12 +453,30 @@ async function verify(){
     const remove='a[href*="action=delete&index="]'
     const title='Test & delete'
     await seed('rules',JSON.stringify({channel:'ABC TV',title,before:5,after:10}))
+    await page.goto(base+'/servlet/ChannelDataRes')
+    await aligned(page.locator('.channels tbody tr').first())
+    await capture('Channels')
+    await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
+    for(const list of ['Another show','News, Sport & Weather']){
+      await page.fill('#listName',list)
+      await submit('.addList button')
+    }
+    await aligned(page.locator('.shortList tbody tr').first())
+    await capture('MatchLists')
     await page.goto(auto)
     await page.click('a[href*="action=03&index=0"]')
-    await page.fill('textarea[name=additional]','Another show')
+    await page.check('input[name=additional][value="Another show"]')
+    await page.check('input[name=additional][value="News, Sport & Weather"]')
     await page.selectOption('select[name=checkType]','2')
     await submit('input[type=submit]')
     assert.equal(page.url(),auto)
+    await aligned(page.locator('.shortList tbody tr').first())
+    await capture('AutoAddList')
+    await page.click('a[href*="action=03&index=0"]')
+    assert.equal(await page.locator('input[name=additional]:checked').count(),2)
+    assert.ok(await page.isChecked('input[name=additional][value="News, Sport & Weather"]'))
+    await capture('AutoAddOptions')
+    await page.goto(auto)
     assert.equal(await page.locator('select[name=move]').inputValue(),'0')
     assert.equal(await page.locator('img[src="/images/tick.png"]').count(),1)
     await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')

@@ -16,7 +16,7 @@ sealed partial class Classic
         $"<!doctype html><html><head><title>{H(title)}</title><script src='/javascript/main.js'></script>{ActionScript}{scripts}</head><body><main>{body}</main></body></html>";
     static string Tool(string url,string image,string label,string style="")=>
         $"<a class='tool {style}' href='{H(url)}'><img alt='' src='/images/{image}.png'>{H(label)}</a>";
-    static string Band(string image,string label)=>$"<div class='bar band'><h2><img src='/images/{image}.png' alt=''>{H(label)}</h2></div>";
+    static string Band(string image,string label)=>$"<div class='bar band'><h2><img src='/images/{image}.{(image.StartsWith("blue-")?"svg":"png")}'  alt=''>{H(label)}</h2></div>";
     const string Refresh="<script src='/javascript/refresh.js'></script>";
 
     string Status()
@@ -27,7 +27,7 @@ sealed partial class Classic
         var body=new StringBuilder("<h1>System Status</h1>");
         body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
         body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
-        body.Append("<section>").Append(Band("ManageFiles","Free Space"));
+        body.Append("<section>").Append(Band("blue-space","Free Space"));
         foreach(var folder in state.Paths)
         {
             var free="Path not available";

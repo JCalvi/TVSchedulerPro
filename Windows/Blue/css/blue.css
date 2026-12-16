@@ -311,3 +311,43 @@ img.blueIcon{vertical-align:middle;object-fit:contain}
   .dataList td{max-width:100%}
   .mapForm label{max-width:100%}
 }
+
+/* List pages share the home screen's title, bands and panel edges. */
+.legacy>h1.legacyTitle{width:min(1170px,94%);margin:25px auto 0;font-size:26px}
+.legacy.compact>h1.legacyTitle{margin-top:15px}
+.legacy>h1.legacyTitle+center{width:min(1170px,94%);margin-top:16px}
+.legacy h1.legacyTitle+center>table:has(.listChoices){width:min(100%,760px);margin:0;text-align:left}
+.legacy table:has(.listChoices) td:first-child:not([colspan]){width:30%;text-align:left}
+.legacy table:has(.listChoices) :is(input[name=title],select[name=channel],select[name=checkType]){width:100%}
+.listChoices{display:grid;max-height:210px;overflow:auto;border:1px solid var(--line);border-radius:7px}
+.listChoices label{display:flex;align-items:center;gap:8px;padding:6px;overflow-wrap:anywhere;cursor:pointer}
+.listChoices label:hover{background:var(--hover)}
+.listChoices input{flex:none}
+.listPanel table{table-layout:auto;min-width:0}
+.listPanel :is(td,th){text-align:left;white-space:normal;overflow-wrap:anywhere;vertical-align:middle}
+.listPanel :is(td,th):last-child:not([colspan]){width:1%;text-align:right;white-space:nowrap}
+.listPanel td[colspan]{text-align:left}
+.shortList :is(td,th):first-child:not([colspan]){width:96px;text-align:center}
+.channels table{min-width:850px}
+.channels td:first-child{width:24%}
+.channels th{white-space:nowrap}
+.addList label{font-weight:600}
+.addList input,.addList select{flex:1;min-width:140px;max-width:100%}
+.addList .tool,.pageTitleBar .tool{min-height:41px;white-space:nowrap}
+.ruleActions{display:flex;align-items:center;justify-content:end;gap:8px}
+.ruleActions select{width:70px;padding:5px}
+.rowActions{grid-auto-rows:32px;justify-items:center;line-height:1}
+.rowActions a,a.noUnder[data-item]:has(>img:only-child){display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;width:32px;height:32px;line-height:1}
+.rowActions img,a.noUnder[data-item]>img{display:block;width:24px;height:24px;object-fit:contain;margin:0}
+@media(max-width:700px){
+  .legacy>h1.legacyTitle{margin-top:16px;font-size:22px}
+  .pageTitleBar .flex{gap:6px}
+  .pageTitleBar .tool{padding-inline:8px}
+  .addList label{width:100%}
+  .listPanel.channels :is(table,thead,tbody,tr,td,th){display:revert}
+  .listPanel.channels td:first-child{width:24%}
+  .shortList td:first-child:not([colspan]){width:auto}
+  .shortList td:nth-child(2){flex:1}
+  .shortList td:last-child{flex-basis:100%}
+  .shortList td:first-child:has(img)::before{content:"Enabled ";font-size:13px}
+}

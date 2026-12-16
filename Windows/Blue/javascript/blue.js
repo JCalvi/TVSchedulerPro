@@ -20,9 +20,9 @@
     ['Now & Next','now_next','/servlet/EpgDataRes?action=now'],
     ['Guide','epg','/servlet/EpgDataRes?action=12&scrollto=-1'],
     ['Search','search','/servlet/EpgDataRes?action=22'],
-    ['Watch List','auto_add','/servlet/EpgAutoAddDataRes?action=36']
+    ['Watch List','blue-watch','/servlet/EpgAutoAddDataRes?action=36']
   ]
-  if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
+  if (!remote) pages.push(['Recordings','blue-recordings','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
     path.endsWith('/EpgDataRes') && action === 'now' ? 2 :
     guide || path.endsWith('/EpgDataRes') && action === '06' ? 3 :
@@ -50,7 +50,10 @@
       if (!list) continue
       const section=document.createElement('section')
       section.innerHTML='<div class="band"><h2></h2></div>'
-      section.querySelector('h2').append(cell.querySelector('img'),title.textContent)
+      const img=cell.querySelector('img')
+      const icon={'Files & Paths':'files','EPG Options':'guide','EPG Data Source Options':'source'}[title.textContent.trim()]
+      if(icon)img.src='/images/blue-'+icon+'.svg'
+      section.querySelector('h2').append(img,title.textContent)
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
         link.textContent=link.textContent.trim()
@@ -77,21 +80,26 @@
   if (legacy && !settings) {
     const center=find('body > center')
     if (center) {
-      const titles={'02':'General Options','41':'Email Notifications','45':'Settings Backup','19':'Theme Options'}
-      const name=path.endsWith('/SystemDataRes') ? titles[action] : find('form[name=qsearch]') ? 'Quick Search the EPG' : ''
-      if (name && !center.querySelector('h1')) {
+      const titles={'':'System Information','02':'General Options','06':'Auto Delete List','08':'Task List','41':'Email Notifications','45':'Settings Backup','19':'Theme Options','22':'Edit Task'}
+      const autoTitles={'03':'Auto-Add Options','14':'Auto-Add Options','08':'Edit Match List','25':'Auto-Add Conflicts'}
+      const name=path.endsWith('/SystemDataRes') ? titles[action||''] :
+        path.endsWith('/EpgAutoAddDataRes') ? autoTitles[action] :
+        path.endsWith('/FileManagementDataRes') ? 'Recorded Files' :
+        path.endsWith('/EpgDataRes') && action==='16' ? 'EPG Data Source Options' :
+        find('form[name=qsearch]') ? 'Quick Search the EPG' : ''
+      if(name && !popup){
         const title=document.createElement('h1')
+        title.className='legacyTitle'
         title.textContent=name
-        center.prepend(title)
-        for (const label of center.querySelectorAll(':scope > .areaTitle')) {
-          if (label.textContent.trim()===name) label.remove()
+        center.before(title)
+        for(const label of center.querySelectorAll('.areaTitle,strong,b')){
+          if(label.textContent.trim()===name && !label.closest('a,form') && label.parentElement.childElementCount===1)label.remove()
         }
       }
       for(const td of center.querySelectorAll('td')) {
         if (td.style.border && td.querySelector(':scope > .areaTitle')) td.classList.add('groupLabel')
       }
       if (path.endsWith('/FileManagementDataRes')) {
-        center.insertAdjacentHTML('afterbegin','<h1>Recorded Files</h1>')
         center.querySelectorAll(':scope > table').forEach(t=>t.classList.add('files'))
       }
     }
@@ -116,7 +124,8 @@
     pages.forEach(([name,image,url],i)=>{
       const a=document.createElement('a')
       a.href=url
-      a.innerHTML='<img alt="" src="/images/'+image+'.png">'
+      const ext=image.startsWith('blue-')?'svg':'png'
+      a.innerHTML=`<img alt="" src="/images/${image}.${ext}">`
       a.append(name)
       if(i===active){a.className='sel';a.setAttribute('aria-current','page')}
       nav.append(a)

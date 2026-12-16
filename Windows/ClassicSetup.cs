@@ -229,22 +229,30 @@ sealed partial class Classic
     {
         bool ids=Q("showid")=="true";
         var selected=S.Tuners;
-        var rows=new StringBuilder($"<tr><td colspan='3' style='border: 1px solid #FFFFFF;'><table width='100%' border='0' cellpadding='0' cellspacing='0'><tr><td><strong>Currently Selected Devices</strong></td><td align='right'><a style='text-decoration:none;color:white;font-size:12px' href='?action=04&showid={(!ids).ToString().ToLowerInvariant()}'>{(ids?"Hide":"Show")} IDs</a></td></tr></table></td></tr>");
+        var rows=new StringBuilder();
+        var toggle=Tool(Sys+"?action=04&showid="+(ids?"false":"true"),"search",ids?"Hide IDs":"Show IDs");
         Dictionary<string,string> detected=[];
         var error="";
         try { detected=await devices(); } catch(IOException e) { error=H(e.Message); }
         for(int i=0;i<selected.Count;i++)
         {
             var id=selected[i];
-            string Button(string a,string name,int size)=>Icon($"{Sys}?action={a}&tunerID={i}",name,name,size);
-            rows.Append(Row(i.ToString(),": "+H(detected.GetValueOrDefault(id,id))+(ids?" ("+H(id)+")":"")+(detected.ContainsKey(id)?"":" <img src='/images/exclaim.png' width='22' height='24'>"),Button("14","delete",24)+" "+Button("15","up01",7)+" "+Button("16","down01",7)));
+            string Button(string a,string name,string label)=>Icon($"{Sys}?action={a}&tunerID={i}",name,label);
+            var tools=ActionGroup(Button("14","delete","Remove")+
+                (i>0?Button("15","up01","Up"):"<span></span>")+
+                (i+1<selected.Count?Button("16","down01","Down"):"<span></span>"));
+            rows.Append(Row(i.ToString(),H(detected.GetValueOrDefault(id,id))+(ids?" ("+H(id)+")":"")+(detected.ContainsKey(id)?"":" <img src='/images/exclaim.png' width='22' height='24'>"),tools));
         }
         if(selected.Count==0) rows.Append("<tr><td colspan='3'>No devices selected</td></tr>");
-        rows.Append("<tr><td colspan='3'><strong>&nbsp;</strong></td></tr><tr><td colspan='3' style='border: 1px solid white;'><strong>Devices Available But Not Selected</strong></td></tr>");
+        var current=ListPanel("cardsetup","Currently Selected Devices","Priority|Device|Actions",rows.ToString(),"shortList");
+        rows.Clear();
         foreach(var (id,name) in detected.Where(d=>!selected.Contains(d.Key)))
             rows.Append(Row("&nbsp;",H(name),Icon(Sys+"?action=13&tunerID="+U(id),"add","ADD")));
         if(error!="") rows.Append("<tr><td colspan='3'>"+error+"</td></tr>");
-        return Template("CardSetup",("cardCount",S.Jobs.Count(Running)),("cardList",rows));
+        if(rows.Length==0)rows.Append("<tr><td colspan='3'>No additional devices available</td></tr>");
+        return Screen("Device Selection",Toolbar("Device Selection",toggle)+current+
+            ListPanel("cardsetup","Available Devices","|Device|Actions",rows.ToString(),"shortList")+
+            "<section class='pad'>The recorder tries selected tuners in priority order. Use the arrows to reorder them. Show IDs distinguishes identical tuners. A warning icon marks a missing tuner.</section>");
     }
     static readonly Lazy<Dictionary<string,string>> Stations=new(()=>File.ReadLines(Path.Combine(Root,"stationdata.list"))
         .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2)).GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim()));
@@ -334,8 +342,11 @@ sealed partial class Classic
                     $"<td class='channelInfo'>{c.Frequency}</td><td class='channelInfo'>{c.Bandwidth}</td><td class='channelInfo'>{c.ProgramId}</td>"+
                     $"<td class='channelInfo'>{c.Video}</td><td class='channelInfo'>{c.Audio}-{(c.AudioType==2?"AC3":"MPG")}</td>"+
                     $"<td class='channelInfo'>{Modes.ElementAtOrDefault(c.Mode)??"AutoSelect"}</td><td class='channelInfo'> "+
-                    Icon(Chan+"?action=06&ID="+U(c.Name),"delete","Delete Channel")+" "+Icon(Chan+"?action=09&ID="+U(c.Name),"edit","Edit Channel")+"</td></tr>"));
-                return Html(Template("channels",("channels",rows)));
+                    ActionGroup(Icon(Chan+"?action=06&ID="+U(c.Name),"delete","Delete Channel")+Icon(Chan+"?action=09&ID="+U(c.Name),"edit","Edit Channel"))+"</td></tr>"));
+                var tools=Transfers(Chan,"10","12")+Tool(Chan+"?action=08","reload","Re-scan A/V PIDs")+
+                    Tool(Chan+"?action=01","RunTask","Auto-Scan")+Tool("/custom-channel.html","add","Add Custom","primary");
+                return Html(Screen("Channel List",Toolbar("Channel List",tools)+ListPanel("cardsetup","TV channels",
+                    "Name|Frequency|Bandwidth|Program|Video|Audio|Capture type|Actions",rows,"channels")));
         }
     }
 }

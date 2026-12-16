@@ -102,11 +102,11 @@ sealed partial class Classic
         string Field(string label,string text)=>$"<tr><td style='border: 1px solid #FFFFFF;' align='right' valign='top'><b>{label}:</b></td><td>{H(text)}</td></tr>";
         var args=Args(s);
         var ignored=S.IsIgnored(s);
-        var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
-            Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+" | "+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
+        var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+
+            Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
         var search=S.Get("guide.search.url").Replace("$TITLE",U(s.Title)).Replace("$SUB",U(s.Subtitle)).Replace("$CAT",U(s.Category));
-        if(Uri.TryCreate(search,UriKind.Absolute,out var link)&&link.Scheme is "http" or "https") buttons+=" | "+Icon(search,"search","Search online");
-        var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+
+        if(Uri.TryCreate(search,UriKind.Absolute,out var link)&&link.Scheme is "http" or "https") buttons+=Icon(search,"search","Search online");
+        var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+ActionGroup(buttons)+"</td></tr>"+
             Field("Name",Name(s))+Field("Time",When(s.Start))+Field("Date",s.Start.LocalDateTime.ToLongDateString())+
             Field("Duration",Minutes(s.End-s.Start)+" min")+Field("Channel",s.Channel)+Field("Ignored",ignored?"Yes":"No")+
             (s.Category!=""?Field("Category",string.Join(", ",s.Categories??[s.Category])):"")+

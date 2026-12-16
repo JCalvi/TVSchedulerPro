@@ -83,7 +83,6 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
-        if(name=="templates/CardSetup")html=html.Replace("Click the green","Click the");
         if(name is "templates/epg-matchListEdit" or "templates/epg-matchListEditText")
             html=html.Replace("method=\"GET\"","method=\"POST\"").Replace("value\"\"","value=\"\"");
         if(name=="settings" || name.StartsWith("templates/"))
@@ -156,6 +155,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     string Action=>Q("action");
     State S=>store.Current;
     Job? Selected=>Guid.TryParse(Q("id"),out var id)?S.Jobs.Find(j=>j.Id==id):null;
+    string[] additional=[];
     bool post;
     string agent="";
     IFormFile? upload;
@@ -176,6 +176,9 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             {
                 var form=await req.ReadFormAsync();
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
+                // Keep repeated checkbox values separate, including names containing commas.
+                if(req.Path.Value==Auto && Action=="04")
+                    additional=form["additional"].SelectMany(v=>(v??"").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)).ToArray();
                 upload=form.Files.GetFile("file");
             }
             if(req.IsHttps && (req.Path.Value,Action) is (Epg,"03" or "14" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
