@@ -7,7 +7,6 @@ partial class Listings
     record SourceFile(string Name,long Size,DateTime Modified,DateTime Created);
     SourceFile[] candidate=[];
     bool checkedCandidate;
-    DateTime retryAfter;
     public string WatchError {get;private set;}="";
 
     SourceFile[] Snapshot(string source)
@@ -89,15 +88,24 @@ partial class Listings
         }
     }
 
-    void PollExternal()
+    async Task PollExternal(CancellationToken ct)
     {
-        if(DateTime.UtcNow<retryAfter)return;
-        try { CheckExternal(); }
+        try
+        {
+            CheckExternal();
+            // Only a changed source needs the extra stability check.
+            if(candidate.Length!=0 && !checkedCandidate)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5),ct);
+                CheckExternal();
+            }
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested) { throw; }
         catch(Exception e)
         {
             if(WatchError!=e.Message)logger.LogWarning(e,"External XMLTV update failed");
             WatchError=e.Message;
-            retryAfter=DateTime.UtcNow.AddSeconds(15);
+            candidate=[];
         }
     }
 }

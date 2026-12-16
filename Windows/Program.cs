@@ -270,13 +270,9 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         Mail.Notify(store.Current,"serverstarted","Windows scheduler started.");
-        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(5));
-        var maintenance=DateTime.MinValue;
+        using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {
-            PollExternal();
-            if(DateTime.UtcNow<maintenance)continue;
-            maintenance=DateTime.UtcNow.AddMinutes(1);
             try {
                 Reload(false);
                 await Scheduled(ct);
@@ -288,6 +284,7 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
                 }
             }
             catch(Exception e) { Error=e.Message; logger.LogWarning(e,"Guide load failed"); }
+            await PollExternal(ct);
         } while(await timer.WaitForNextTickAsync(ct));
     }
 }
