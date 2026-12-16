@@ -1,6 +1,6 @@
 // Published Windows service on an ephemeral GitHub runner, using a disposable schedule.
 const { chromium } = require('playwright-core')
-const { spawn } = require('node:child_process')
+const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -472,6 +472,24 @@ async function verify(){
     await popup.getByText('No Schedule Items',{exact:true}).waitFor()
     await popup.close()
     console.log('Guide add and narrow schedule popup passed')
+
+    const batchFile=path.join(selected,'xmltv.xml')
+    fs.copyFileSync(path.resolve('Windows/examples/update-windows.bat'),path.join(selected,'update-windows.bat'))
+    const update=()=>spawnSync('cmd.exe',['/d','/c','update-windows.bat','/noemail'],{cwd:selected,encoding:'utf8',timeout:30000})
+    assert.equal(update().status,1)
+    await seed('rules',JSON.stringify({channel:'ABC TV',title:'Batch show',before:5,after:10,enabled:true}))
+    fs.writeFileSync(batchFile,'<tv><channel id="0"><display-name>ABC TV</display-name></channel>'+
+      '<programme channel="0" start="'+stamp(start+7200000)+'" stop="'+stamp(start+9000000)+'"><title>Batch show</title></programme></tv>')
+    await page.goto(epg+'16')
+    await page.check('input[name=sourceType][value="0"]')
+    await page.fill('#fileDIR',batchFile)
+    await submit('form[name=settings] input[type=submit]')
+    const result=update()
+    assert.equal(result.status,0,result.stdout+result.stderr)
+    assert.match(result.stdout,/1 added, 0 existing/)
+    assert.match(update().stdout,/0 added, 1 existing/)
+    assert.match(fs.readFileSync(path.join(selected,'logs','update-windows.log'),'utf8'),/1 programmes available/)
+    console.log('Windows XMLTV batch reload and rescan passed')
 
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')

@@ -89,7 +89,7 @@ partial class Listings
         last=today;
         await Fetch(ct);
     }
-    public async Task Fetch(CancellationToken ct=default)
+    public async Task Fetch(CancellationToken ct=default,ScanReport? report=null)
     {
         var s=store.Current;
         await TaskQueue.Start(store,s.Get("guide.source.schedule.pretask")).WaitAsync(TimeSpan.FromMinutes(10),ct);
@@ -118,7 +118,7 @@ partial class Listings
         {
             var file=s.Get("guide.source.file",path);
             if(!State.Local(file)) throw new InvalidDataException("Choose a local file or folder.");
-            if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(); return; }
+            if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(report:report); return; }
             string[] files=Directory.Exists(file)?Directory.EnumerateFiles(file).Where(f=>Path.GetExtension(f).ToLowerInvariant() is ".xml" or ".xmltv").Take(257).ToArray():[file];
             if(files.Length is 0 or >256 || files.Sum(f=>new FileInfo(f).Length)>limit) throw new InvalidDataException("Select up to 256 XMLTV files totalling 128 MB.");
             var tv=new XElement("tv");
@@ -133,7 +133,7 @@ partial class Listings
             tv.Save(buffer);
         }
         buffer.Position=0;
-        Replace(buffer);
+        Replace(buffer,report);
     }
     List<Show> ProcessShows(List<Show> shows)
     {

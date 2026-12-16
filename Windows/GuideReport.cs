@@ -34,9 +34,10 @@ sealed partial class Classic
     async Task<IResult> GuideAction()
     {
         if(!post)return Results.StatusCode(405);
-        if(Flag("reload"))await guide.Fetch();
         var report=new ScanReport();
-        if(Flag("rescan"))store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now,report));
+        // Publishing a fresh guide already runs Auto-Add. Report that pass.
+        if(Flag("reload"))await guide.Fetch(report:report);
+        else if(Flag("rescan"))store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now,report));
         string text=$"EPG Reload/Rescan Results\n{guide.Shows.Count} programmes available\n{report.Added.Count} added, {report.Existing} existing, {report.Removed} removed, {report.Conflicts.Count} conflicts";
         if(Flag("email"))await Mail.Send(S,"TV Scheduler Pro EPG Reload Results",text);
         return Results.Text(text);

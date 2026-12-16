@@ -227,7 +227,7 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
     public List<Show> Shows {get;private set;}=[];
     public string[] Ids {get;private set;}=[];
     public string Error {get;private set;}="";
-    public void Replace(MemoryStream data)
+    public void Replace(MemoryStream data,ScanReport? report=null)
     {
         lock(gate)
         {
@@ -235,7 +235,7 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
             var shows=Parse(tv);
             File.WriteAllBytes(path+".tmp",data.ToArray());
             File.Move(path+".tmp",path,true);
-            Publish(tv,shows,File.GetLastWriteTimeUtc(path));
+            Publish(tv,shows,File.GetLastWriteTimeUtc(path),report:report);
         }
     }
     List<Show> Parse(XElement tv)
@@ -243,16 +243,16 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
         if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
         return ProcessShows(Import.Guide(tv,store.Current));
     }
-    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true)
+    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null)
     {
-        if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow));
+        if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow,report));
         Shows=shows;
         Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
         Error="";
         loaded=stamp;
         if(apply) Mail.Notify(store.Current,"epgloaded",$"{shows.Count} programmes loaded.");
     }
-    public void Reload(bool force=true,bool apply=true)
+    public void Reload(bool force=true,bool apply=true,ScanReport? report=null)
     {
         lock(gate)
         {
@@ -260,7 +260,7 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
             if(!File.Exists(path) || (!force && stamp==loaded)) return;
             using var f=File.OpenRead(path);
             var tv=Import.Xml(f);
-            Publish(tv,Parse(tv),stamp,apply);
+            Publish(tv,Parse(tv),stamp,apply,report);
         }
     }
     protected override async Task ExecuteAsync(CancellationToken ct)
