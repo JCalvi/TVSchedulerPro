@@ -442,12 +442,22 @@ async function verify(){
     const remove='a[href*="action=delete&index="]'
     const title='Test & delete'
     await seed('rules',JSON.stringify({channel:'ABC TV',title,before:5,after:10}))
+    // Create the match list through the UI before choosing it on the rule.
+    await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
+    await page.fill('input[name=name]','Another show')
+    await submit('input[type=submit]')
     await page.goto(auto)
     await page.click('a[href*="action=03&index=0"]')
-    await page.fill('textarea[name=additional]','Another show')
+    const additional=page.locator('.matchChoices input[type=checkbox][value="Another show"]')
+    assert.equal(await additional.isChecked(),false)
+    await additional.check()
     await page.selectOption('select[name=checkType]','2')
     await submit('input[type=submit]')
     assert.equal(page.url(),auto)
+    await page.click('a[href*="action=03&index=0"]')
+    assert.equal(await additional.isChecked(),true)
+    assert.equal(await page.locator('select[name=checkType]').inputValue(),'2')
+    await page.goto(auto)
     assert.equal(await page.locator('select[name=move]').inputValue(),'0')
     assert.equal(await page.locator('img[src="/images/tick.png"]').count(),1)
     await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
