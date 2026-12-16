@@ -23,7 +23,8 @@ def main():
     shutil.copyfile(work/'build/Release/pvr.tvschedulerpro.dll',addon/'pvr.tvschedulerpro.dll')
     shutil.copytree(root/'resources',addon/'resources')
     shutil.copyfile(root/'README.md',addon/'README.md')
-    shutil.copyfile(root.parent/'LICENSE',addon/'LICENSE')
+    shutil.copyfile(root/'LICENSE',addon/'LICENSE')
+    shutil.copyfile(root/'LICENSE.nlohmann-json',addon/'LICENSE.nlohmann-json')
     versions=(sdk/'kodi/versions.h').read_text()
     def define(key):return re.search(r'#define\s+'+key+r'\s+"([^"]+)"',versions)[1]
     xml=ET.Element('addon',id=addon.name,name='TV Scheduler Pro PVR (Preview)',version='0.1.0',provider_name='JCalvi')
