@@ -332,3 +332,14 @@ img.blueIcon{vertical-align:middle;object-fit:contain}
 .alignedActions form{vertical-align:middle}
 .legacy .desktopTable td:has(>input:not([type=hidden],[type=checkbox],[type=radio])),.legacy .desktopTable td:has(>select){text-align:left}
 .compact .legacyBar{margin-top:15px}
+
+/* Uniform desktop list controls; retain the original forms and handlers. */
+.desktopTable>tbody>tr>td:first-child{vertical-align:middle}
+.desktopTable:has(.matchChoices)>tbody>tr>td:first-child{width:245px;text-align:left}
+.desktopTable:has(.matchChoices) :is(input[list],select){width:min(100%,300px)}
+.desktopTable .matchChoices{width:min(100%,360px)}
+.desktopTable .alignedActions{min-width:fit-content}
+.desktopTable td.alignedActions .actionSlot{flex:none}
+.desktopTable td.alignedActions select{min-width:55px;font-size:inherit!important;background:var(--paper)!important;color:var(--ink)!important;border-color:var(--line)!important}
+.legacyBar .tool img{width:23px;height:23px;object-fit:contain}
+@media(max-width:700px){.desktopTable:has(.matchChoices)>tbody>tr>td:first-child{width:auto}.legacyBar .flex{gap:5px}}

@@ -154,17 +154,12 @@
   }
 
   // Keep legacy form ownership intact while giving desktop lists shared layout.
-  const matchChoices=find('.matchChoices')
-  if(matchChoices){
-    const hidden=matchChoices.previousElementSibling
-    const sync=()=>{hidden.value=Array.from(matchChoices.querySelectorAll('input:checked'),e=>e.value).join('\n')}
-    matchChoices.addEventListener('change',sync)
-  }
+  
   if(legacy && !settings && !popup){
     const center=find('body > center')
     const auto=path.endsWith('/EpgAutoAddDataRes')
     const channels=path.endsWith('/ChannelDataRes')
-    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && (!action || action==='00') ? 'Channel List' : null
+    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && find('table.channelList') ? 'Channel List' : path.endsWith('/SystemDataRes') && action==='04' ? 'Device Selection' : null
     if(center && title){
       const heading=document.createElement('div')
       heading.className='legacyBar bar'
@@ -202,12 +197,12 @@
   // boundary rows which omit an unavailable move action.
   for(const cell of document.querySelectorAll('td')){
     if(cell.querySelector('td'))continue
-    const links=Array.from(cell.querySelectorAll(':scope > a')).filter(a=>a.querySelector('img'))
+    const links=Array.from(cell.querySelectorAll(':scope > a')).filter(a=>a.querySelector('img') && !a.textContent.trim())
     const kind=a=>a.querySelector('img')?.getAttribute('src')?.match(/(?:blue-)?(up01|down01)\.(?:png|svg)$/i)?.[1]?.toLowerCase()
-    if(!links.some(kind))continue
+    if(!links.length || links.length===1 && !links.some(kind))continue
     cell.classList.add('alignedActions')
     for(const a of links) a.classList.add('actionSlot')
-    for(const k of ['up01','down01']){
+    for(const k of links.some(kind)?['up01','down01']:[]){
       if(links.some(a=>kind(a)===k))continue
       const slot=document.createElement('span');slot.className='actionSlot';slot.setAttribute('aria-hidden','true')
       const down=links.find(a=>kind(a)==='down01')
@@ -215,8 +210,18 @@
       else links[links.length-1].after(slot)
     }
   }
-  for(const h of document.querySelectorAll('main .band h2')){
-    if(h.textContent.trim()==='Free Space')h.querySelector('img').src='/images/blue-disk.svg'
+  const sectionIcons={'Files & Paths':'files','EPG Options':'epg','EPG Data Source Options':'source','Capture Paths':'capture','Multiple Path Settings':'multipath','File Name Patterns':'pattern','Free Space':'disk'}
+  for(const h of document.querySelectorAll('main .band h2,nav>a')){
+    const name=h.textContent.trim().replace(/\s+/g,' ')
+    const key=sectionIcons[name] || ({'Watch List':'watch','Recordings':'recordings'}[name])
+    const image=h.querySelector('img')
+    if(key && image){image.src='/images/blue-'+key+'.svg';image.width=image.height=23}
+  }
+  for(const cell of document.querySelectorAll('td.alignedActions')){
+    // Whitespace and legacy pipe separators must not alter fixed icon spacing.
+    for(const node of Array.from(cell.childNodes)){
+      if(node.nodeType===Node.TEXT_NODE && /^[\s|]*$/.test(node.textContent))node.remove()
+    }
   }
   window.showHelp=name=>{
     const width=Math.min(screen.availWidth-24,680), height=Math.min(screen.availHeight-90,560)
