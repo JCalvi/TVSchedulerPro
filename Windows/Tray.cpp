@@ -277,27 +277,32 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM a,LPARAM b){
     }
     return DefWindowProcW(w,msg,a,b);
 }
-DWORD WINAPI selectFolder(void* result) {
+struct PickerRequest { int kind; PWSTR result; };
+DWORD WINAPI selectPath(void* data) {
+    auto& request=*static_cast<PickerRequest*>(data);
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED))) return 1;
     {
         Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
         if(SUCCEEDED(CoCreateInstance(__uuidof(FileOpenDialog),nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(dialog.GetAddressOf())))){
-            dialog->SetTitle(L"TV Scheduler Pro Windows - Choose recording folder");
-            dialog->SetOptions(FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_DONTADDTORECENT);
-            Microsoft::WRL::ComPtr<IShellItem> folder;
-            if(SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&folder)))
-                folder->GetDisplayName(SIGDN_FILESYSPATH,static_cast<PWSTR*>(result));
+            const bool xmlFile=request.kind==1;
+            dialog->SetTitle(xmlFile?L"Choose XMLTV file":request.kind==2?L"Choose XMLTV folder":L"TV Scheduler Pro Windows - Choose recording folder");
+            const COMDLG_FILTERSPEC filters[]={{L"XMLTV files",L"*.xml;*.xmltv"},{L"All files",L"*.*"}};
+            if(xmlFile)dialog->SetFileTypes(2,filters);
+            Microsoft::WRL::ComPtr<IShellItem> item;
+            if(SUCCEEDED(dialog->SetOptions((xmlFile?FOS_FILEMUSTEXIST:FOS_PICKFOLDERS)|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_DONTADDTORECENT)) &&
+               SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item)))
+                item->GetDisplayName(SIGDN_FILESYSPATH,&request.result);
         }
     }
     CoUninitialize();
     return 0;
 }
 }
-extern "C" PWSTR ChooseFolder(){
-    PWSTR result=nullptr;
-    HANDLE thread=CreateThread(nullptr,0,selectFolder,&result,0,nullptr);
+extern "C" PWSTR ChoosePath(int kind){
+    PickerRequest request{kind,nullptr};
+    HANDLE thread=CreateThread(nullptr,0,selectPath,&request,0,nullptr);
     if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}
-    return result;
+    return request.result;
 }
 extern "C" void SetTrayStatus(int p,int n,int due,int failed){
     port=p;minutes=due;failures=failed;active=n;refreshed=GetTickCount64();

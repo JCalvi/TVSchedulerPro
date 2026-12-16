@@ -1,6 +1,8 @@
 using System.IO.Pipes;
 using System.Security.Principal;
 
+enum Picker { Folder, XmlFile, XmlFolder }
+
 sealed partial class Classic
 {
     static string CaptureSpace(string path)
@@ -86,9 +88,9 @@ sealed partial class Classic
 
     // The LocalSystem service has no desktop. Only receive a suggestion from
     // the tray, without sending credentials or granting impersonation rights.
-    internal static async Task<IResult> PickCaptureFolder(HttpContext context)
+    internal static async Task<IResult> PickPath(HttpContext context,Picker kind)
     {
-        using var pipe=new NamedPipeClientStream(".", $"TVSP-Folder-{context.Connection.LocalPort}",
+        using var pipe=new NamedPipeClientStream(".", $"TVSP-{kind}-{context.Connection.LocalPort}",
             PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Anonymous);
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));

@@ -11,7 +11,7 @@ static class Tray
     const string StatusPipe="TVSPWindows-Status";
     [DllImport("NativeServices")] static extern int RunTray();
     [DllImport("NativeServices")] static extern void SetTrayStatus(int port,int count,int minutes,int failures);
-    [DllImport("NativeServices")] static extern IntPtr ChooseFolder();
+    [DllImport("NativeServices")] static extern IntPtr ChoosePath(Picker kind);
 
     // One-way local pipes. The desktop never reads the settings, web key or recording names.
     static NamedPipeServerStream Server(string name,bool status)
@@ -85,7 +85,7 @@ static class Tray
     {
         int port=8421;
         var folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
-        _=AcceptFolders(port,folders.Token);
+        StartPickers(port,folders.Token);
         while(!stop.IsCancellationRequested)
         {
             try
@@ -98,7 +98,7 @@ static class Tray
                     folders.Cancel();
                     folders.Dispose();
                     folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
-                    _=AcceptFolders(port,folders.Token);
+                    StartPickers(port,folders.Token);
                 }
                 if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")Console.WriteLine("Tray connected");
                 SetTrayStatus(port,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8),BitConverter.ToInt32(data,12));
@@ -108,19 +108,23 @@ static class Tray
             await Task.Delay(2500,stop);
         }
     }
-    static async Task AcceptFolders(int port,CancellationToken stop)
+    static void StartPickers(int port,CancellationToken stop)
+    {
+        foreach(var kind in Enum.GetValues<Picker>())_=AcceptPicker(port,kind,stop);
+    }
+    static async Task AcceptPicker(int port,Picker kind,CancellationToken stop)
     {
         while(!stop.IsCancellationRequested)
         {
             try
             {
-                using var server=Server($"TVSP-Folder-{port}",false);
-                if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")Console.WriteLine("Folder picker ready");
+                using var server=Server($"TVSP-{kind}-{port}",false);
+                if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")Console.WriteLine($"{kind} picker ready");
                 await server.WaitForConnectionAsync(stop);
                 // CI substitutes only the dialog selection on the disposable runner.
                 var fixture=Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"
-                    ?Environment.GetEnvironmentVariable("TVSP_TEST_FOLDER"):null;
-                var selection=fixture==null?ChooseFolder():Marshal.StringToCoTaskMemUni(fixture);
+                    ?Environment.GetEnvironmentVariable(kind==Picker.XmlFile?"TVSP_TEST_XML":"TVSP_TEST_FOLDER"):null;
+                var selection=fixture==null?ChoosePath(kind):Marshal.StringToCoTaskMemUni(fixture);
                 string folder;
                 try {folder=Marshal.PtrToStringUni(selection)??"-";}
                 finally {Marshal.FreeCoTaskMem(selection);}

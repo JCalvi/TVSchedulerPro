@@ -7,6 +7,35 @@ sealed partial class Classic
     static readonly (string field,string key)[] SourceFields=[("fileDIR","guide.source.file"),("httpURL","guide.source.http"),
         ("httpUser","guide.source.http.usr"),("httpProxyServer","proxy.server"),("httpProxyPort","proxy.port"),("proxyUser","proxy.server.usr"),("searchURL","guide.search.url")];
     static readonly (string field,string key)[] SourceFlags=[("clipStartEnabled","guide.clip.start"),("postActionNameEnabled","guide.action.name"),("warnOverlapEnabled","guide.warn.overlap")];
+    const string XmlButtons="""
+        <br><button type="button" id="xmlFile">Browse File...</button>
+        <button type="button" id="xmlFolder">Browse Folder...</button>
+        <span id="xmlStatus" role="status"></span>
+        <script>
+        (()=>{
+          const file=document.getElementById('xmlFile'), folder=document.getElementById('xmlFolder');
+          const message=document.getElementById('xmlStatus');
+          async function browse(url){
+            file.disabled=folder.disabled=true;
+            message.textContent='Opening Windows picker...';
+            try {
+              const response=await fetch(url,{method:'POST'});
+              if(!response.ok)throw Error();
+              const result=await response.json();
+              if(!result.available)throw Error();
+              if(!result.path){message.textContent='Selection cancelled.';return}
+              document.getElementById('fileDIR').value=result.path;
+              document.querySelector('input[name=sourceType][value="0"]').checked=true;
+              message.textContent='Click Submit to save.';
+            } catch {
+              message.textContent='Start the Windows tray app or enter the path manually.';
+            } finally { file.disabled=folder.disabled=false }
+          }
+          file.onclick=()=>browse('/xmltv-file');
+          folder.onclick=()=>browse('/xmltv-folder');
+        })();
+        </script>
+        """;
     string SourceForm()
     {
         var s=S;
@@ -16,7 +45,12 @@ sealed partial class Classic
         args.AddRange([("FileSelected",Checked(!s.On("guide.source.type"))),("HttpSelected",Checked(s.On("guide.source.type"))),
             ("scheduleImportEnabled",Checked(s.On("guide.enabled"))),("scheduleHour",H(parts.ElementAtOrDefault(1)??"00")),("scheduleMin",H(parts.ElementAtOrDefault(2)??"00")),
             ("preLoadEpgTaskSelect",TaskSelect("guide.source.schedule.pretask")),("usingCAPTCHA","false"),("TITLE","$TITLE"),("SUB","$SUB"),("CAT","$CAT")]);
-        return Upload(Template("epg-sourceSettings",args.ToArray()).Replace("Password' type='text'","Password' type='password' placeholder='Unchanged'"),"guide","XMLTV");
+        var html=Template("epg-sourceSettings",args.ToArray())
+            .Replace(">Directory </td>",">File or folder </td>")
+            .Replace("Password' type='text'","Password' type='password' placeholder='Unchanged'");
+        var input=html.IndexOf("id=\"fileDIR\"",StringComparison.Ordinal);
+        if(input>=0)html=html.Insert(html.IndexOf('>',input)+1,XmlButtons);
+        return Upload(html,"guide","XMLTV");
     }
     string Password(State s,string field,string key,params string[] scope)=>
         Q(field)!=""?State.Seal(Q(field)):scope.All(k=>s.Get(k)==S.Get(k))?s.Get(key):"";
@@ -85,7 +119,7 @@ partial class Listings
             var file=s.Get("guide.source.file",path);
             if(!State.Local(file)) throw new InvalidDataException("Choose a local file or folder.");
             if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(); return; }
-            string[] files=Directory.Exists(file)?Directory.GetFiles(file,"*.xml"):[file];
+            string[] files=Directory.Exists(file)?Directory.EnumerateFiles(file).Where(f=>Path.GetExtension(f).ToLowerInvariant() is ".xml" or ".xmltv").Take(257).ToArray():[file];
             if(files.Length is 0 or >256 || files.Sum(f=>new FileInfo(f).Length)>limit) throw new InvalidDataException("Select up to 256 XMLTV files totalling 128 MB.");
             var tv=new XElement("tv");
             var ids=new HashSet<string>();

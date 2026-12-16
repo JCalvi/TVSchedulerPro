@@ -114,7 +114,9 @@ foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.
         var ui=new Classic(store,ctx.RequestServices.GetRequiredService<Listings>(),ctx.RequestServices.GetRequiredService<Recorder>(),Devices);
         await (await ui.Render(ctx)).ExecuteAsync(ctx);
     });
-app.MapPost("/capture-folder",async (HttpContext ctx)=>{await (await Classic.PickCaptureFolder(ctx)).ExecuteAsync(ctx);});
+app.MapPost("/capture-folder",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.Folder)).ExecuteAsync(ctx);});
+app.MapPost("/xmltv-file",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.XmlFile)).ExecuteAsync(ctx);});
+app.MapPost("/xmltv-folder",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.XmlFolder)).ExecuteAsync(ctx);});
 app.MapGet("/state",()=>{var s=store.Current;return new StateResponse(s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder);});
 app.MapGet("/tuners",async ()=>await Devices());
 app.MapPost("/tuners",async (string[] ids)=>{

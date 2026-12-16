@@ -126,8 +126,10 @@ async function verify(){
     // Run the packaged tray on Windows, substituting only the modal dialog.
     const selected=path.join(data,'Test & Video')
     fs.mkdirSync(selected)
+    const xmlSource=path.join(selected,'Programmes & Listings.xmltv')
+    fs.writeFileSync(xmlSource,'<tv/>')
     const tray=spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),['--tray'],
-      {env:{...process.env,TVSP_TEST_FOLDER:selected},stdio:['ignore','pipe','inherit']})
+      {env:{...process.env,TVSP_TEST_FOLDER:selected,TVSP_TEST_XML:xmlSource},stdio:['ignore','pipe','inherit']})
     try {
       let output=''
       tray.stdout.on('data',b=>{output+=b.toString()})
@@ -143,6 +145,22 @@ async function verify(){
       assert.match(await page.innerText('body'),/Free: [\d,]+ MB/)
       assert.ok(await page.locator('a[href*="action=28"] img[src="/images/up01.png"]').count())
       await capture('CapturePaths')
+      await page.goto(epg+'16')
+      const oldSource=await page.inputValue('#fileDIR')
+      for(const [button,choice] of [['#xmlFile',xmlSource],['#xmlFolder',selected]]){
+        await page.check('input[name=sourceType][value="1"]')
+        await page.click(button)
+        await page.getByText('Click Submit to save.',{exact:true}).waitFor()
+        assert.equal(await page.inputValue('#fileDIR'),choice)
+        assert.ok(await page.isChecked('input[name=sourceType][value="0"]'))
+        await submit('form[name=settings] input[type=submit]')
+        await page.reload()
+        assert.equal(await page.inputValue('#fileDIR'),choice)
+      }
+      await capture('XmltvSource')
+      await page.fill('#fileDIR',oldSource)
+      await submit('form[name=settings] input[type=submit]')
+      console.log('XMLTV tray file and folder selection and persistence passed')
     } finally {tray.kill()}
     await page.goto(sys+'08')
     await page.fill('input[name=name]','Preview task')
