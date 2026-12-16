@@ -152,11 +152,12 @@ sealed partial class Classic
                 }));
             case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Where(f=>f.Expires!=DateTimeOffset.MaxValue).Select(f=>Row(H(f.Modified.ToLocalTime()),H(f.File),H(f.Expires.LocalDateTime),$"<a href='?action=keep&amp;file={U(f.File)}'>Keep</a>")))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
             case "keep":return Change(Sys+"?action=06",()=>store.Update(s=>s with {Managed=s.Managed.Select(f=>f.File==Q("file")?f with {Expires=DateTimeOffset.MaxValue}:f).ToList()}));
-            case "45":return Html(Upload(Template("settings-data",("usingCAPTCHA","false"))
+            case "45":return Html(Template("settings-data",("usingCAPTCHA","false"))
                 .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
                 .Replace("like to load form the settings file.","like to load from the settings file.")
                 .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")
-                .Replace("name=\"file\"","name=\"file\" required"),"legacy","Times.sof or CaptureDevices.sof"));
+                .Replace("name=\"file\"","name=\"file\" accept=\".zip\" required")
+                .Replace("<br><br><br><br><br><br>",""));
             case "38" when post:return SaveBackup();
             case "39" when post:return await LoadBackup();
             case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Computer",H(Environment.MachineName))+Row("Operating System",H(Environment.OSVersion))+Row("Architecture",H(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture))+Row("Processors",Environment.ProcessorCount.ToString())+Row("Memory in use",H(Environment.WorkingSet/1048576+" MB"))+Row("Guide entries",guide.Shows.Count.ToString())+Row("Guide error",H(guide.Error))+Row("Schedules",S.Jobs.Count.ToString())+Row("Recordings",S.Jobs.Count(Running).ToString())+Row("Archive",S.Archive.Count.ToString())+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
