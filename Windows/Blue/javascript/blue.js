@@ -205,7 +205,7 @@
         /^(Export|Import)$/i.test(a.textContent.trim()) &&
         a.querySelector('img[src="/images/export.png"],img[src="/images/import.png"]'))
       if(links.length===2 && links.some(a=>/^Export$/i.test(a.textContent.trim())) && links.some(a=>/^Import$/i.test(a.textContent.trim()))){
-        const old=links[0].closest('.endTools')
+        const old=links[0].closest('.endTools,.transferFooter')
         const row=links[0].closest('tr')
         const dedicated=row && links.every(a=>row.contains(a)) && /^(Export\s*Import|Import\s*Export)$/i.test(row.textContent.trim()) && !row.querySelector('input,select,button,form')
         const footer=document.createElement('div');footer.className='transferFooter'
