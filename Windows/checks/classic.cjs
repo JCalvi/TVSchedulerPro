@@ -126,17 +126,14 @@ async function verify(){
     // Run the packaged tray on Windows, substituting only the modal dialog.
     const selected=path.join(data,'Test & Video')
     fs.mkdirSync(selected)
-    const tray=spawn('powershell.exe',['-NoProfile','-STA','-Command',`
-      $ErrorActionPreference='Stop'
-      $source=Get-Content Windows/dist/win/Tray.ps1 -Raw
-      $source=$source.Replace('(Show-TvspFolder)','($env:TVSP_TEST_FOLDER)').Replace('$picker.Start()', '$picker.Start(); [Console]::WriteLine("ready")')
-      & ([scriptblock]::Create($source))
-    `],{env:{...process.env,TVSP_TEST_FOLDER:selected},stdio:['ignore','pipe','inherit']})
+    const tray=spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),['--tray'],
+      {env:{...process.env,TVSP_TEST_FOLDER:selected},stdio:['ignore','pipe','inherit']})
     try {
-      let ready=false
-      tray.stdout.on('data',b=>{if(b.toString().includes('ready'))ready=true})
-      for(let n=0;n<60&&!ready&&tray.exitCode===null;n++)await wait(200)
-      assert.ok(ready,'Tray did not open its folder pipe')
+      let output=''
+      tray.stdout.on('data',b=>{output+=b.toString()})
+      for(let n=0;n<60&&!output.includes('Tray connected')&&tray.exitCode===null;n++)await wait(200)
+      assert.match(output,/Tray connected/)
+      assert.match(output,/Folder picker ready/)
       assert.deepEqual(await browseFolder(),{available:true,path:selected})
       await page.getByText('Select Add Path to save this folder.').waitFor()
       assert.equal(await page.inputValue('#capturePath'),selected)

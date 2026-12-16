@@ -1,0 +1,114 @@
+#if NATIVE_PREVIEW
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+
+static class Tray
+{
+    const string StatusPipe="TVSPWindows-Status";
+    [DllImport("NativeServices")] static extern int RunTray();
+    [DllImport("NativeServices")] static extern void SetTrayStatus(int port,int count,int minutes,int failures);
+    [DllImport("NativeServices")] static extern IntPtr ChooseFolder();
+
+    // One-way local pipes. The desktop never reads the settings, web key or recording names.
+    static NamedPipeServerStream Server(string name,bool status)
+    {
+        using var identity=WindowsIdentity.GetCurrent();
+        var acl=new PipeSecurity();
+        acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
+        acl.AddAccessRule(new PipeAccessRule(identity.User!,PipeAccessRights.FullControl,AccessControlType.Allow));
+        var reader=new SecurityIdentifier(status?WellKnownSidType.InteractiveSid:WellKnownSidType.LocalSystemSid,null);
+        acl.AddAccessRule(new PipeAccessRule(reader,PipeAccessRights.Read,AccessControlType.Allow));
+        return NamedPipeServerStreamAcl.Create(name,PipeDirection.Out,1,PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous,0,32768,acl);
+    }
+    public static async Task Broadcast(Store db,int port,CancellationToken stop)
+    {
+        while(!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var pipe=Server(StatusPipe,true);
+                await pipe.WaitForConnectionAsync(stop);
+                var jobs=db.Current.Jobs;
+                int count=jobs.Count(j=>j.Status is "Recording" or "Starting");
+                var next=jobs.Where(j=>j.Status=="Waiting").Min(j=>(DateTimeOffset?)j.Start);
+                int minutes=next==null?-1:Math.Max(0,(int)Math.Ceiling((next.Value-DateTimeOffset.Now).TotalMinutes));
+                int failures=jobs.Count(j=>j.Status is "Failed" or "Missed" or "Conflict");
+                var data=new byte[16];
+                Buffer.BlockCopy(new[]{port,count,minutes,failures},0,data,0,data.Length);
+                await pipe.WriteAsync(data,stop);
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            { await Task.Delay(1000,stop); }
+        }
+    }
+
+    static async Task Monitor(CancellationToken stop)
+    {
+        int port=8421;
+        var folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
+        _=AcceptFolders(port,folders.Token);
+        while(!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var client=new NamedPipeClientStream(".",StatusPipe,PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Anonymous);
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);
+                timeout.CancelAfter(2000);
+                await client.ConnectAsync(800,timeout.Token);
+                var data=new byte[16];
+                await client.ReadExactlyAsync(data,timeout.Token);
+                var current=BitConverter.ToInt32(data);
+                if(current<1||current>65535)throw new IOException();
+                if(port!=current)
+                {
+                    port=current;
+                    folders.Cancel();
+                    folders.Dispose();
+                    folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
+                    _=AcceptFolders(port,folders.Token);
+                }
+                if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")Console.WriteLine("Tray connected");
+                SetTrayStatus(port,BitConverter.ToInt32(data,4),BitConverter.ToInt32(data,8),BitConverter.ToInt32(data,12));
+            }
+            catch(Exception e) when(e is IOException or TimeoutException or UnauthorizedAccessException or OperationCanceledException)
+            { SetTrayStatus(port,-1,-1,0); }
+            await Task.Delay(2500,stop);
+        }
+    }
+    static async Task AcceptFolders(int port,CancellationToken stop)
+    {
+        while(!stop.IsCancellationRequested)
+        {
+            try
+            {
+                using var server=Server($"TVSP-Folder-{port}",false);
+                if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")Console.WriteLine("Folder picker ready");
+                await server.WaitForConnectionAsync(stop);
+                // CI substitutes only the dialog selection on the disposable runner.
+                var fixture=Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"
+                    ?Environment.GetEnvironmentVariable("TVSP_TEST_FOLDER"):null;
+                var selection=fixture==null?ChooseFolder():Marshal.StringToCoTaskMemUni(fixture);
+                string folder;
+                try {folder=Marshal.PtrToStringUni(selection)??"-";}
+                finally {Marshal.FreeCoTaskMem(selection);}
+                await server.WriteAsync(Encoding.UTF8.GetBytes(folder),stop);
+            }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            { await Task.Delay(1000,stop); }
+        }
+    }
+    public static int Run()
+    {
+        using var mutex=new Mutex(true,@"Local\TVSPWindows-Tray",out bool started);
+        if(!started)return 0;
+        using var stop=new CancellationTokenSource();
+        _=Task.Run(()=>Monitor(stop.Token));
+        try {return RunTray();}
+        finally {stop.Cancel();mutex.ReleaseMutex();}
+    }
+}
+#endif

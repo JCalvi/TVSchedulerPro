@@ -7,7 +7,7 @@ if (!$HelpersOnly) {
     Check-Build
     $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Missing MSVC x64 build tools' }
-    $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\NativeServices.obj NativeServices.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj'
+    $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
     cmd.exe /d /c $compile
     Check-Build
     dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -o dist
@@ -29,8 +29,9 @@ Check-Build
 msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
 New-Item -Type Directory -Force dist/win | Out-Null
-[void][scriptblock]::Create((Get-Content Tray.ps1 -Raw))
-Copy-Item Tray.ps1 dist/win/
+foreach ($icon in 'running','stopped','capturing','pending') {
+    Copy-Item "../tools/Tray/src/$icon.ico" dist/win/
+}
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
 }

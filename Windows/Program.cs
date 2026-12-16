@@ -4,6 +4,9 @@ using System.Reflection;
 using System.Xml.Linq;
 using System.Xml;
 
+#if NATIVE_PREVIEW
+if(args is ["--tray"]) { Environment.ExitCode=Tray.Run(); return; }
+#endif
 if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
 var builder=WebApplication.CreateSlimBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
@@ -185,6 +188,9 @@ static string RuleJson(Rule r)=>Contracts.Text(r);
 app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
 Console.WriteLine($"Open http://127.0.0.1:{listener.LocalPort} using the key in {tokenFile}");
+#if NATIVE_PREVIEW
+app.Lifetime.ApplicationStarted.Register(()=>_ = Tray.Broadcast(store,listener.LocalPort,app.Lifetime.ApplicationStopping));
+#endif
 app.Run();
 
 static async Task<Dictionary<string,string>> Devices() => (await Graph.Query("device"))
