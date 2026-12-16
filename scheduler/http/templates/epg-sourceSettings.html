@@ -108,7 +108,7 @@ function setSecurityImage()
 
     <tr>
     <td style="border: 1px solid #FFFFFF;">
-    <strong>Schedule Data Load</strong>
+    <strong class="sourcePageHeading">Schedule Data Load</strong>
 
 	    <table width="100%" border="0">
 	    <tr>
@@ -131,7 +131,7 @@ function setSecurityImage()
 
     <tr>
     <td style="border: 1px solid #FFFFFF;">
-    <strong>Pre/Post Load Actions</strong>
+    <strong class="sourcePageHeading">Pre/Post Load Actions</strong>
 
 	    <table width="100%" border="0">
 		<tr>
@@ -150,7 +150,7 @@ function setSecurityImage()
 
     <tr>
     <td style="border: 1px solid #FFFFFF;">
-    <strong>HTTP Proxy Settings</strong>
+    <strong class="sourcePageHeading">HTTP Proxy Settings</strong>
 
 	    <table width="100%" border="0">
 		    <tr>
@@ -181,7 +181,7 @@ function setSecurityImage()
 
     <tr>
     <td style="border: 1px solid #FFFFFF;">
-    <strong>EPG View Options</strong>
+    <strong class="sourcePageHeading">EPG View Options</strong>
 
 	    <table width="100%" border="0">
 	    <tr>
@@ -201,29 +201,9 @@ function setSecurityImage()
 
 
     </table>
-
-
-    </td>
-    </tr>
-
-    <tr>
-      <td colspan="3" align="center">
-      <br><br>
-      <input type="submit" name="Submit" value="Submit">
-      <input name="action" type="hidden" id="action" value="17"></td>
-    </tr>
-
-    <tr>
-    <td colspan="3" ><br><br><span id="captcha" style="visibility:hidden;">Security ID <input type="text" size="6" maxlength="6" name="sessionID" value=""> <img id='SecurityImage' align='absmiddle' src='/images/secure-blank.png'> <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('security.captcha');" width='24' height='24'></span></td>
-    </tr>
-
-  </table>
+<div class="formFooter"><input name="action" type="hidden" id="action" value="17"><span id="captcha" style="visibility:hidden;">Security ID <input type="text" size="6" maxlength="6" name="sessionID" value=""> <img id='SecurityImage' align='absmiddle' src='/images/secure-blank.png'> <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('security.captcha');" width='24' height='24'></span><input type="submit" name="Submit" value="Submit"></div>
 </form>
-<br><br>
-
-<table width="80%">
-<tr>
-    <td valign="top">
+<details class="sourceHelp"><summary>EPG data source help</summary>
 
       <p><strong>File Source</strong><br>
         The file source just loads XMLTV data from any file in the specified
@@ -260,14 +240,6 @@ function setSecurityImage()
         This is the URL that will be used for external searches from the program details page, it will launch a new window to do the search. In the URL the following will be replaced with details form the program:<br>
         $TITLE = program title<br>
         $SUB = program sub title</br>
-        $CAT = program category
-
-
-  </tr>
-</table>
-
-
-<br>
-<br>
+        $CAT = program category</p></details>
 </body>
 </html>

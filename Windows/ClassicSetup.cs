@@ -6,8 +6,8 @@ sealed partial class Classic
     static string Upload(string html,string route,string label)
     {
         var form=$$"""
-            <center><form onsubmit="sendFile(event)"><label>{{label}} <input type="file" required></label>
-            <input type="submit" value="Import"></form></center>
+            <div class="uploadPanel"><form class="{{(label=="XMLTV"?"xmltvUpload":"fileUpload")}}" onsubmit="sendFile(event)"><label>{{label}} <input type="file" required></label>
+            <input type="submit" value="{{(label=="XMLTV"?"Load XMLTV":"Import")}}"></form></div>
             <script>async function sendFile(e){
               e.preventDefault();
               const r=await fetch('/{{route}}',{method:'POST',body:e.target.querySelector('input').files[0]});

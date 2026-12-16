@@ -359,12 +359,12 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 .desktopList .leafTable>tbody>tr>td.alignedActions{white-space:nowrap;text-align:right}
 .desktopList .leafTable>tbody>tr>td.itemheading:last-child:has(+td){text-align:right}
 .desktopList .leafTable>tbody>tr>td:empty{padding-block:0}
-.desktopList.formPage .leafTable>tbody>tr>td:first-child:not([colspan]){width:36%;text-align:left}
-.desktopList.formPage .leafTable>tbody>tr>td:nth-child(2){text-align:left}
-.desktopList.formPage .leafTable :is(input[type=text],input[type=password],input[type=number],select,textarea){width:min(100%,400px);max-width:100%}
-.desktopList.formPage .leafTable input[type=number]{width:120px}
-.desktopList.formPage .leafTable td:has(>input[type=submit]){text-align:right}
-.desktopList.formPage .leafTable tr:has(td:only-child[colspan]):not(:has(.groupLabel,input,button,a)){display:none}
+.desktopList.formPage .formFields>tbody>tr>td:first-child:not([colspan]){width:36%;text-align:left}
+.desktopList.formPage .formFields>tbody>tr>td:nth-child(2){text-align:left}
+.desktopList.formPage .formFields :is(input[type=text],input[type=password],input[type=number],select,textarea){width:min(100%,400px);max-width:100%}
+.desktopList.formPage .formFields input[type=number]{width:120px}
+.desktopList.formPage .formFields td:has(>input[type=submit]){text-align:right}
+
 .desktopList.formPage input[type=checkbox]{width:17px;height:17px}
 main .standardTable{min-width:0;table-layout:auto;width:100%;text-align:left}
 main .standardTable :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere}
@@ -384,3 +384,32 @@ main .reportTable td:nth-child(3),main .reportTable td:nth-child(4){white-space:
 .settingLabel img{width:23px;height:23px;flex:none;object-fit:contain}
 .rowActions img,.alignedActions img{width:23px;height:23px;object-fit:contain}
 nav>a img,.band img,.tool img,.icon img{object-fit:contain}
+
+/* Shared transfer and form footers: same inset as the content rows. */
+.transferFooter,.formFooter{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding:12px 14px;background:var(--paper);border-top:1px solid var(--line);text-align:right}
+.transferFooter .transferLink,.transferFooter .transferLink:visited{display:inline-flex;align-items:center;gap:5px;color:var(--accent);font-weight:500;border:0;background:none;padding:4px 0;text-decoration:none}
+.transferFooter .transferLink:hover{text-decoration:underline}
+.transferFooter .transferLink img{width:23px;height:23px;object-fit:contain;margin:0}
+.formFooter input[type=submit]{min-height:36px;padding:8px 14px;margin:0;font-weight:600}
+.desktopList .formFooter{width:100%;box-sizing:border-box}
+.desktopList .formFooter label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.desktopList .formFooter input[type=file]{max-width:min(100%,360px)}
+.desktopList .formFooter #check{margin-right:auto;text-align:left}
+.desktopList #captcha{display:none}
+.desktopList .pageNote{display:block;padding:12px 14px;color:var(--soft);text-align:left;white-space:normal;overflow-wrap:anywhere;font:inherit}
+.desktopList .sourceHelp{padding:16px 14px;text-align:left}
+.desktopList .sourceHelp p{margin:0 0 12px}
+.desktopList .sourceHelp summary{padding:0 0 8px;color:var(--accent)}
+.desktopList .sourcePageHeading{display:block;background:linear-gradient(105deg,#1e51bd,#386ce1);color:white;padding:9px 14px;margin:0}
+.desktopList.sourcePage table.desktopTable:not(.leafTable)>tbody>tr>td{padding:0}
+.desktopList.sourcePage .formFields input:is([size="1"],[size="2"],[maxlength="2"]),.desktopList.searchPage .formFields input:is([size="1"],[size="2"]){width:48px;min-width:44px;max-width:48px}
+.desktopList.sourcePage .formFields input[name=httpProxyPort]{width:120px}
+.desktopList.taskPage .taskListTable>tbody>tr>td:first-child{width:88px;text-align:center}
+.desktopList.taskPage .taskListTable>tbody>tr>td:nth-child(2){width:190px;overflow-wrap:anywhere}
+.desktopList.taskPage .taskListTable>tbody>tr>td:nth-child(3),.desktopList.taskPage .taskListTable>tbody>tr>td:nth-child(4){width:85px}
+.desktopList.taskPage .taskListTable>tbody>tr>td:last-child{width:130px}
+.desktopList .producerFooter{display:flex;justify-content:flex-end;padding:12px 14px}
+main .dataList .matchTable th:first-child{width:90px}
+main .dataList .matchTable th:nth-child(2){width:auto}
+main .dataList .matchTable th:last-child{width:150px}
+.compact :is(.transferFooter,.formFooter,.producerFooter){padding-block:8px}

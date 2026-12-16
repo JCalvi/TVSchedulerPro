@@ -54,11 +54,11 @@
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
         const label=link.textContent.trim()
-        const linkIcons={'Select Devices':'cardsetup','Channel Settings':'cardsetup','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Edit Watch List':'watch','EPG Auto-Add List':'auto_add','EPG Match Lists':'auto_add','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'cardsetup','EPG Data Report':'epg','Edit Tasks':'RunTask','Show Active Tasks':'RunTask','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Theme Interface Options':'settings'}
+        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Edit Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme Interface Options':'settings'}
         const icon=linkIcons[label]
         const span=document.createElement('span');span.className='settingLabel'
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
-        span.append(label);link.replaceChildren(span)
+        span.append(label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
       }
       groups.lastElementChild.append(section)
@@ -174,11 +174,15 @@
         }
         const isForm=sys&&['02','41','45','19','08'].includes(action)||epg&&['16','22'].includes(action)||auto&&['03','14'].includes(action)
         if(isForm)center.classList.add('formPage')
+        if(sys&&action==='08')center.classList.add('taskPage')
+        if(epg&&action==='16')center.classList.add('sourcePage')
+        if(epg&&action==='22')center.classList.add('searchPage')
         for(const table of center.querySelectorAll('table')){
           // Layout-only wrappers must not impose their original fixed widths.
           table.classList.add('desktopTable')
           if(!table.querySelector('table')){
             table.classList.add('leafTable')
+            if(table.closest('form')&&table.querySelector('input:not([type=hidden]),select,textarea'))table.classList.add('formFields')
             for(const tr of table.rows){
               if(tr.cells.length===1 && tr.cells[0].colSpan>1 && tr.cells[0].querySelector('strong,.areaTitle')&&!tr.cells[0].querySelector('input,select,form,button')){
                 tr.cells[0].classList.add('groupLabel')
@@ -190,6 +194,35 @@
           if(td.style.border&&td.querySelector(':scope > .areaTitle'))td.classList.add('groupLabel')
         }
       }
+    }
+  }
+  // All list transfer links use one unboxed, bottom-right footer.
+  // Move the existing links, preserving href, event handlers and permissions.
+  if(!login && !popup && !guide){
+    const content=find('main')||find('body > center.desktopList')
+    if(content){
+      const links=Array.from(content.querySelectorAll('a[href]')).filter(a=>
+        /^(Export|Import)$/i.test(a.textContent.trim()) &&
+        a.querySelector('img[src="/images/export.png"],img[src="/images/import.png"]'))
+      if(links.length===2 && links.some(a=>/^Export$/i.test(a.textContent.trim())) && links.some(a=>/^Import$/i.test(a.textContent.trim()))){
+        const old=links[0].closest('.endTools')
+        const row=links[0].closest('tr')
+        const dedicated=row && links.every(a=>row.contains(a)) && /^(Export\s*Import|Import\s*Export)$/i.test(row.textContent.trim()) && !row.querySelector('input,select,button,form')
+        const footer=document.createElement('div');footer.className='transferFooter'
+        for(const a of links.sort((a,b)=>Number(a.textContent.trim()==='Import')-Number(b.textContent.trim()==='Import'))){
+          a.className='transferLink';footer.append(a)
+        }
+        if(old){old.replaceWith(footer)}
+        else{
+          if(dedicated)row.remove()
+          content.append(footer)
+        }
+      }
+    }
+    // The XMLTV uploader is a separate operation, not a settings submit.
+    // Give both their own explicit, aligned form footer without changing ownership.
+    for(const form of document.querySelectorAll('form.xmltvUpload')){
+      form.classList.add('formFooter','uploadFooter')
     }
   }
   // Reserve arrow slots consistently in legacy action cells, including

@@ -126,6 +126,22 @@ async function verify(){
       assert.ok(await table.evaluate(e=>e.getBoundingClientRect().width>=document.querySelector('nav').getBoundingClientRect().width*.9),title+' table must use the available page width')
       await capture(title.replaceAll(' ',''))
     }
+    for(const url of [sys+'08',base+'/servlet/ChannelDataRes',base+'/servlet/EpgAutoAddDataRes?action=01',base+'/servlet/EpgAutoAddDataRes?action=05']){
+      await page.goto(url)
+      const footer=page.locator('.transferFooter')
+      assert.equal(await footer.count(),1,url)
+      assert.equal(await footer.locator('a.transferLink').count(),2,url)
+      assert.equal(await footer.evaluate(e=>getComputedStyle(e).justifyContent),'flex-end')
+      assert.ok(await footer.locator('a').first().evaluate(e=>getComputedStyle(e).borderTopWidth==='0px'))
+    }
+    await page.goto(sys+'45')
+    assert.equal(await page.getByText('Settings and Options Backup',{exact:true}).count(),0)
+    for(const url of [sys+'02',epg+'16',epg+'22']){
+      await page.goto(url)
+      assert.ok(await page.locator('.formFooter input[type=submit]').first().isVisible(),url)
+      assert.equal(await page.locator('.formFooter').first().evaluate(e=>getComputedStyle(e).justifyContent),'flex-end')
+    }
+    assert.ok(await page.locator('.pageNote').isVisible())
     await page.goto(sys+'19')
     const theme=page.locator('select[name=epg_theme]')
     const submit=async selector=>{
