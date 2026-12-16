@@ -43,6 +43,14 @@ static class Tests
             <title>News</title></programme></tv>
             """),state);
         Check(guide.Single().Start==now.AddHours(1),"Melbourne daylight saving XMLTV offset");
+        var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};
+        Check(WakeTimer.NextWake(wakeState,now)==now.AddMinutes(58).AddSeconds(-45),"V299 wake lead and recording buffer");
+        var morning=new DateTimeOffset(new DateTime(2026,12,15,8,0,0,DateTimeKind.Local));
+        var imports=state.SetOptions(("guide.enabled","1"),("guide.source.schedule","1:08:30"),("schedule.wake.system","60"));
+        Check(WakeTimer.NextWake(imports,morning)==morning.AddMinutes(29),"scheduled XMLTV wake");
+        Check(WakeTimer.NextWake(imports,morning.AddHours(1))==morning.AddDays(1).AddMinutes(29),"next day XMLTV wake");
+        Check(WakeTimer.NextWake(imports.SetOptions(("schedule.wake.system","0")),morning)==null,"zero disables wake");
+        Check(WakeTimer.NextWake(imports.SetOptions(("guide.enabled","0")),morning)==null,"disabled imports never wake");
         var firstScan=new ScanReport();
         var secondScan=new ScanReport();
         state=state.ApplyRules(guide,now,firstScan).ApplyRules(guide,now,secondScan);

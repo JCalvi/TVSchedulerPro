@@ -100,6 +100,23 @@ std::wstring sleepText(){
         default:return L"Force Sleep Not Enabled";
     }
 }
+// Enable the caller's existing shutdown right only for the suspend request.
+bool suspendMachine(bool hibernate){
+    HANDLE token=nullptr;
+    if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY|TOKEN_ADJUST_PRIVILEGES,&token))return false;
+    TOKEN_PRIVILEGES request={},previous={};
+    request.PrivilegeCount=1;
+    request.Privileges[0].Attributes=SE_PRIVILEGE_ENABLED;
+    DWORD bytes=0;
+    bool ok=false;
+    if(LookupPrivilegeValueW(nullptr,SE_SHUTDOWN_NAME,&request.Privileges[0].Luid) &&
+        AdjustTokenPrivileges(token,FALSE,&request,sizeof(previous),&previous,&bytes) && GetLastError()==ERROR_SUCCESS){
+        ok=SetSuspendState(hibernate,FALSE,FALSE)!=FALSE;
+        AdjustTokenPrivileges(token,FALSE,&previous,0,nullptr,nullptr);
+    }
+    CloseHandle(token);
+    return ok;
+}
 void powerTick(HWND w){
     auto now=GetTickCount64();
     int n=now-refreshed.load()<6000?active.load():-1;
@@ -111,7 +128,7 @@ void powerTick(HWND w){
     dismiss();
     if(phase==TrayPower::Suspend){
         resetClock();
-        if(!SetSuspendState(mode==4,FALSE,FALSE))
+        if(!suspendMachine(mode==4))
             MessageBoxW(w,L"Windows could not enter the requested power state.",title,MB_ICONWARNING);
     }
 }

@@ -13,25 +13,39 @@ sealed class WakeTimer(ILogger logger) : IDisposable
     static extern bool CancelWaitableTimer(SafeWaitHandle timer);
     readonly SafeWaitHandle handle=CreateTimer(IntPtr.Zero,false,IntPtr.Zero);
     DateTimeOffset? armed;
-    int lead;
+    internal static DateTimeOffset? NextWake(State state,DateTimeOffset now)
+    {
+        int seconds=Math.Clamp(state.Int("schedule.wake.system",45),0,3600);
+        if(seconds==0)return null;
+        var next=state.Jobs.Where(j=>j.Pending && j.Start>now).Min(j=>(DateTimeOffset?)j.Start);
+        if(Listings.ImportTime(state) is TimeSpan import)
+        {
+            var local=now.LocalDateTime;
+            var guide=local.Date+import;
+            if(guide<=local)guide=guide.AddDays(1);
+            // On a spring-forward day run at the first valid local minute.
+            while(TimeZoneInfo.Local.IsInvalidTime(guide))guide=guide.AddMinutes(1);
+            var scheduled=new DateTimeOffset(guide);
+            if(next==null || scheduled<next)next=scheduled;
+        }
+        if(next==null)return null;
+        var wake=next.Value.AddSeconds(-seconds);
+        return wake>now?wake:next;
+    }
     public void Refresh(State state)
     {
-        var now=DateTimeOffset.UtcNow;
-        var next=state.Jobs.Where(j=>j.Pending && j.Start>now).Select(j=>(DateTimeOffset?)j.Start).Min();
-        int seconds=Math.Clamp(state.Int("schedule.wake.system",120),0,3600);
-        if(handle.IsInvalid || next==armed&&seconds==lead) return;
+        var next=NextWake(state,DateTimeOffset.UtcNow);
+        if(handle.IsInvalid || next==armed)return;
         if(next==null) CancelWaitableTimer(handle);
         else
         {
-            var wake=next.Value.AddSeconds(-seconds);
-            var due=(wake>now?wake:next.Value).UtcDateTime.ToFileTimeUtc();
+            var due=next.Value.UtcDateTime.ToFileTimeUtc();
             if(!SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,true))
             {
                 logger.LogWarning("Could not arm Windows wake timer ({Error})",Marshal.GetLastWin32Error());
                 return;
             }
         }
-        lead=seconds;
         armed=next;
     }
     public void Dispose()=>handle.Dispose();

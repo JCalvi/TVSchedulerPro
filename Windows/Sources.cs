@@ -39,14 +39,19 @@ partial class Listings
             throw new InvalidDataException("Enter an HTTP or HTTPS XMLTV URL.");
         return uri;
     }
+    public static TimeSpan? ImportTime(State s)
+    {
+        var time=s.Get("guide.source.schedule").Split(':');
+        if(!s.On("guide.enabled")||time.Length!=3||!int.TryParse(time[1],out int h)||!int.TryParse(time[2],out int m)||
+            h is <0 or >23 || m is <0 or >59)return null;
+        return new TimeSpan(h,m,0);
+    }
     DateOnly? last;
     async Task Scheduled(CancellationToken ct)
     {
-        var s=store.Current;
-        var today=DateOnly.FromDateTime(DateTime.Now);
-        var time=s.Get("guide.source.schedule").Split(':');
-        if(!s.On("guide.enabled")||today==last||time.Length!=3||!int.TryParse(time[1],out int h)||!int.TryParse(time[2],out int m)||
-            DateTime.Now.TimeOfDay<new TimeSpan(h,m,0)) return;
+        var now=DateTime.Now;
+        var today=DateOnly.FromDateTime(now);
+        if(today==last || ImportTime(store.Current) is not TimeSpan import || now.TimeOfDay<import)return;
         last=today;
         await Fetch(ct);
     }

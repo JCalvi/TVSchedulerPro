@@ -37,7 +37,7 @@ sealed partial class Classic
             new("filebrowser.masks","Show Extensions",State.Masks)]),
         ("Server Settings",[
             new("server.kbled","Keyboard LED Control","0",Choices:["Disabled","Enabled"]),
-            new("schedule.wake.system","Seconds for system wake up","120",3600)]),
+            new("schedule.wake.system","Seconds for system wake up","45",3600)]),
         ("Security Settings",[
             ToggleSetting("security.captcha","Use security CAPTCHA"),
             new("security.highsecurity","Limit high security settings","0",Choices:["Localhost Only"]),

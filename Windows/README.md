@@ -4,7 +4,13 @@ Experimental Windows 10+ x64 recorder. This branch retains the old sources for r
 
 **Keep the working installation and a backup.** Live tuner operation still requires verification. Test on a spare machine or outside recording hours. Both applications can compete for the same tuners, and the native tools still write to the original log directory.
 
-## Use the original web interface
+## Install or upgrade
+
+Download **TVSchedulerPro-Setup-x64** from the [Windows recorder workflow](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml). Extract and run **TVSchedulerPro-Setup-x64.exe** as an administrator outside recording hours. It installs to `C:\Program Files\TVSP Windows`, starts the automatic **TVSPWindows** service and offers to launch the tray at sign-in. No PowerShell script is required. Back up the application and ProgramData before upgrading. Exit the former PowerShell tray and remove any shortcut you made for it. Setup can upgrade an existing service in this same folder.
+
+Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Access Key** if prompted. The local URL defaults to [port 8421](http://127.0.0.1:8421/). V299 normally uses 8420. Setup reuses existing x64 filter registrations. Avoid concurrent use of the same tuner, recording path or automated tasks. Use Windows Installed Apps for removal. Setup keeps `%ProgramData%\TV Scheduler Pro Windows`, the access key and recordings. It removes only filter registrations pointing at its own files.
+
+## Manual ZIP upgrade
 
 Download **TVSchedulerPro-win-x64** from a successful [Windows recorder run](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml). The separate **Classic-interface** download contains screenshots from a Windows browser test with synthetic listings.
 
@@ -12,13 +18,7 @@ For an existing TVSPWindows service, wait until recording finishes, then stop **
 
 **Choosing recording folders**
 
-Open Paths and Names Settings and choose Add Path. Click a drive and folder in the page, type a local path, or click Browse to use the native Windows dialog with the tray running. Select Add Path to save. The Windows service cannot display a dialog on your desktop directly. Start the optional tray from the installation folder in Windows PowerShell.
-
-```powershell
-powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File ".\win\Tray.ps1"
-```
-
-Use the same local port as the service by appending `-Port 8421` with your configured port. Restart the tray after upgrading. Choose a local folder accessible to the recording service. The picker skips junctions and symbolic links.
+Open Paths and Names Settings and choose Add Path. Click a drive and folder in the page, type a local path, or click Browse to use the native Windows dialog with the tray running. Select Add Path to save. The Windows service cannot display a dialog on your desktop directly. Launch **TV Scheduler Pro Windows** from Start or run `.\TVSchedulerPro.exe --tray` from the installation folder. The tray discovers the service port automatically. See [tray and sleep controls](V299.md#optional-tray). Choose a local folder accessible to the recording service. The picker skips junctions and symbolic links.
 
 The Windows build compiles the recorder to x64 machine code using .NET 10 Native AOT. It uses Windows MSXML 6 for the XSL themes and the Windows Task Scheduler API for registered tasks. The package root contains **TVSchedulerPro.exe**, **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Settings and recordings stay in their existing locations. Test any custom themes and scheduled tasks on the recording PC before unattended use.
 
@@ -77,7 +77,7 @@ Play Now streams files tracked by this installation. Playback depends on browser
 
 The Windows service renders the original web templates. Dynamically generated rows, confirmations, the sign-in screen and some settings differ. The Windows properties page exposes supported scheduler options. See [V299.md](V299.md) for differences and testing status. Archive and history cleanup only affect schedule records. Classic timers support daily, weekly, monthly and weekday repeats. Named matches can also use imported text, time, day and programme flags. Overloaded tuners cause a conflict until capacity returns, so recordings can start late. A failed capture process is retried after five seconds if the recording window permits. Interrupted recordings resume to a separate file. The native tools retain their original ANSI path restrictions.
 
-To return to the original service after using existing filters, run the following in elevated PowerShell and restart the original service. The new data and recordings stay in place.
+For a manual ZIP installation, to return to the original service after using existing filters, run the following in elevated PowerShell and restart the original service. The new data and recordings stay in place.
 
 ```powershell
 Stop-Service TVSPWindows
