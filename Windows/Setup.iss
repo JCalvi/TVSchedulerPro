@@ -27,14 +27,18 @@ CloseApplications=no
 RestartApplications=no
 ChangesEnvironment=no
 [Tasks]
-Name: "startup"; Description: "Start the tray icon when I sign in"; GroupDescription: "Windows tray"
+Name: "startup"; Description: "Start the tray icon at sign-in for all users"; GroupDescription: "Windows tray"
 [Files]
 Source: "dist\{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\Classic\*"; DestDir: "{app}\Classic"; Flags: recursesubdirs ignoreversion
 Source: "dist\win\*"; DestDir: "{app}\win"; Flags: recursesubdirs ignoreversion; Excludes: "Tray.ps1"
 [Icons]
 Name: "{commonprograms}\{#Name}"; Filename: "{app}\{#Exe}"; Parameters: "--tray"; Flags: runminimized
-Name: "{commonstartup}\{#Name}"; Filename: "{app}\{#Exe}"; Parameters: "--tray"; Tasks: startup; Flags: runminimized
+Name: "{commonstartup}\{#Name}"; Filename: "{app}\{#Exe}"; Parameters: "--tray --startup"; Tasks: startup; Flags: runminimized
+Name: "{commonprograms}\{#Name} Main Page"; Filename: "{app}\{#Exe}"; Parameters: "-open_home"; Flags: runminimized
+Name: "{commonprograms}\{#Name} Configuration"; Filename: "{app}\{#Exe}"; Parameters: "-open_config"; Flags: runminimized
+[InstallDelete]
+Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized
 [Messages]
@@ -48,6 +52,9 @@ const
   SinkFilter = '{A1E74C38-7A02-459A-9EE4-1597AE1849A8}';
 var
   Stopped, Created, SetupDone, AddedWriter, AddedShare: Boolean;
+
+function Attributes(Path: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
 
 function HasService: Boolean;
 begin
@@ -130,7 +137,14 @@ begin
   if (RegisteredPath(SourceFilter) = '') <> (RegisteredPath(SinkFilter) = '') then begin
     Result := 'Incomplete x64 TSMemoryShare registration. Repair the existing filters first.'; Exit;
   end;
-  if not DirExists(Root) then begin
+  if DirExists(Root) then begin
+    if (Attributes(Root) and $400) <> 0 then begin
+      Result := 'The service data folder cannot be a link or junction.'; Exit;
+    end;
+    if not HasService and not RegValueExists(HKLM64, 'Software\TVSPWindows', 'RetainedProfile') then begin
+      Result := 'An existing data folder has no matching installation. Back up and move ' + Root + ' before installing.'; Exit;
+    end;
+  end else begin
     if not CreateDir(Root) or not Exec(ExpandConstant('{sys}\icacls.exe'),
       '"' + Root + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F',
       '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then begin
@@ -158,6 +172,7 @@ begin
   end;
   if not Control('start TVSPWindows') or not WaitState('Running') then
     RaiseException('Cannot start TVSPWindows. Check port 8421 and the Windows event log.');
+  RegWriteDWordValue(HKLM64, 'Software\TVSPWindows', 'RetainedProfile', 1);
   SetupDone := True;
 end;
 

@@ -18,7 +18,7 @@ struct TrayPower {
             return phase=!mode?Disabled:active<0?Offline:protectedCapture(active,minutes)?Recording:
                 other?OtherRecorder:WrongPlan;
         }
-        if(!deadline)deadline=now+interval;
+        if(phase!=Warn && !deadline)deadline=now+interval;
         if(phase!=Warn && now<deadline){
             remaining=static_cast<int>(deadline-now);
             return phase=Counting;

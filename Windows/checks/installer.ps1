@@ -21,6 +21,7 @@ function Invoke-SetupTest([string]$binary,[string]$step) {
     $log = "$env:RUNNER_TEMP\$step.log"
     $proc=Start-Process $binary -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$log`"" -Wait -PassThru
     if ($proc.ExitCode) {
+        Select-String -Path $log -Pattern "error|failed|exception|cannot"
         Get-Content $log -Tail 32
         throw "$step failed ($($proc.ExitCode))"
     }
@@ -41,6 +42,42 @@ if ((Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Upgrade changed ke
 Invoke-SetupTest "$app\unins000.exe" 'uninstall'
 if ((Get-Service TVSPWindows -ErrorAction SilentlyContinue) -or (Test-Path "$app\TVSchedulerPro.exe")) { throw 'Incomplete uninstall' }
 if (!(Test-Path "$root\keep.txt") -or (Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Uninstall altered data' }
+# Stand in for a prior recorder with both x64 filters registered outside {app}.
+$filters=@{
+    'FileWriter.ax'=@('{F29F52D4-7C92-4B7C-B8AC-479767AFDF7C}')
+    'TSMemoryShare.ax'=@('{92FE2AAA-262B-4C9B-A204-7BE9C1067A3C}','{A1E74C38-7A02-459A-9EE4-1597AE1849A8}')
+}
+function Check-Filters([bool]$external) {
+    foreach ($file in $filters.Keys) {
+        foreach ($id in $filters[$file]) {
+            $keyPath="HKLM:\SOFTWARE\Classes\CLSID\$id\InprocServer32"
+            if (!$external) {
+                if (Test-Path $keyPath) { throw "Filter left registered $file" }
+            } elseif ((Get-Item $keyPath).GetValue('') -ne (Resolve-Path "dist\win\$file").Path) {
+                throw "Changed external registration $file"
+            }
+        }
+    }
+}
+Check-Filters $false
+foreach ($file in $filters.Keys) {
+    $path=(Resolve-Path "dist\win\$file").Path
+    if ((Start-Process regsvr32.exe -ArgumentList "/s `"$path`"" -Wait -PassThru).ExitCode) { throw "Cannot register $file" }
+}
+Invoke-SetupTest $setup 'side-by-side'
+Confirm-Recorder
+Check-Filters $true
+foreach ($arg in '-unregister','-register') {
+    & "$app\TVSchedulerPro.exe" $arg
+    if ($LASTEXITCODE -or (Get-ItemPropertyValue HKCU:\Software\TVSPWindows\Tray SkipStartup) -ne [int]($arg -eq '-unregister')) { throw "Startup toggle failed $arg" }
+}
+Invoke-SetupTest "$app\unins000.exe" 'remove-side-by-side'
+Check-Filters $true
+foreach ($file in $filters.Keys) {
+    $path=(Resolve-Path "dist\win\$file").Path
+    if ((Start-Process regsvr32.exe -ArgumentList "/u /s `"$path`"" -Wait -PassThru).ExitCode) { throw "Cannot unregister $file" }
+}
+Write-Host 'Startup commands and external x64 registration preservation passed'
 Move-Item -LiteralPath $root -Destination "$root-installer-$env:GITHUB_RUN_ID"
 Move-Item -LiteralPath $old -Destination $root
 Write-Host 'Installer, service, startup shortcut, upgrade, uninstall and retained data passed'

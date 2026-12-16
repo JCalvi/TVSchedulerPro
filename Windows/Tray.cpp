@@ -22,7 +22,7 @@ constexpr UINT callback=WM_APP+10;
 std::atomic<int> port{8421},active{-1},minutes{-1},failures{0};
 NOTIFYICONDATAW icon={};
 UINT restart;
-bool installed=false,keepAwake=false,block=false;
+bool disableStartup=false,installed=false,keepAwake=false,block=false;
 int last=-1,errors=-1;
 DWORD click=1,twice=1;
 HICON images[36]={};
@@ -56,7 +56,7 @@ LRESULT CALLBACK prompt(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         resetClock();return 0;
     }
     if(msg==WM_COMMAND && LOWORD(wp)==IDNO){
-        timer.deadline=1; // Revalidate on next timer tick.
+        timer.deadline=0; // Revalidate on next timer tick.
         return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);
@@ -186,7 +186,10 @@ void command(HWND w,UINT id) {
         case 5:open(L"/servlet/ApplyTransformRes?xml=null&xsl=kb-root");break;
         case 6:open(L"/settings.html");break;
         case 7:ShellExecuteW(w,L"open",L"services.msc",nullptr,nullptr,SW_SHOWNORMAL);break;
-        case 8:DestroyWindow(w);break;
+        case 8:
+            disableStartup=MessageBoxW(w,L"Stop the Windows tray from loading when you sign in? The recorder will keep running.",
+                title,MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
+            DestroyWindow(w);break;
         case 9:{
             wchar_t exe[32768];
             GetModuleFileNameW(nullptr,exe,32768);
@@ -236,7 +239,7 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM a,LPARAM b){
             if(a==PBT_APMSUSPEND || a==PBT_APMRESUMEAUTOMATIC || a==PBT_APMRESUMESUSPEND){
                 resetClock();refreshed=0;
             }
-            if(a==PBT_APMQUERYSUSPEND && block)return BROADCAST_QUERY_DENY;
+            if(a==PBT_APMQUERYSUSPEND && block){PostMessageW(w,WM_APP+11,0,0);return BROADCAST_QUERY_DENY;}
             return TRUE;
         case callback:
             if(b==WM_RBUTTONUP)menu(w);
@@ -245,7 +248,10 @@ LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM a,LPARAM b){
             return 0;
         case WM_QUERYENDSESSION:
             show(w);
-            return b!=0 || !block;
+            if(!b && block){PostMessageW(w,WM_APP+11,0,0);return FALSE;}
+            return TRUE;
+        case WM_APP+11:
+            MessageBoxW(w,L"Capture in progress or due within 10 minutes.",L"TV Scheduler Pro Windows - Power Action Denied",MB_ICONINFORMATION);return 0;
         case WM_DESTROY:
             Shell_NotifyIconW(NIM_DELETE,&icon);
             if(block)ShutdownBlockReasonDestroy(w);
@@ -311,7 +317,7 @@ extern "C" int RunTray(){
     MSG msg;
     while(GetMessageW(&msg,nullptr,0,0)>0){if(warningWindow && IsDialogMessageW(warningWindow,&msg))continue;TranslateMessage(&msg);DispatchMessageW(&msg);}
     for(auto h:images)if(h)DestroyIcon(h);
-    return 0;
+    return disableStartup?2:0;
 }
 
 extern "C" int CopyKey(const wchar_t* key){
@@ -337,4 +343,14 @@ extern "C" int CopyKey(const wchar_t* key){
     if(owner)DestroyWindow(owner);
     if(!success)MessageBoxW(nullptr,L"Unable to copy the access key.",title,MB_ICONERROR);
     return success?0:1;
+}
+
+extern "C" int TrayShortcut(int p,int config){
+    if(!p){
+        MessageBoxW(nullptr,L"Service not running.",title,MB_ICONWARNING);
+        return 1;
+    }
+    port=p;
+    open(config?L"/config.html":L"/");
+    return 0;
 }

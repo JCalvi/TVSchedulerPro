@@ -6,7 +6,10 @@ using System.Xml;
 
 #if NATIVE_PREVIEW
 if(args is ["--copy-key"]) { Environment.ExitCode=Tray.CopyAccessKey(); return; }
-if(args is ["--tray"]) { Environment.ExitCode=Tray.Run(); return; }
+if(args is ["-register" or "-unregister"]) { Environment.ExitCode=Tray.Register(args[0]=="-register"); return; }
+if(args is ["-open_home" or "-open_config"]) { Environment.ExitCode=await Tray.Shortcut(args[0]=="-open_config"); return; }
+if(args is ["--tray","--startup"] && !Tray.StartAtLogin)return;
+if(args is ["--tray"] or ["--tray","--startup"]) { Environment.ExitCode=Tray.Run(); return; }
 #endif
 if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }

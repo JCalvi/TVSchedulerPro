@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using Microsoft.Win32;
 
 static class Tray
 {
@@ -46,6 +47,40 @@ static class Tray
         }
     }
 
+    static async Task<byte[]> ReadStatus(CancellationToken stop)
+    {
+        using var client=new NamedPipeClientStream(".",StatusPipe,PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Anonymous);
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(2000);
+        await client.ConnectAsync(800,timeout.Token);
+        var data=new byte[16];
+        await client.ReadExactlyAsync(data,timeout.Token);
+        var current=BitConverter.ToInt32(data);
+        if(current<1||current>65535)throw new IOException();
+        return data;
+    }
+
+    [DllImport("NativeServices")] static extern int TrayShortcut(int port,int config);
+    public static async Task<int> Shortcut(bool config)
+    {
+        int port=0;
+        try { port=BitConverter.ToInt32(await ReadStatus(CancellationToken.None)); }
+        catch(Exception e) when(e is IOException or TimeoutException or OperationCanceledException or UnauthorizedAccessException) { }
+        return TrayShortcut(port,config?1:0);
+    }
+
+    public static bool StartAtLogin => Registry.GetValue(@"HKEY_CURRENT_USER\Software\TVSPWindows\Tray","SkipStartup",0) is not 1;
+    public static int Register(bool enabled)
+    {
+        using var run=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        var common=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),"TV Scheduler Pro Windows.lnk");
+        if(enabled && !File.Exists(common))
+            run.SetValue("TVSPWindows",$"\"{Environment.ProcessPath}\" --tray --startup");
+        else run.DeleteValue("TVSPWindows",false);
+        Registry.SetValue(@"HKEY_CURRENT_USER\Software\TVSPWindows\Tray","SkipStartup",enabled?0:1);
+        return 0;
+    }
+
     static async Task Monitor(CancellationToken stop)
     {
         int port=8421;
@@ -55,14 +90,8 @@ static class Tray
         {
             try
             {
-                using var client=new NamedPipeClientStream(".",StatusPipe,PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Anonymous);
-                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);
-                timeout.CancelAfter(2000);
-                await client.ConnectAsync(800,timeout.Token);
-                var data=new byte[16];
-                await client.ReadExactlyAsync(data,timeout.Token);
-                var current=BitConverter.ToInt32(data);
-                if(current<1||current>65535)throw new IOException();
+                var data=await ReadStatus(stop);
+                int current=BitConverter.ToInt32(data);
                 if(port!=current)
                 {
                     port=current;
@@ -114,7 +143,7 @@ static class Tray
         if(!started)return 0;
         using var stop=new CancellationTokenSource();
         _=Task.Run(()=>Monitor(stop.Token));
-        try {return RunTray();}
+        try {int result=RunTray();return result==2?Register(false):result;}
         finally {stop.Cancel();mutex.ReleaseMutex();}
     }
 }

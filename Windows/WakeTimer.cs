@@ -20,11 +20,10 @@ sealed class WakeTimer(ILogger logger) : IDisposable
         var next=state.Jobs.Where(j=>j.Pending && j.Start>now).Select(j=>(DateTimeOffset?)j.Start).Min();
         int seconds=Math.Clamp(state.Int("schedule.wake.system",120),0,3600);
         if(handle.IsInvalid || next==armed&&seconds==lead) return;
-        lead=seconds;
         if(next==null) CancelWaitableTimer(handle);
         else
         {
-            var wake=next.Value.AddSeconds(-lead);
+            var wake=next.Value.AddSeconds(-seconds);
             var due=(wake>now?wake:next.Value).UtcDateTime.ToFileTimeUtc();
             if(!SetWaitableTimer(handle,ref due,0,IntPtr.Zero,IntPtr.Zero,true))
             {
@@ -32,6 +31,7 @@ sealed class WakeTimer(ILogger logger) : IDisposable
                 return;
             }
         }
+        lead=seconds;
         armed=next;
     }
     public void Dispose()=>handle.Dispose();
