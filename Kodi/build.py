@@ -17,7 +17,7 @@ def main():
     checkout(work/'json','nlohmann/json','9cca280a4d0ccf0c08f47a99aa71d1b0e52f8d03','single_include')
     sdk=work/'sdk/xbmc/addons/kodi-dev-kit/include'
     run('cmake','-S',root,'-B',work/'build','-G','Visual Studio 17 2022','-A','x64',
-        '-DKODI_INCLUDE='+str(sdk),'-DJSON_INCLUDE='+str(work/'json/single_include'))
+        '-DKODI_MAJOR='+kodi,'-DKODI_INCLUDE='+str(sdk),'-DJSON_INCLUDE='+str(work/'json/single_include'))
     run('cmake','--build',work/'build','--config','Release')
     addon=work/'pvr.tvschedulerpro';addon.mkdir()
     shutil.copyfile(work/'build/Release/pvr.tvschedulerpro.dll',addon/'pvr.tvschedulerpro.dll')

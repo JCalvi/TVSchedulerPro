@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <windows.h>
 #include <winhttp.h>
+#pragma warning(push)
+#pragma warning(disable:4996) // Legacy CRT calls in the pinned Kodi headers only.
 #include <kodi/AddonBase.h>
 #include <kodi/Filesystem.h>
 #include <kodi/addon-instance/PVR.h>
+#pragma warning(pop)
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <limits>
 #include <mutex>
+#include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -25,8 +30,8 @@ std::wstring Wide(const std::string& s) {
   return std::wstring(s.begin(),s.end()); // all HTTP control fields below are ASCII
 }
 struct Connection {
-  int port=kodi::GetSettingInt("port",8421);
-  std::string key=kodi::GetSettingString("access_key");
+  int port=kodi::addon::GetSettingInt("port",8421);
+  std::string key=kodi::addon::GetSettingString("access_key");
   void Validate() const {
     if(port<1||port>65535||key.size()<32||key.size()>256||
        key.find_first_not_of("0123456789abcdefABCDEF")!=std::string::npos)
@@ -70,8 +75,24 @@ template<class F> PVR_ERROR Guard(F f) {
 }
 }
 class Client final:public CInstancePVRClient {
-  kodi::vfs::CFile stream;
   std::mutex streamMutex;
+#ifdef TVSP_KODI22
+  std::map<int64_t,std::unique_ptr<kodi::vfs::CFile>> streams;
+  int64_t nextStream=1;
+#else
+  std::unique_ptr<kodi::vfs::CFile> stream;
+#endif
+  static std::unique_ptr<kodi::vfs::CFile> OpenRecording(const PVRRecording& r) {
+    Connection c;c.Validate();auto id=r.GetRecordingId();
+    if(id.size()!=36||id.find_first_not_of("0123456789abcdefABCDEF-")!=std::string::npos)return {};
+    auto file=std::make_unique<kodi::vfs::CFile>();
+    if(!file->CURLCreate("http://127.0.0.1:"+std::to_string(c.port)+"/api/pvr/v1/recordings/"+id+"/stream")||
+       !file->CURLAddOption(ADDON_CURL_OPTION_HEADER,"X-TVSP",c.key)||!file->CURLOpen())return {};
+    return file;
+  }
+  static int ReadRecording(kodi::vfs::CFile& f,unsigned char* b,unsigned int n) {
+    return static_cast<int>(f.Read(b,std::min(n,static_cast<unsigned int>(std::numeric_limits<int>::max()))));
+  }
 public:
   explicit Client(const IInstanceInfo& instance):CInstancePVRClient(instance){}
   PVR_ERROR GetCapabilities(PVRCapabilities& c) override {
@@ -142,28 +163,44 @@ public:
       r.SetChannelUid(row.at("channelId").get<int>());result.Add(r);
     }});
   }
-  bool OpenRecordedStream(const PVRRecording& r) override {
+#ifdef TVSP_KODI22
+  bool OpenRecordedStream(const PVRRecording& r,int64_t& id) override {
     std::lock_guard<std::mutex> guard(streamMutex);
-    try{
-      Connection c;c.Validate();auto id=r.GetRecordingId();
-      if(id.size()!=36||id.find_first_not_of("0123456789abcdefABCDEF-")!=std::string::npos)return false;
-      stream.Close();
-      return stream.CURLCreate("http://127.0.0.1:"+std::to_string(c.port)+"/api/pvr/v1/recordings/"+id+"/stream")&&
-        stream.CURLAddOption(ADDON_CURL_OPTION_HEADER,"X-TVSP",c.key)&&stream.CURLOpen();
+    try {
+      if(streams.size()>=8||nextStream==std::numeric_limits<int64_t>::max())return false;
+      auto f=OpenRecording(r);if(!f)return false;
+      id=nextStream++;streams.emplace(id,std::move(f));return true;
     }catch(const std::exception&){return false;}
   }
-  int ReadRecordedStream(unsigned char* b,unsigned int n) override {
+  int ReadRecordedStream(int64_t id,unsigned char* b,unsigned int n) override {
+    std::lock_guard<std::mutex> guard(streamMutex);auto it=streams.find(id);
+    return it==streams.end()?-1:ReadRecording(*it->second,b,n);
+  }
+  int64_t SeekRecordedStream(int64_t id,int64_t position,int whence) override {
+    std::lock_guard<std::mutex> guard(streamMutex);auto it=streams.find(id);
+    return it==streams.end()?-1:it->second->Seek(position,whence);
+  }
+  int64_t LengthRecordedStream(int64_t id) override {
+    std::lock_guard<std::mutex> guard(streamMutex);auto it=streams.find(id);
+    return it==streams.end()?-1:it->second->GetLength();
+  }
+  void CloseRecordedStream(int64_t id) override {std::lock_guard<std::mutex> guard(streamMutex);streams.erase(id);}
+#else
+  bool OpenRecordedStream(const PVRRecording& r) override {
     std::lock_guard<std::mutex> guard(streamMutex);
-    auto count=stream.Read(b,std::min(n,static_cast<unsigned int>(std::numeric_limits<int>::max())));
-    return static_cast<int>(count);
+    try {stream=OpenRecording(r);return stream!=nullptr;}catch(const std::exception&){stream.reset();return false;}
+  }
+  int ReadRecordedStream(unsigned char* b,unsigned int n) override {
+    std::lock_guard<std::mutex> guard(streamMutex);return stream?ReadRecording(*stream,b,n):-1;
   }
   int64_t SeekRecordedStream(int64_t position,int whence) override {
-    std::lock_guard<std::mutex> guard(streamMutex);return stream.Seek(position,whence);
+    std::lock_guard<std::mutex> guard(streamMutex);return stream?stream->Seek(position,whence):-1;
   }
   int64_t LengthRecordedStream() override {
-    std::lock_guard<std::mutex> guard(streamMutex);return stream.GetLength();
+    std::lock_guard<std::mutex> guard(streamMutex);return stream?stream->GetLength():-1;
   }
-  void CloseRecordedStream() override{std::lock_guard<std::mutex> guard(streamMutex);stream.Close();}
+  void CloseRecordedStream() override{std::lock_guard<std::mutex> guard(streamMutex);stream.reset();}
+#endif
 };
 class Addon final:public CAddonBase {
 public:
