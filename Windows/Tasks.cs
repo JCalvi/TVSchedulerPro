@@ -154,7 +154,9 @@ sealed partial class Classic
             case "08":
                 var fields=Hooks.Select(h=>(h.tag,(object?)TaskSelect(h.key))).ToList();
                 fields.Add(("taskList",string.Concat(s.Tasks.Select(p=>Row(p.Value.Enabled?"Yes":"No",H(p.Key),p.Value.Remove?"Yes":"No",H(p.Value.Delay),H(p.Value.Command),
-                    $"<a href='?action=22&amp;name={U(p.Key)}'>Edit</a> <a href='?action=run&amp;name={U(p.Key)}'>Run</a> <a href='?action=10&amp;name={U(p.Key)}'>Delete</a>")))));
+                    "<span class='rowActions'>"+Icon("?action=22&name="+U(p.Key),"edit","Edit task",24,p.Key)+
+                    Icon("?action=run&name="+U(p.Key),"RunTask","Run task",24,p.Key)+
+                    Icon("?action=10&name="+U(p.Key),"delete","Delete task",24,p.Key)+"</span>")))));
                 return Html(Template("TaskList",fields.ToArray()));
             case "09":case "10":case "23":
                 return Change(Action=="09"?edit:"?action=08",()=>store.Update(x=>{

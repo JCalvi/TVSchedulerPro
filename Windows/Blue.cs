@@ -24,9 +24,7 @@ sealed partial class Classic
         var state=S;
         var now=DateTimeOffset.Now;
         var jobs=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
-        var body=new StringBuilder("<div class='bar'><h1>System Status</h1><div class='flex'>");
-        body.Append(Tool(Auto+"?action=36","auto_add","Watch List")).Append(Tool(Epg+"?action=now","now_next","Now & Next"))
-            .Append(Tool(Epg+"?action=12&scrollto=-1","epg","Show EPG","primary")).Append("</div></div>");
+        var body=new StringBuilder("<h1>System Status</h1>");
         body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
         body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
         body.Append("<section>").Append(Band("ManageFiles","Free Space"));
@@ -48,7 +46,7 @@ sealed partial class Classic
         var channels=state.Mapping.Values.Concat(state.Channels.Keys).Distinct().Where(state.Channels.ContainsKey);
         var timers=state.Jobs.Where(j=>j.Pending).ToLookup(j=>j.Show.Channel);
         var body=new StringBuilder("<div class='bar'><h1>Now &amp; Next</h1><div class='flex'>");
-        body.Append(Tool(Epg+"?action=now","reload","Refresh")).Append(Tool(Epg+"?action=12&scrollto=-1","epg","Show EPG","primary"));
+        body.Append(Tool(Epg+"?action=now","reload","Refresh"));
         body.Append("</div></div><section id='nowNext'>").Append(Band("now_next","On TV · "+When(now)));
         body.Append("<div class='pair labels'><b>Channel</b><b>Now</b><b>Next</b></div>");
         string Cell(Show? p,bool live)

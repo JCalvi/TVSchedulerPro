@@ -271,3 +271,43 @@ body.guide{height:100vh;min-height:0}
   .pair>*{padding:8px}
   .signin td,.signin tr{display:block;overflow-wrap:anywhere}
 }
+
+/* Shared desktop actions */
+@media(min-width:1181px){nav>a{padding-inline:8px}}
+.pageBack{display:flex;width:min(1170px,94%);margin:15px auto -5px;align-items:center;gap:6px;color:var(--ink);font-weight:600}
+.pageBack::before{content:"←";font-size:20px;line-height:1}
+.guide .pageBack{margin:6px auto}
+img.blueIcon{vertical-align:middle;object-fit:contain}
+.rowActions{display:inline-grid;grid-auto-flow:column;grid-auto-columns:32px;align-items:center;vertical-align:middle}
+.rowActions a,a:has(>img.blueIcon:only-child):not(nav a,.tool){display:inline-flex;justify-content:center;align-items:center;min-height:32px;min-width:32px;border-radius:7px}
+.rowActions a:hover,a:has(>img.blueIcon:only-child):not(nav a,.tool):hover{background:var(--hover)}
+.rowActions img{margin:0}
+.dataList table,.pathHelp table{min-width:0}
+.dataList :is(th,td),.pathHelp td{white-space:normal;overflow-wrap:anywhere}
+.dataList th:has(+th:last-child){width:38%}
+.dataList th:last-child:has(.rowActions),.dataList:has(.rowActions) th:last-child{width:168px}
+.pathHelp td,.dataList:not(:has(.rowActions)) :is(th,td){text-align:left}
+.spaceSettings label,.spaceSettings>div{display:grid;grid-template-columns:245px minmax(150px,265px) auto;align-items:center;gap:12px;margin:8px 0}
+.spaceSettings input[type=checkbox]{justify-self:start;margin:0;width:18px;height:18px}
+.spaceSettings>div input{grid-column:2;justify-self:start}
+.spaceSettings small{color:var(--soft);font-size:14px}
+.spaceSettings select,.spaceSettings input,.mapForm select{min-width:0;max-width:100%}
+.mapForm,.dataList form{align-items:end;flex-wrap:wrap}
+.mapForm label{display:grid;gap:6px;min-width:0;flex:1 1 230px}
+.dataList form label{align-self:center}
+#pattern{flex:1 1 260px;min-width:0}
+.helpPage{padding:14px;min-height:0;height:auto;overflow:auto}
+.helpPage>center{width:100%;padding:16px;background:var(--paper);border-radius:12px}
+.helpPage table{width:100%!important;table-layout:fixed}
+.helpPage td,.helpPage .pageTitle{font:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere;color:var(--ink)}
+.helpPage img{max-width:100%;height:auto}
+.helpPage pre{white-space:pre-wrap}
+@media(max-width:700px){
+  .spaceSettings label,.spaceSettings>div{grid-template-columns:1fr auto}
+  .spaceSettings label span{grid-column:1/-1}
+  .spaceSettings>div input{grid-column:1}
+  .spaceSettings label:has(input[type=checkbox]){display:flex;justify-content:space-between}
+  .spaceSettings label:has(input[type=checkbox]) small{display:none}
+  .dataList td{max-width:100%}
+  .mapForm label{max-width:100%}
+}

@@ -131,21 +131,13 @@ sealed partial class Classic
                 var item=Current();
                 return Change(Details(item),()=>store.Update(s=>s.ToggleIgnored(item)));
             case "03":if(!post) return Change("/",()=>{}); await guide.Fetch(); return Html(GuideReport());
-            case "04":
-                return Html(Template("epg-mapping",("channelmap",string.Concat(S.Mapping.Select((k,i)=>Row(H(k.Value),H(k.Key),
-                    Icon(Epg+"?action=07&id="+i,"delete","Delete")+" "+Icon(Epg+"?action=24&id="+i+"&dir=0","up01","Up",7)+" "+
-                    Icon(Epg+"?action=24&id="+i+"&dir=1","down01","Down",7))))),
-                    ("wsChannels",Options(S.Channels.Keys.Order())),("epgChannels",Options(guide.Ids.Order())),("warning",H(guide.Error))).Replace("method=\"GET\"","method=\"POST\""));
+            case "04":return Html(MappingPage());
             case "05":case "07":case "24":
                 return Change(Epg+"?action=04",()=>{
                     store.Update(s=>{
                         var map=new Dictionary<string,string>(s.Mapping);
                         if(Action=="05")
-                        {
-                            if(!s.Channels.ContainsKey(Q("wsChannel")) || !guide.Ids.Contains(Q("epgChannel")))
-                                throw new InvalidDataException("Select both channels.");
-                            map[Q("epgChannel")]=Q("wsChannel");
-                        }
+                            map=SaveMapping(s,guide.Ids,Q("original"),Q("previous"),Q("epgChannel"),Q("wsChannel"));
                         else
                         {
                             var list=map.ToList();

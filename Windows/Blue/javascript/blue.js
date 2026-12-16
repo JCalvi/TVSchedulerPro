@@ -19,14 +19,16 @@
     ['Schedules','schedule','/servlet/ScheduleDataRes'],
     ['Now & Next','now_next','/servlet/EpgDataRes?action=now'],
     ['Guide','epg','/servlet/EpgDataRes?action=12&scrollto=-1'],
-    ['Search','search','/servlet/EpgDataRes?action=22']
+    ['Search','search','/servlet/EpgDataRes?action=22'],
+    ['Watch List','auto_add','/servlet/EpgAutoAddDataRes?action=36']
   ]
   if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
     path.endsWith('/EpgDataRes') && action === 'now' ? 2 :
     guide || path.endsWith('/EpgDataRes') && action === '06' ? 3 :
     path.endsWith('/EpgDataRes') && action === '22' ? 4 :
-    path.endsWith('/FileManagementDataRes') ? 5 : 6
+    path.endsWith('/EpgAutoAddDataRes') && ['36','33'].includes(action) ? 5 :
+    path.endsWith('/FileManagementDataRes') ? 6 : 7
 
   // Keep the original forms in place. Reparenting legacy table forms can break
   // the association between controls and their submit buttons.
@@ -124,7 +126,37 @@
       <select aria-label="Colour scheme"><option value="">Daylight</option>
       <option value="blue">V299 Blue</option><option value="dark">Midnight</option></select></div>`)
     head.after(nav)
+    if(path!=='/'){
+      const old=Array.from(document.querySelectorAll('a[href]')).find(a=>
+        a.querySelector('img[src="/images/back.png"]') && a.origin===location.origin && !a.querySelector('table,form'))
+      let parent=active===7 && !settings ? '/settings.html' : '/'
+      if(active===1 && path+location.search!==pages[1][2])parent=pages[1][2]
+      if(active===5 && action==='33')parent=pages[5][2]
+      if(path.endsWith('/SystemDataRes')){
+        const target={'31':'27','40':'','22':'08','43':'41'}[action]
+        if(target!==undefined)parent=path+(target?'?action='+target:'')
+      }
+      if(path.endsWith('/EpgDataRes') && action==='04' && new URLSearchParams(location.search).has('edit'))parent=path+'?action=04'
+      const back=document.createElement('a')
+      back.className='pageBack'
+      back.href=old?.href || parent
+      back.textContent=old?.textContent.trim() || 'Back'
+      old?.remove()
+      nav.after(back)
+    }
   } else head.querySelector('.live').remove()
+  for(const img of document.images){
+    const match=/^\/images\/(add|up01|down01|now_next)\.png$/i.exec(img.getAttribute('src'))
+    if(!match)continue
+    img.src='/images/blue-'+match[1].toLowerCase()+'.svg'
+    img.width=img.height=23
+    img.classList.add('blueIcon')
+  }
+  window.showHelp=name=>{
+    const width=Math.min(screen.availWidth-24,680), height=Math.min(screen.availHeight-90,560)
+    window.open('/docs/popup/'+encodeURIComponent(name)+'.html','help_popup',
+      `width=${width},height=${height},scrollbars=yes,resizable=yes`)?.focus()
+  }
   const density=nav.querySelector('button'), scheme=nav.querySelector('select')
   function preferences(){
     let colour='',compact=false

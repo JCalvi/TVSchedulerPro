@@ -71,17 +71,49 @@ sealed partial class Classic
         var example=new Show("Chan10","My Program",now,now.AddHours(1),"","Category","Sub Name");
         string RowsFor(string[] items,string action)=>string.Concat(items.Select((p,i)=>{
             string Link(string op,string image,int size)=>Icon(Sys+$"?action={action}&i={i}&op={op}",image,op,size,p);
-            const string blank="<img src='/images/blank.gif' alt='' width='7' height='7'>";
+            const string blank="<span></span>";
             var buttons=items.Length<2?"":Link("Remove","delete",24)+" "+
-                (i>0?Link("Up","up01",7):blank)+" "+(i+1<items.Length?Link("Down","down01",7):blank);
+                (i>0?Link("Up","up01",24):blank)+" "+(i+1<items.Length?Link("Down","down01",24):blank);
             var detail=action=="28"?CaptureSpace(p):State.ExpandPattern(p,example);
-            return $"<tr><td nowrap>{H(p)}</td><td nowrap>{H(detail)}</td><td nowrap width='50'>{buttons}</td></tr>";
+            return $"<tr><td>{H(p)}</td><td>{H(detail)}</td><td><span class='rowActions'>{buttons}</span></td></tr>";
         }));
-        if(Action=="27") return Html(Template("CapturePaths",("title","Capture Paths"),("capturePaths",RowsFor(s.Paths,"28")),
-            ("fileNamePatterns",RowsFor(s.Patterns,"30")),("minSpaceSoft",s.Int("capture.minspacesoft",500)),("minSpaceHard",s.Int("capture.minspacehard",100)),
-            ("DeleteToFreeSpace",Checked(s.On("capture.deletetofreespace"))),("IncludeThisCapture",Checked(s.On("capture.includecalculatedusage"))),
-            ("AverageDataRate",s.Int("capture.averagedatarate",6000000)),("AutoSelectType",Option("0","Most Free Space",!s.On("capture.autoselectmethod"))+Option("1","First With Enough Space",s.On("capture.autoselectmethod"))))
-            .Replace("openDetails('/servlet/SystemDataRes?action=31')","location.href='?action=31'"));
+        if(Action=="27")
+        {
+            string Setting(string label,string field,string units="")=>
+                $"<label><span>{label}</span>{field}<small>{units}</small></label>";
+            string Numeric(string key,int value,int min=0)=>
+                $"<input type='number' name='{key}' value='{value}' min='{min}' max='2147483647' required>";
+            string Check(string key,bool value)=>$"<input type='checkbox' name='{key}' value='1' {Checked(value)}>";
+            bool first=s.On("capture.autoselectmethod");
+            var method="<select name='AutoSelectType'>"+Option("0","Most Free Space",!first)+Option("1","First With Enough Space",first)+"</select>";
+            var body=$"""
+                <div class="bar"><h1>Paths and Names</h1>{Tool(Sys+"?action=31","add","Add Path","primary")}</div>
+                <section class="dataList">{Band("ManageFiles","Capture Paths")}
+                <table><thead><tr><th>Folder</th><th>Available space</th><th>Actions</th></tr></thead>
+                <tbody>{RowsFor(s.Paths,"28")}</tbody></table></section>
+                <section>{Band("settings","Multiple Path Settings")}
+                <form class="spaceSettings pad" action="?action=35" method="post">
+                {Setting("Minimum free space (soft)",Numeric("minSpaceSoft",s.Int("capture.minspacesoft",500)),"MB")}
+                {Setting("Minimum free space (hard)",Numeric("minSpaceHard",s.Int("capture.minspacehard",100)),"MB")}
+                {Setting("Delete to free space",Check("DeleteToFreeSpace",s.On("capture.deletetofreespace")))}
+                {Setting("AutoSelect type",method)}
+                {Setting("Include proposed capture",Check("IncludeThisCapture",s.On("capture.includecalculatedusage")))}
+                {Setting("Capture data rate",Numeric("AverageDataRate",s.Int("capture.averagedatarate",6000000),1),"bits per second")}
+                <div><input class="primary" type="submit" value="Update"></div>
+                </form></section>
+                <section class="dataList">{Band("edit","File Name Patterns")}
+                <table><thead><tr><th>Pattern</th><th>Example</th><th>Actions</th></tr></thead>
+                <tbody>{RowsFor(s.Patterns,"30")}</tbody></table>
+                <form class="pad flex" name="newPattern" action="?action=29" method="post">
+                <label for="pattern">Add new pattern</label><input id="pattern" name="pattern" required><input class="primary" type="submit" value="Add">
+                </form></section>
+                """;
+            var help=Raw("templates/CapturePaths");
+            int start=help.IndexOf("<strong>Capture Paths</strong>",StringComparison.Ordinal);
+            int end=help.LastIndexOf("</table>",StringComparison.Ordinal);
+            if(start>=0 && end>start)body+="<section><details><summary>Path settings and filename codes</summary><div class='pad pathHelp'><table><tr><td>"+help[start..end]+"</table></div></details></section>";
+            return Html(Screen("Paths and Names",body));
+        }
         if(Action=="31"&&!post) return Html(CaptureBrowser());
         return Change(Sys+"?action=27",()=>store.Update(x=>{
             if(Action=="35") return x.SetOptions(("capture.minspacesoft",Number("minSpaceSoft",0,int.MaxValue).ToString()),
@@ -92,6 +124,7 @@ sealed partial class Classic
             if(Action is "31" or "29")
             {
                 var v=Q(path?"path":"pattern").Trim();
+                if(!path && v.IndexOfAny([':', '*', '?', '"', '<', '>', '|'])>=0)throw new InvalidDataException("Invalid filename pattern.");
                 if(v==""||v.Contains(';')||list.Contains(v,StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException("Enter a unique value.");
                 if(path)
                 {

@@ -47,6 +47,11 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         if(path!="/favicon.ico" && !Regex.IsMatch(path,@"^/(?:images|css|javascript|docs|themes/[A-Za-z0-9_-]+/(?:css|images|javascript))/[a-zA-Z0-9_+ ./-]+$")) return null;
         if(path.Contains("..") || !Types.TryGetContentType(path,out var type)) return null;
         var file=Path.Combine(Root,path[1..]);
+        if(path.StartsWith("/docs/popup/",StringComparison.OrdinalIgnoreCase) && type=="text/html" && File.Exists(file))
+        {
+            const string styles="<meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/css/blue.css'><script defer src='/javascript/help.js'></script>";
+            return Results.Content(File.ReadAllText(file).Replace("</head>",styles+"</head>",StringComparison.OrdinalIgnoreCase),"text/html");
+        }
         return File.Exists(file) ? Results.File(file,type) : null;
     }
     public static string LoginPage(bool auth)=>Login.Replace("<!--credentials-->",auth?
@@ -78,6 +83,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
+        if(name=="templates/CardSetup")html=html.Replace("Click the green","Click the");
         if(name is "templates/epg-matchListEdit" or "templates/epg-matchListEditText")
             html=html.Replace("method=\"GET\"","method=\"POST\"").Replace("value\"\"","value=\"\"");
         if(name=="settings" || name.StartsWith("templates/"))

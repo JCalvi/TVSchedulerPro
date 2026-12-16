@@ -118,6 +118,7 @@ sealed partial class Classic
             }));
         }
         var dir=Q("path",Q("dir"));
+        if(dir=="" && roots.Length==1 && !Flag("locations") && Directory.Exists(roots[0]))dir=roots[0];
         string FolderLink(string folder,string title)=>$"<strong><a class='noUnder' href='{H(Location(folder))}'>{H(title)}</a></strong>";
         string Layout(string header,string rows)=>Template("FileList",("tableHeader",header),("fileList",rows));
         if(dir=="")
@@ -143,7 +144,7 @@ sealed partial class Classic
         var folder=new DirectoryInfo(dir);
         var full=Path.TrimEndingDirectorySeparator(folder.FullName);
         bool rootPath=roots.Contains(full,StringComparer.OrdinalIgnoreCase);
-        var back=rootPath?route:Location(folder.Parent?.FullName??"");
+        var back=rootPath?route+"?locations=1":Location(folder.Parent?.FullName??"");
         var choices=Option("newest","Newest first",sort=="newest")+Option("oldest","Oldest first",sort=="oldest")+
             Option("az","Name A–Z",sort=="az")+Option("za","Name Z–A",sort=="za");
         var header=$"""
@@ -191,6 +192,7 @@ sealed partial class Classic
         {
             case "01":return Results.Text($"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(S)}-{guide.Shows.GetHashCode()}-{DateTime.Now:yyyyMMddHHmm}");
             case "04":return Html(await Cards());
+            case "40":return Html(Producers(await recorder.Producers()));
             case "13":case "14":case "15":case "16":
                 var found=Action=="13"?await devices():new Dictionary<string,string>();
                 return Change(Sys+"?action=04",()=>store.Update(s=>{
@@ -218,7 +220,8 @@ sealed partial class Classic
                 .Replace("<br><br><br><br><br><br>",""));
             case "38" when post:return SaveBackup();
             case "39" when post:return await LoadBackup();
-            case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Computer",H(Environment.MachineName))+Row("Operating System",H(Environment.OSVersion))+Row("Architecture",H(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture))+Row("Processors",Environment.ProcessorCount.ToString())+Row("Memory in use",H(Environment.WorkingSet/1048576+" MB"))+Row("Guide entries",guide.Shows.Count.ToString())+Row("Guide error",H(guide.Error))+Row("Schedules",S.Jobs.Count.ToString())+Row("Recordings",S.Jobs.Count(Running).ToString())+Row("Archive",S.Archive.Count.ToString())+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>")));
+            case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Computer",H(Environment.MachineName))+Row("Operating System",H(Environment.OSVersion))+Row("Architecture",H(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture))+Row("Processors",Environment.ProcessorCount.ToString())+Row("Memory in use",H(Environment.WorkingSet/1048576+" MB"))+Row("Guide entries",guide.Shows.Count.ToString())+Row("Guide error",H(guide.Error))+Row("Schedules",S.Jobs.Count.ToString())+Row("Recordings",S.Jobs.Count(Running).ToString())+Row("Archive",S.Archive.Count.ToString())+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>"))
+                .Replace("<a class=\"noUnder\" href=\"/servlet/SystemDataRes?action=11\"><strong>Show Java Environment</strong></a><br>",""));
             default:return await OptionsPage();
         }
     }

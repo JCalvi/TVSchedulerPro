@@ -7,6 +7,7 @@ sealed class Graph : IAsyncDisposable
     readonly Process process;
     string stop = "";
     public string Share {get;private set;} = "";
+    public int Id=>process.Id;
     public bool Exited => process.HasExited;
     public bool Clean {get;private set;}
     public Guid? RecordingId;
@@ -120,6 +121,23 @@ class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     readonly Dictionary<(int,int),Feed> feeds=new();
     readonly Dictionary<Guid,Session> active=new();
     readonly SemaphoreSlim access=new(1);
+    internal record ProducerInfo(int Id,string Device,int Frequency,int Bandwidth,string Status,string[] Recordings);
+    internal async Task<ProducerInfo[]> Producers()
+    {
+        await access.WaitAsync();
+        try
+        {
+            var jobs=store.Current.Jobs.ToDictionary(j=>j.Id);
+            return feeds.Select(pair=>{
+                var feed=pair.Value;
+                var titles=active.Where(x=>x.Value.Feed==feed).Select(x=>
+                    jobs.TryGetValue(x.Key,out var j)?j.Show.Channel+" · "+j.Show.Title:x.Key.ToString()).ToArray();
+                return new ProducerInfo(feed.Producer.Id,feed.Tuner,pair.Key.Item1,pair.Key.Item2,
+                    feed.Producer.Exited?"Stopped":"Running",titles);
+            }).ToArray();
+        }
+        finally { access.Release(); }
+    }
     public async Task<Channel[]> Scan(int frequency,int bandwidth)
     {
         if(frequency<=0 || bandwidth<=0) throw new InvalidDataException("Invalid tuning parameters");

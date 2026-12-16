@@ -29,7 +29,7 @@ sealed partial class Classic
         var fields=EmailFlags.Select(p=>(p.tag,(object?)Checked(s.On(p.key)))).Concat(EmailText.Select(p=>(p.tag,(object?)H(s.Get(p.key,p.tag=="emailPort"?"25":""))))).ToArray();
         var html=Template("EmailOptions",fields).Replace("type='text' name='email.auth.password'","type='password' placeholder='Unchanged' name='email.auth.password'");
         html=html.Replace("<tr><td align='left'>EPG Data Loaded</td>",
-            $"<tr><td align='left'><label for='xmltvReport'>Email on XMLTV update</label></td><td colspan='2'><input type='checkbox' id='xmltvReport' name='email.send.xmltv' value='1' {Checked(s.On("email.send.xmltv"))}> Auto-Add report for watched files</td></tr><tr><td align='left'>EPG Data Loaded</td>");
+            $"<tr><td align='left'><label for='xmltvReport' title='Send the Auto-Add report when a watched XMLTV file changes'>Email on XMLTV update</label></td><td colspan='2'><input type='checkbox' id='xmltvReport' title='Send the Auto-Add report when a watched XMLTV file changes' name='email.send.xmltv' value='1' {Checked(s.On("email.send.xmltv"))}></td></tr><tr><td align='left'>EPG Data Loaded</td>");
         return Html(Regex.Replace(html,"<SELECT name=\"email.security\">.*?</SELECT>","<select name='email.security'>"+Option("0","None",s.Int("email.security")==0)+Option("1","STARTTLS (Windows TLS)",s.Int("email.security")!=0)+"</select>",RegexOptions.Singleline|RegexOptions.IgnoreCase));
     }
 }
