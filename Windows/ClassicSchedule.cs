@@ -59,7 +59,7 @@ sealed partial class Classic
     {
         var items=jobs.ToArray();
         if(items.Length==0 && empty=="")return "";
-        var header=Band(label=="Past Schedules"?"log":"schedule",label+(items.Length==0?"":" · "+items.Length));
+        var header=Band(label=="Now Running"?"play":label=="Past Schedules"?"log":"schedule",label+(items.Length==0?"":" · "+items.Length));
         if(items.Length==0)return $"<section>{header}<div class='pad'>{empty}</div></section>";
         return "<section>"+header+"<div class='scroll'><table class='scheduletable'>"+
             "<colgroup><col style='width:30%'><col style='width:14%'><col style='width:10%'><col style='width:11%'><col style='width:10%'><col style='width:11%'><col style='width:14%'></colgroup>"+
