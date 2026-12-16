@@ -164,7 +164,7 @@
     const center=find('body > center')
     const auto=path.endsWith('/EpgAutoAddDataRes')
     const channels=path.endsWith('/ChannelDataRes')
-    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && !action ? 'Channel List' : null
+    const title=auto ? ({'05':'EPG Match Lists','01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options'}[action||'01']) : channels && (!action || action==='00') ? 'Channel List' : null
     if(center && title){
       const heading=document.createElement('div')
       heading.className='legacyBar bar'
@@ -173,6 +173,7 @@
       for(const a of Array.from(center.querySelectorAll('a'))){
         if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(a.textContent.trim()))continue
         a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
+        if(/Add/.test(a.textContent)){const img=a.querySelector('img');if(img){img.src='/images/blue-add.svg';img.width=img.height=23}}
         toolbar.append(a)
       }
       heading.append(toolbar)
@@ -192,7 +193,7 @@
           }
         }else{
           const first=table.rows[0]
-          if(first && !first.querySelector('input,select,form') && (channels || auto && (!action||action==='01'))) first.remove()
+          if(first && first.querySelector('table') && !first.querySelector('input,select,form') && (channels || auto && (!action||action==='01'))) first.remove()
         }
       }
     }
