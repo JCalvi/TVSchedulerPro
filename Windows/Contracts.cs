@@ -11,6 +11,11 @@ record PickerResponse(bool Available,[property:JsonIgnore(Condition=JsonIgnoreCo
 // On-disk and ZIP contracts retain their original PascalCase names. The HTTP
 // options use the same metadata with ASP.NET's camelCase naming policy.
 [JsonSourceGenerationOptions(GenerationMode=JsonSourceGenerationMode.Metadata)]
+[JsonSerializable(typeof(PvrChannel[]))]
+[JsonSerializable(typeof(PvrProgramme[]))]
+[JsonSerializable(typeof(PvrTimer[]))]
+[JsonSerializable(typeof(PvrRecording[]))]
+[JsonSerializable(typeof(PvrTimerRequest))]
 [JsonSerializable(typeof(State))]
 [JsonSerializable(typeof(StateResponse))]
 [JsonSerializable(typeof(GuideResponse))]

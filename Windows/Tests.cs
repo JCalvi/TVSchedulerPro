@@ -43,6 +43,10 @@ static class Tests
             <title>News</title></programme></tv>
             """),state);
         Check(guide.Single().Start==now.AddHours(1),"Melbourne daylight saving XMLTV offset");
+        Check(PvrApi.Channels(state).Single().Id==PvrApi.ChannelId(channel),"PVR stable channel identity");
+        var pvrGuide=PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.ToUnixTimeSeconds(),now.AddHours(2).ToUnixTimeSeconds());
+        Check(pvrGuide.Single().Title=="News" && pvrGuide.Single().Start==guide.Single().Start.ToUnixTimeSeconds(),"PVR UTC EPG");
+        Check(PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.AddHours(3).ToUnixTimeSeconds(),now.AddHours(4).ToUnixTimeSeconds()).Length==0,"PVR EPG time range");
         var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};
         Check(WakeTimer.NextWake(wakeState,now)==now.AddMinutes(58).AddSeconds(-45),"V299 wake lead and recording buffer");
         var morning=new DateTimeOffset(new DateTime(2026,12,15,8,0,0,DateTimeKind.Local));

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(pvr.tvschedulerpro LANGUAGES CXX)
+add_library(pvr.tvschedulerpro SHARED src/Client.cpp)
+target_compile_features(pvr.tvschedulerpro PRIVATE cxx_std_17)
+target_include_directories(pvr.tvschedulerpro PRIVATE "${KODI_INCLUDE}" "${JSON_INCLUDE}")
+target_compile_definitions(pvr.tvschedulerpro PRIVATE BUILD_KODI_ADDON TARGET_WINDOWS TARGET_WINDOWS_DESKTOP WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(pvr.tvschedulerpro PRIVATE /W3 /WX /utf-8)
+target_link_libraries(pvr.tvschedulerpro PRIVATE winhttp)

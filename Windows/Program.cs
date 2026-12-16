@@ -71,6 +71,8 @@ app.Use(async (ctx,next)=>{
     var settings=store.Current;
     if(settings.On("security.accesslog")) AccessLog.Record(req);
     bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
+    if(path.StartsWith("/api/pvr/",StringComparison.Ordinal) && !headerAuth)
+    { ctx.Response.StatusCode=401; return; }
     if(!headerAuth)
     {
         if(path=="/session"||req.Cookies["tvsp-session"]!=session)
@@ -193,6 +195,7 @@ app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
 static string RuleJson(Rule r)=>Contracts.Text(r);
 app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.Pending ? j with {Status="Cancelled"} : j));
+PvrApi.Map(app);
 Console.WriteLine($"Open http://127.0.0.1:{listener.LocalPort} using the key in {tokenFile}");
 #if NATIVE_PREVIEW
 app.Lifetime.ApplicationStarted.Register(()=>_ = Tray.Broadcast(store,listener.LocalPort,app.Lifetime.ApplicationStopping));

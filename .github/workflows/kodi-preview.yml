@@ -1,0 +1,39 @@
+name: TVSP Kodi PVR preview
+on:
+  push:
+    branches: [kodi-pvr-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: ./Windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVSP-PVR-backend-preview
+          path: Windows/dist
+          if-no-files-found: error
+  client:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        kodi: ['21','22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python Kodi/build.py ${{ matrix.kodi }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVSP-PVR-Kodi${{ matrix.kodi }}
+          path: Kodi/dist/*
+          if-no-files-found: error
