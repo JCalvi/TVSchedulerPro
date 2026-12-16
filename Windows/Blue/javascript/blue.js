@@ -61,9 +61,30 @@
       find('center').replaceWith(groups)
     }
   }
+  if (guide && find('#mainDiv')) {
+    // The two vertical themes compute their height differently. Fit the
+    // viewport after resizing the shared header without shifting timers.
+    const pane=find('#mainDiv')
+    function fit(){
+      pane.style.height=Math.max(160,innerHeight-pane.getBoundingClientRect().top)+'px'
+    }
+    window.addEventListener('load',fit)
+    window.addEventListener('resize',fit)
+    new ResizeObserver(fit).observe(find('#mainTable'))
+  }
   if (legacy && !settings) {
     const center=find('body > center')
     if (center) {
+      const titles={'02':'General Options','41':'Email Notifications','45':'Settings Backup','19':'Theme Options'}
+      const name=path.endsWith('/SystemDataRes') ? titles[action] : find('form[name=qsearch]') ? 'Quick Search the EPG' : ''
+      if (name && !center.querySelector('h1')) {
+        const title=document.createElement('h1')
+        title.textContent=name
+        center.prepend(title)
+        for (const label of center.querySelectorAll(':scope > .areaTitle')) {
+          if (label.textContent.trim()===name) label.remove()
+        }
+      }
       for(const td of center.querySelectorAll('td')) {
         if (td.style.border && td.querySelector(':scope > .areaTitle')) td.classList.add('groupLabel')
       }
@@ -116,7 +137,7 @@
     body.classList.toggle('compact',compact)
     if(scheme) scheme.value=colour
     if(density) density.setAttribute('aria-pressed',String(compact))
-    if(guide && typeof window.positionSchedules==='function' && document.readyState==='complete') window.positionSchedules()
+    if(guide && find('#mainDiv') && typeof window.positionSchedules==='function' && document.readyState==='complete') window.positionSchedules()
   }
   preferences()
   window.addEventListener('storage',preferences)

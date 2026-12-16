@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;--page:#e5edff;--ink:#142f61;--soft:#47628c;--line:#d1def6;--paper:#fff;--alt:#f3f7ff;--head:#e6eeff;--hover:#e2eeff;--accent:#1b52bb;--pad:10px;--slot:86px;background:linear-gradient(#99b5fb,transparent 370px),var(--page);background-repeat:no-repeat;min-height:100vh;font:15px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
 
-body.blue{--page:#7194f6;--ink:white;--soft:#f2f6ff;--line:#ffffff47;--paper:#4069d1;--alt:#4a73da;--head:#325dc5;--hover:#3057b5;--accent:white;background:linear-gradient(#5076d6,#7194f6 360px)}
+body.blue{--page:#7194f6;--ink:white;--soft:#f2f6ff;--line:#ffffff47;--paper:#4069d1;--alt:#4a73da;--head:#325dc5;--hover:#3057b5;--accent:white;background:linear-gradient(#5076d6,#7194f6 360px),var(--page)}
 
 body.dark{color-scheme:dark;--page:#101d41;--paper:#192e57;--ink:#f3f7ff;--soft:#becff7;--line:#3a5283;--head:#102549;--alt:#203760;--hover:#2b4880;--accent:#b0d5ff;background:linear-gradient(#204485,#101d41 370px)}
 
@@ -17,7 +17,7 @@ button:hover{background:var(--hover)}
 button img,nav>a img,.tool img{margin-right:7px}
 button:active{transform:translateY(1px)}
 
-header{background:radial-gradient(ellipse at 50% 110%,#86baff 0%,transparent 33%),linear-gradient(112deg,#224dc1,#537ff1 48%,#1942ac);position:relative;color:white;isolation:isolate;overflow:hidden}
+header{background:radial-gradient(ellipse at 50% 110%,#86baff 0%,transparent 62%),linear-gradient(112deg,#224dc1,#537ff1 48%,#1942ac);position:relative;color:white;isolation:isolate;overflow:hidden}
 
 header svg{position:absolute;width:100%;height:100%;z-index:-1;inset:0}
 
@@ -99,7 +99,7 @@ summary{font-weight:600;padding:13px 16px}
 .pad{padding:16px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 17px}
 .setting{display:flex;justify-content:space-between;border:0;border-radius:0;width:100%;padding:10px 17px;border-top:1px solid var(--line);font-weight:500}
-.setting:after{content:'›';color:var(--soft);font-weight:bold}
+.setting:after{content:'\203a';color:var(--soft);font-weight:bold}
 .filters{align-items:end}
 .filters label:first-child{flex:1}
 input,select{max-width:100%}
@@ -221,11 +221,28 @@ body.guide{height:100vh;min-height:0}
 .guide #mainTable th>div[style*="absolute"]{display:none}
 .guide #mainTable th>div,.guide .dayCell,.guide .dayCell a,.guide .dayCell font{color:var(--ink)!important}
 .guide .dayCell{background:none;font-size:14px}
-.guide #mainTable .epgTable:nth-child(2) th{color:white;background:#2459c5;padding:6px 0}
+.guide #mainTable .epgTable:nth-child(2) th{color:white!important;background:#2459c5!important;padding:6px 0!important;border-color:#ffffff44!important}
 .guide #mainTable .epgTable:nth-child(2) th *{color:white!important;background:transparent}
-.guide :is(.epgProgram,.epgProgramDefault,.epgProgramNoCategory){background:var(--paper);color:var(--ink);border-color:var(--line)}
-.guide tr:nth-child(even)>.epgProgram{background:var(--alt)}
-.guide .epgProgram:hover{background:var(--hover)}
+.guide #programTable>tbody>tr>td[align=right]{background:var(--head)!important}
+.guide td.epgProgram{background:var(--paper);color:var(--ink);padding:3px 5px;line-height:1.23}
+.guide div[onclick*="showTitle"]{width:100%}
+.guide div[onclick*="showTitle"]>table{border-color:var(--line)!important}
+.guide div[onclick*="showTitle"]:nth-child(even) td.epgProgram{background:var(--alt)}
+.guide div[onclick*="showTitle"] span{word-break:normal;overflow-wrap:anywhere}
+.guide td.epgProgram:hover{background:var(--hover)!important;box-shadow:inset 0 0 0 2px #6f9dfd}
+.guide #navBar{position:relative!important;top:auto!important}
+.guide #navBar td:first-child,.guide #navBar~br,.guide #mainTable a[href="/"],.guide #mainTable a[href$="action=22"]{display:none}
+.guide #navBar a,.guide #mainTable .dayCell a{color:var(--ink)!important;font-weight:600}
+.guide #mainDiv{min-height:160px}
+.guide.compact td.epgProgram{padding:1px 3px}
+.legacy td.calendarTitle,.legacy .calendarTitle a{background:#2459c5;color:white}
+.legacy input:is([size="1"],[size="2"]){min-width:44px}
+.legacy input[type=number]{min-width:82px}
+.legacy :is(td,th) input[type=checkbox],.legacy input[type=radio]{accent-color:#2255bc}
+.legacy form[name=settings] table{margin-inline:auto}
+.legacy .files td:nth-child(2){white-space:nowrap;text-align:right}
+.legacy table.files tr:has(>td.separator):hover{background:var(--hover)}
+.legacy>center>h1{margin-bottom:14px}
 .guide span.programDesc{color:var(--soft)}
 .guide span.programTitle{color:var(--accent)}
 .guide .epgTimes,.guide .epgBlank{background:var(--head);color:var(--ink);border-color:var(--line)}

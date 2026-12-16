@@ -27,7 +27,7 @@ sealed partial class Classic
                 list.Count==0?"No data":H(until.LocalDateTime),gaps.ToString(),overlaps.ToString());
         }
         var unmatched=guide.Ids.Where(id=>!state.Mapping.ContainsKey(id)&&!state.Channels.ContainsKey(id));
-        return Template("epg-nownext",("result","<span class='areaTitle'>EPG Data Report</span><p>"+H(guide.Error)+
+        return Template("epg-nownext",("result","<span class='areaTitle'>EPG Data Report</span><p>"+H(guide.Error)+" "+H(guide.WatchError)+
             "</p><table>"+rows+"</table><h3>Continuity Report</h3>Yellow indicates gaps, red indicates overlaps, white marks the limits."+charts+
             "<h3>Overlapping Item Report</h3><table>"+overlapsList+"</table><h3>Gap Report</h3><table>"+gapsList+"</table><p>Source IDs without explicit mapping or exact channel name</p>"+H(string.Join(", ",unmatched))));
     }
@@ -38,7 +38,7 @@ sealed partial class Classic
         // Publishing a fresh guide already runs Auto-Add. Report that pass.
         if(Flag("reload"))await guide.Fetch(report:report);
         else if(Flag("rescan"))store.Update(s=>s.ApplyRules(guide.Shows,DateTimeOffset.Now,report));
-        string text=$"EPG Reload/Rescan Results\n{guide.Shows.Count} programmes available\n{report.Added.Count} added, {report.Existing} existing, {report.Removed} removed, {report.Conflicts.Count} conflicts";
+        string text=report.Summary(guide.Shows.Count);
         if(Flag("email"))await Mail.Send(S,"TV Scheduler Pro EPG Reload Results",text);
         return Results.Text(text);
     }

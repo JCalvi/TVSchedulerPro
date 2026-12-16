@@ -22,7 +22,11 @@ Open Paths and Names Settings and choose Add Path. Click a drive and folder in t
 
 The Windows build compiles the recorder to x64 machine code using .NET 10 Native AOT. It uses Windows MSXML 6 for the XSL themes and the Windows Task Scheduler API for registered tasks. The package root contains **TVSchedulerPro.exe**, **install.ps1**, **Classic** (web interface) and **win** (native capture tools and filters). Settings and recordings stay in their existing locations. Test any custom themes and scheduled tasks on the recording PC before unattended use.
 
-The default page uses the original status stylesheet. Select **Schedules → Add New** for the calendar and **Show EPG** for the Calvi grid. **System** opens the original settings menu. The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
+Home shows active captures, the next schedules and free space. **Schedules → Add New** opens the calendar. **Guide** opens the selected guide layout and **Settings** opens the system options. [Now & Next](http://127.0.0.1:8421/servlet/EpgDataRes?action=now) shows the current and following programmes for each configured channel. Click a title to open its details and recording options. Listings refresh every 30 seconds while visible.
+
+Choose **Daylight**, **V299 Blue** or **Midnight** and toggle **Compact** in the top bar. The browser remembers these choices separately for each recorder address. The keyboard interface keeps its own themes.
+
+ The [Windows tools page](http://127.0.0.1:8421/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
 
 ## Local build (optional)
 
@@ -85,3 +89,9 @@ sc.exe delete TVSPWindows
 ```
 
 If you registered the packaged filters over existing ones, re-register the original x64 FileWriter.ax and TSMemoryShare.ax with 64-bit regsvr32 before restarting the old service. Keep both binaries in place until their registrations have been restored.
+
+### Automatic external XMLTV updates
+
+In **Settings → EPG Data Source Settings**, select File Source and browse to your downloader's local file or a dedicated directory of .xml and .xmltv files. Select **Automatically reload XMLTV and run Auto-Add** and submit. The service checks every five seconds and waits for two matching file snapshots. It compares the merged XML with the guide cache to avoid duplicate scans and reports after identical downloads. A watched source replaces the daily import schedule, does not invoke the pre-load task and does not wake a sleeping computer. Files changed while asleep are checked on resume. Keep the downloader scheduled separately and remove its web call.
+
+In **Email Notification**, select **Email on XMLTV update** for the Auto-Add summary. This takes precedence over the general EPG Data Loaded notification on a watched update. The previous guide stays available if parsing fails or no current or upcoming programmes match configured channels. Check the EPG Data Report for errors. The Windows service must have read access. For best results download to a .part file and rename it when complete.

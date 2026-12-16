@@ -510,6 +510,51 @@ async function verify(){
     assert.match(update().stdout,/0 added, 1 existing/)
     assert.match(fs.readFileSync(path.join(selected,'logs','update-windows.log'),'utf8'),/1 programmes available/)
     console.log('Windows XMLTV batch reload and rescan passed')
+    // Capture the notification on loopback. Never send test mail externally.
+    const messages=[]
+    const smtp=require('node:net').createServer(socket=>{
+      socket.setEncoding('utf8')
+      socket.write('220 localhost ready\r\n')
+      let pending='',body=null
+      socket.on('data',chunk=>{
+        pending+=chunk
+        while(pending.includes('\r\n')){
+          const i=pending.indexOf('\r\n'),line=pending.slice(0,i)
+          pending=pending.slice(i+2)
+          if(body!==null){
+            if(line!=='.'){body+=line+'\n';continue}
+            messages.push(body)
+            body=null
+          }else if(line==='DATA'){body='';socket.write('354 go ahead\r\n');continue}
+          else if(line==='QUIT'){socket.end('221 closing\r\n');return}
+          socket.write('250 OK\r\n')
+        }
+      })
+    })
+    await new Promise(resolve=>smtp.listen(0,'127.0.0.1',resolve))
+    try {
+      await page.goto(sys+'41')
+      await page.fill('input[name="email.server.address"]','127.0.0.1')
+      await page.fill('input[name="email.server.port"]',String(smtp.address().port))
+      await page.uncheck('input[name="email.auth.enabled"]')
+      await page.selectOption('select[name="email.security"]','0')
+      await page.check('input[name="email.send.xmltv"]')
+      await submit('form:has(input[name="email.to"]) input[type=submit]')
+      assert.ok(await page.isChecked('input[name="email.send.xmltv"]'))
+      await page.goto(epg+'16')
+      await page.check('input[name="guide.watch"]')
+      await submit('form[name=settings] input[type=submit]')
+      assert.ok(await page.isChecked('input[name="guide.watch"]'))
+      const replacement=fs.readFileSync(batchFile,'utf8').replace('Batch show','Auto update')
+      fs.writeFileSync(batchFile+'.part',replacement)
+      fs.renameSync(batchFile+'.part',batchFile)
+      for(let n=0;n<60&&!messages.length;n++)await wait(500)
+      assert.equal(messages.length,1)
+      assert.match(messages[0],/XMLTV update/)
+      assert.equal((await readJson('guide?q=Auto')).shows[0].title,'Auto update')
+      console.log('Watched XMLTV replacement and SMTP report passed')
+    } finally {smtp.close()}
+
 
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')

@@ -118,6 +118,30 @@ sealed partial class Classic
             var saved=new Store(temp.FullName).Current;
             if(!saved.MatchesShow("Evening",show)||saved.Agents["Windows"]!="calvi"||saved.Watch.Single()!="Evening"||saved.Jobs.Count!=1||
                 !File.Exists(Path.Combine(temp.FullName,"schedule.json.before-restore"))) throw new Exception("Selective restore");
+            var folder=Directory.CreateDirectory(Path.Combine(temp.FullName,"feed")).FullName;
+            string feed=Path.Combine(folder,"listings.xmltv");
+            var xml=$"<tv><programme channel='ABC &amp; One' start='{DateTime.UtcNow.AddHours(1):yyyyMMddHHmmss} +0000' stop='{DateTime.UtcNow.AddHours(2):yyyyMMddHHmmss} +0000'><title>Watch test</title></programme></tv>";
+            File.WriteAllText(feed,xml);
+            db.Update(s=>(s with {Jobs=[],Rules=[new Rule(show.Channel,"Watch test",0,0)]}).SetOptions(
+                ("guide.source.file",folder),("guide.source.type","0"),("guide.watch","1"),("email.send.xmltv","0")));
+            if(guide.CheckExternal()||!guide.CheckExternal()||guide.CheckExternal()||db.Current.Jobs.Count!=1)
+                throw new Exception("Watched folder did not scan exactly once");
+            var restarted=new Listings(db,NullLogger<Listings>.Instance);
+            restarted.Reload(apply:false);
+            if(restarted.CheckExternal()||restarted.CheckExternal())throw new Exception("Duplicate import after restart");
+            File.WriteAllText(feed,"<tv>");
+            restarted.CheckExternal();
+            try { restarted.CheckExternal();throw new Exception("Incomplete download accepted"); }
+            catch(System.Xml.XmlException) {}
+            File.WriteAllText(feed,"<tv/>");
+            restarted.CheckExternal();
+            try { restarted.CheckExternal();throw new Exception("Empty guide accepted"); }
+            catch(InvalidDataException) {}
+            if(restarted.Shows.Single().Title!="Watch test"||db.Current.Jobs.Count!=1)throw new Exception("Lost previous guide");
+            File.WriteAllText(feed,xml.Replace("Watch test","Recovered"));
+            if(restarted.CheckExternal()||!restarted.CheckExternal()||restarted.Shows.Single().Title!="Recovered")
+                throw new Exception("Watch recovery failed");
+            Console.WriteLine("XMLTV folder, restart deduplication, incomplete and empty download recovery passed");
             Console.WriteLine("Legacy ZIP, malformed group rollback and settings persistence passed");
             Console.WriteLine("Alternative guide layouts, keyboard interface and filename pattern passed");
             Console.WriteLine("Classic status, calendar, schedules, grid, search and programme templates passed");

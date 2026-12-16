@@ -97,6 +97,7 @@ sealed class ScanReport
     public List<Show> Added {get;}=[];
     public List<Show> Conflicts {get;}=[];
     public int Removed, Existing, Ignored, Cancelled;
+    public string Summary(int count)=>$"EPG Reload/Rescan Results\n{count} programmes available\n{Added.Count} added, {Existing} existing, {Removed} removed, {Conflicts.Count} conflicts";
     public int Matched=>Added.Count+Conflicts.Count+Existing+Ignored+Cancelled;
 }
 
@@ -107,6 +108,7 @@ class Store
     readonly string path;
     volatile State state;
     public State Current => state;
+    public string DataDirectory=>Path.GetDirectoryName(path)!;
     public Store(string directory)
     {
         Directory.CreateDirectory(directory);

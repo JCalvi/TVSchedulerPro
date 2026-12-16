@@ -221,21 +221,23 @@ record Request(Show Show,int Before,int After,string Repeat,int Count);
 
 partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
 {
-    readonly string path=Path.Combine(Store.Root,"guide.xml");
+    readonly string path=Path.Combine(store.DataDirectory,"guide.xml");
     readonly object gate=new();
     DateTime loaded;
     public List<Show> Shows {get;private set;}=[];
     public string[] Ids {get;private set;}=[];
     public string Error {get;private set;}="";
-    public void Replace(MemoryStream data,ScanReport? report=null)
+    public void Replace(MemoryStream data,ScanReport? report=null,bool watched=false)
     {
         lock(gate)
         {
             var tv=Import.Xml(data);
             var shows=Parse(tv);
+            if(watched && !shows.Any(p=>p.End>DateTimeOffset.Now))
+                throw new InvalidDataException("No current or future programmes matched your channels. Kept the previous guide.");
             File.WriteAllBytes(path+".tmp",data.ToArray());
             File.Move(path+".tmp",path,true);
-            Publish(tv,shows,File.GetLastWriteTimeUtc(path),report:report);
+            Publish(tv,shows,File.GetLastWriteTimeUtc(path),report:report,watched:watched);
         }
     }
     List<Show> Parse(XElement tv)
@@ -243,14 +245,16 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
         if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
         return ProcessShows(Import.Guide(tv,store.Current));
     }
-    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null)
+    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null,bool watched=false)
     {
         if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow,report));
         Shows=shows;
         Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
         Error="";
         loaded=stamp;
-        if(apply) Mail.Notify(store.Current,"epgloaded",$"{shows.Count} programmes loaded.");
+        if(watched && report!=null && store.Current.On("email.send.xmltv"))
+            Mail.Notify(store.Current,"xmltv",report.Summary(shows.Count));
+        else if(apply) Mail.Notify(store.Current,"epgloaded",$"{shows.Count} programmes loaded.");
     }
     public void Reload(bool force=true,bool apply=true,ScanReport? report=null)
     {
@@ -266,9 +270,13 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         Mail.Notify(store.Current,"serverstarted","Windows scheduler started.");
-        using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(5));
+        var maintenance=DateTime.MinValue;
         do
         {
+            PollExternal();
+            if(DateTime.UtcNow<maintenance)continue;
+            maintenance=DateTime.UtcNow.AddMinutes(1);
             try {
                 Reload(false);
                 await Scheduled(ct);

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 sealed partial class Classic
 {
     static readonly (string key,string tag)[] EmailFlags=[("email.send.serverstarted","sendServerStarted"),("email.send.onwarning","sendOnWarning"),
-        ("email.send.capfinished","sendCapFinished"),("email.send.weeklyreport","sendWeeklyReport"),("email.send.epgloaded","sendEpgLoaded"),
+        ("email.send.capfinished","sendCapFinished"),("email.send.weeklyreport","sendWeeklyReport"),("email.send.epgloaded","sendEpgLoaded"),("email.send.xmltv","sendXmltv"),
         ("email.send.freespacelow","sendFreeSpaceLow"),("email.auth.enabled","emailAuthEnabled"),("email.debug.enabled","emailDebugEnabled")];
     static readonly (string key,string tag)[] EmailText=[("email.to","emailTo"),("email.from","emailFrom"),("email.server.address","emailServer"),
         ("email.server.port","emailPort"),("email.auth.user","emailAuthUser")];
@@ -28,6 +28,8 @@ sealed partial class Classic
         }));
         var fields=EmailFlags.Select(p=>(p.tag,(object?)Checked(s.On(p.key)))).Concat(EmailText.Select(p=>(p.tag,(object?)H(s.Get(p.key,p.tag=="emailPort"?"25":""))))).ToArray();
         var html=Template("EmailOptions",fields).Replace("type='text' name='email.auth.password'","type='password' placeholder='Unchanged' name='email.auth.password'");
+        html=html.Replace("<tr><td align='left'>EPG Data Loaded</td>",
+            $"<tr><td align='left'><label for='xmltvReport'>Email on XMLTV update</label></td><td colspan='2'><input type='checkbox' id='xmltvReport' name='email.send.xmltv' value='1' {Checked(s.On("email.send.xmltv"))}> Auto-Add report for watched files</td></tr><tr><td align='left'>EPG Data Loaded</td>");
         return Html(Regex.Replace(html,"<SELECT name=\"email.security\">.*?</SELECT>","<select name='email.security'>"+Option("0","None",s.Int("email.security")==0)+Option("1","STARTTLS (Windows TLS)",s.Int("email.security")!=0)+"</select>",RegexOptions.Singleline|RegexOptions.IgnoreCase));
     }
 }
@@ -50,7 +52,7 @@ static class Mail
     {
         if(!s.On("email.send."+key)) return;
         _=Task.Run(async ()=>{
-            try { await Send(s,key,body); if(s.On("email.debug.enabled")) Console.WriteLine("SMTP accepted "+key); }
+            try { await Send(s,key=="xmltv"?"XMLTV update and Auto-Add results":key,body); if(s.On("email.debug.enabled")) Console.WriteLine("SMTP accepted "+key); }
             catch(Exception e) { Console.Error.WriteLine("SMTP "+key+" failed: "+e.Message); }
         });
     }

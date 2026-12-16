@@ -159,7 +159,7 @@ sealed partial class Classic
                     map.Remove(securityKey);
                     if(s.Options.TryGetValue(securityKey,out var existing)) map[securityKey]=existing;
                 }
-                foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled").ToList()) map[k]="0";
+                foreach(var k in map.Keys.Where(k=>k.StartsWith("email.send.")||k=="capture.deletetofreespace"||k=="guide.enabled"||k=="guide.watch").ToList()) map[k]="0";
                 notes.Add("Review automatic email, guide downloads and space cleanup before enabling them again.");
                 }
                 if(old)ImportLegacyEmail(s,map,notes);
