@@ -151,6 +151,20 @@ async function verify(){
       assert.ok(await rightAligned(page.locator('.formFooter').first()),url+' submit must be right aligned')
     }
     assert.ok(await page.locator('.pageNote').isVisible())
+    await page.goto(sys+'08')
+    assert.ok(await rightAligned(page.locator('.headingForm')))
+    assert.ok(await rightAligned(page.locator('.formFooter')))
+    await capture('Tasks')
+    for(const [url,title] of [[base+'/servlet/EpgAutoAddDataRes?action=36','Watch List'],[base+'/servlet/EpgAutoAddDataRes?action=33','Edit Watch List'],[base+'/servlet/TaskManagementDataRes','Active Tasks'],[base+'/servlet/TaskManagementDataRes?action=05','Archived Tasks']]){
+      await page.goto(url)
+      assert.equal(await page.locator('main h1').innerText(),title)
+      assert.ok(await page.locator('main .standardTable').evaluate(e=>e.getBoundingClientRect().width>=document.querySelector('nav').getBoundingClientRect().width*.9))
+      await capture(title.replaceAll(' ',''))
+    }
+    await page.goto(sys+'')
+    assert.ok(await page.locator('.producerFooter img').evaluate(e=>e.getBoundingClientRect().width<=25 && e.getBoundingClientRect().height<=25))
+    await page.goto(epg+'16')
+    assert.ok(await page.locator('.xmlPicker').evaluate(e=>e.contains(document.querySelector('#fileDIR'))&&e.contains(document.querySelector('#xmlFile'))&&e.contains(document.querySelector('#xmlFolder'))))
     await page.goto(sys+'19')
     const theme=page.locator('select[name=epg_theme]')
     const submit=async selector=>{
@@ -169,7 +183,7 @@ async function verify(){
     await help.close()
     fs.mkdirSync(path.join(data,'Recordings'),{recursive:true})
     await page.goto(base+'/servlet/FileManagementDataRes')
-    await page.locator('select[name=sort]').waitFor()
+    await page.locator('.pageHeading select[name=sort]').waitFor()
     await page.click('.pageBack')
     await page.getByText('Capture Paths',{exact:true}).waitFor()
     await page.goto(epg+'04')

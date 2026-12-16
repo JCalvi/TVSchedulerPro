@@ -413,3 +413,39 @@ main .dataList .matchTable th:first-child{width:90px}
 main .dataList .matchTable th:nth-child(2){width:auto}
 main .dataList .matchTable th:last-child{width:150px}
 .compact :is(.transferFooter,.formFooter,.producerFooter){padding-block:8px}
+
+/* Explicit modern page controls; constrain all icon-only and text/icon buttons. */
+.tool img,.producerFooter img,.headingForm img,.formFooter button img{width:23px;height:23px;max-width:23px;max-height:23px;object-fit:contain;flex:none;vertical-align:middle}
+.headingForm{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.headingForm label{display:flex;align-items:center;gap:8px}
+.headingForm input[type=text]{width:250px;min-width:0}
+.headingForm input[type=submit],main .formFooter input[type=submit]{background:linear-gradient(105deg,#1e51bd,#386ce1);color:#fff;border-color:#2559c5;cursor:pointer}
+.headingForm input[type=submit]:hover,main .formFooter input[type=submit]:hover{background:#1747ad}
+main .taskConfigTable,main .recordingTable,main .watchEditTable{table-layout:fixed}
+main .standardTable :is(td,th).emptyState{text-align:left!important;padding:18px 14px;color:var(--soft)}
+main .taskConfigTable td:first-child{text-align:center}
+main .taskConfigTable td:nth-child(5){overflow-wrap:anywhere}
+main .taskConfigTable td:last-child,main .recordingTable td:last-child{white-space:nowrap}
+main .taskOptionsTable td:first-child{width:36%}
+main .taskOptionsTable td:last-child{text-align:left}
+main .taskOptionsTable select{width:min(100%,400px);margin-right:6px}
+main .taskStatusTable th:first-child{width:20%}
+main .taskStatusTable th:nth-child(2){width:18%}
+main .taskStatusTable th:nth-child(4){width:70px}
+main .taskStatusTable th:last-child{width:150px}
+main .watchReportTable th:first-child{width:55%}
+main .watchReportTable td:last-child,main .watchReportTable th:last-child,main .captureFolders td:last-child,main .captureFolders th:last-child{text-align:left}
+main .watchEditTable th:last-child{width:100px}
+main .watchReportTable .programName{cursor:pointer;color:var(--accent)}
+main .watchReportTable .programName:hover{text-decoration:underline}
+main .formFooter select{width:min(100%,280px)}
+main .recordingTable td:nth-child(2),main .recordingTable th:nth-child(2){text-align:right;white-space:nowrap}
+main .recordingTable td:last-child img{width:23px;height:23px;object-fit:contain}
+main .recordingsBack{display:none}
+main .taskHelp .pad p+p{margin-top:10px}
+.desktopList .xmlPicker{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;max-width:100%}
+.desktopList.formPage .formFields .xmlPicker input#fileDIR{flex:1 1 240px;width:auto;min-width:160px;max-width:none}
+.desktopList .xmlPicker button{white-space:nowrap;flex:none;padding:6px 9px}
+.desktopList .producerFooter{padding:12px 14px;border-top:1px solid var(--line)}
+.desktopList .producerFooter .tool{min-height:36px}
+@media(max-width:700px){.headingForm{width:100%}.headingForm input[type=text]{flex:1 1 140px}.desktopList .xmlPicker input#fileDIR{flex-basis:100%}.taskConfigTable,.taskStatusTable,.recordingTable{min-width:680px!important}}

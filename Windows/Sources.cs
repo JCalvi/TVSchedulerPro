@@ -8,9 +8,9 @@ sealed partial class Classic
         ("httpUser","guide.source.http.usr"),("httpProxyServer","proxy.server"),("httpProxyPort","proxy.port"),("proxyUser","proxy.server.usr"),("searchURL","guide.search.url")];
     static readonly (string field,string key)[] SourceFlags=[("clipStartEnabled","guide.clip.start"),("postActionNameEnabled","guide.action.name"),("warnOverlapEnabled","guide.warn.overlap")];
     const string XmlButtons="""
-        <br><button type="button" id="xmlFile">Browse File...</button>
+        <button type="button" id="xmlFile">Browse File...</button>
         <button type="button" id="xmlFolder">Browse Folder...</button>
-        <span id="xmlStatus" role="status"></span>
+        </div><span id="xmlStatus" role="status"></span>
         <script>
         (()=>{
           const file=document.getElementById('xmlFile'), folder=document.getElementById('xmlFolder');
@@ -49,10 +49,15 @@ sealed partial class Classic
             .Replace(">Directory </td>",">File or folder </td>")
             .Replace("Password' type='text'","Password' type='password' placeholder='Unchanged'");
         var input=html.IndexOf("id=\"fileDIR\"",StringComparison.Ordinal);
-        if(input>=0)html=html.Insert(html.IndexOf('>',input)+1,XmlButtons+
+        if(input>=0)
+        {
+            var begin=html.LastIndexOf("<input",input,StringComparison.Ordinal);
+            html=html.Insert(html.IndexOf('>',input)+1,XmlButtons+
             $"<br><label><input type='checkbox' name='guide.watch' value='1' {Checked(s.On("guide.watch"))}> Automatically reload XMLTV and run Auto-Add when this file or folder changes</label>"+
             "<br><small>Use an external file or folder. Watching replaces scheduled imports and skips the pre-load task. Enable reports in <a href='/servlet/SystemDataRes?action=41'>Email Notification</a>.</small>"+
             $"<div role='status'>{H(guide.WatchError)}</div>");
+            html=html.Insert(begin,"<div class='xmlPicker'>");
+        }
         return Upload(html,"guide","XMLTV");
     }
     string Password(State s,string field,string key,params string[] scope)=>

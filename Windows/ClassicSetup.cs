@@ -137,8 +137,9 @@ sealed partial class Classic
                 catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException) { }
                 return "<tr><td>"+FolderLink(root,$"{root} ({free})")+"</td></tr>";
             }
-            return Html(Layout("<tr><td class='itemheading' nowrap><strong>Capture Paths</strong></td></tr>",
-                string.Concat(roots.Order(StringComparer.OrdinalIgnoreCase).Select(PathRow))));
+            var pathRows=string.Concat(roots.Order(StringComparer.OrdinalIgnoreCase).Select(PathRow));
+            if(keyboard)return Html(Layout("<tr><td class='itemheading' nowrap><strong>Capture Paths</strong></td></tr>",pathRows));
+            return Html(Screen("Capture Paths","<div class='bar pageHeading'><h1>Capture Paths</h1></div><section class='dataList'><div class='scroll'><table class='standardTable captureFolders'><thead><tr><th>Folder</th></tr></thead><tbody>"+(pathRows==""?"<tr><td class='emptyState'>No capture paths configured</td></tr>":pathRows)+"</tbody></table></div></section>"));
         }
         if(!State.Local(dir))return Results.NotFound();
         var folder=new DirectoryInfo(dir);
@@ -179,7 +180,16 @@ sealed partial class Classic
                 }
                 rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
             }
-            return Html(Layout(header+PlayScript,state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links));
+            var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;
+            if(keyboard)return Html(Layout(header+PlayScript,fileRows));
+            if(fileRows=="")fileRows="<tr><td colspan='3' class='emptyState'>No recordings in this folder.</td></tr>";
+            return Html(Screen("Recorded Files",$"""
+                <div class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm" method="get" action="{route}">
+                <input type="hidden" name="path" value="{H(full)}"><label>Sort <select name="sort" onchange="this.form.submit()">{choices}</select></label></form></div>
+                <a class="recordingsBack" href="{H(back)}"><img src="/images/back.png" width="23" height="23" alt="">Back</a>
+                <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:145px"><col style="width:130px"></colgroup>
+                <thead><tr><th>File Name</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
+                """,PlayScript));
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException)
         {

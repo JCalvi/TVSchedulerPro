@@ -141,7 +141,16 @@ sealed partial class Classic
         IEnumerable<TaskQueue.Run> runs=archive?TaskQueue.Archive.Reverse():TaskQueue.Items.Values;
         var rows=string.Concat(runs.Select(r=>Row(H(r.Created),H(r.Name),H(r.Target),H(r.Delay),H(r.Status),
             $"<a href='?action=output&amp;id={r.Id}'>Output</a> "+(archive?$"<a href='?action=remove&amp;id={r.Id}'>Remove</a>":r.Done?"":$"<a href='?action=stop&amp;id={r.Id}'>Stop</a>"))));
-        return Html(Template("RunningTaskList",("taskList",rows+(archive?Row("<a href='?action=08'>Clear history</a>"):""))));
+        var title=archive?"Archived Tasks":"Active Tasks";
+        if(rows=="")rows="<tr><td colspan='6' class='emptyState'>"+(archive?"No archived tasks":"No active tasks")+"</td></tr>";
+        var actions=archive?Tool(route+"?action=08","delete","Clear History")+Tool(route,"back","Active Tasks"):
+            Tool(route+"?action=04","delete","Remove Finished")+Tool(route+"?action=05","log","Show Archive");
+        return Html(Screen(title,$"""
+            <div class="bar pageHeading"><h1>{title}</h1><div class="flex">{actions}</div></div>
+            <section class="dataList"><div class="scroll"><table class="standardTable taskStatusTable">
+            <thead><tr><th>Task Created</th><th>Name</th><th>Target</th><th>Delay</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>{rows}</tbody></table></div></section>
+            """));
     }
     IResult TaskPage()
     {
@@ -157,7 +166,27 @@ sealed partial class Classic
                     "<span class='rowActions'>"+Icon("?action=22&name="+U(p.Key),"edit","Edit task",24,p.Key)+
                     Icon("?action=run&name="+U(p.Key),"RunTask","Run task",24,p.Key)+
                     Icon("?action=10&name="+U(p.Key),"delete","Delete task",24,p.Key)+"</span>")))));
-                return Html(Template("TaskList",fields.ToArray()));
+                var taskRows=fields.Single(f=>f.Item1=="taskList").Item2?.ToString()??"";
+                if(taskRows=="")taskRows="<tr><td colspan='6' class='emptyState'>No tasks configured</td></tr>";
+                var hookLabels=new[]{"Default Task","Pre Capture Task","Capture Start Failed Task","No Data Flowing Task","Capture Details Task"};
+                var hookRows=string.Concat(Hooks.Select((h,i)=>Row(H(hookLabels[i]),TaskSelect(h.key)+(i==0?"":" <small>(See note below)</small>"))));
+                return Html(Screen("Tasks",$"""
+                    <div class="bar pageHeading"><h1>Tasks</h1>
+                    <form class="headingForm" method="post" action="{Sys}"><input type="hidden" name="action" value="09">
+                    <input type="text" name="name" required aria-label="Task name" placeholder="Task name">
+                    <input class="primary" type="submit" value="Add Task"></form></div>
+                    <section class="dataList"><div class="scroll"><table class="standardTable taskConfigTable">
+                    <colgroup><col style="width:88px"><col style="width:190px"><col style="width:88px"><col style="width:75px"><col><col style="width:130px"></colgroup>
+                    <thead><tr><th>Enabled</th><th>Name</th><th>AutoRem</th><th>Delay</th><th>Command</th><th>Actions</th></tr></thead>
+                    <tbody>{taskRows}</tbody></table></div></section>
+                    <section>{Band("RunTask","Task Options")}<form method="post" action="{Sys}">
+                    <input type="hidden" name="action" value="12"><table class="standardTable taskOptionsTable"><tbody>{hookRows}</tbody></table>
+                    <div class="formFooter"><input class="primary" type="submit" value="Update"></div></form></section>
+                    <section><details class="taskHelp"><summary>Task information and important notes</summary><div class="pad">
+                    <p>Tasks can run approved Windows scheduled tasks or approved commands. Set the default task for new schedules and optional hooks before capture, on errors, or after capture.</p>
+                    <p>For pre-capture, capture start failed and no-data-flowing tasks, use delay 0, leave When not capturing unchecked, allow at least 20 concurrent tasks, and set the time before the next scheduled action to 0.</p>
+                    </div></details><div class="transferFooter">{Tool(Sys+"?action=18","export","Export")}{Tool(Sys+"?action=25","import","Import")}</div></section>
+                    """));
             case "09":case "10":case "23":
                 return Change(Action=="09"?edit:"?action=08",()=>store.Update(x=>{
                     var copy=new Dictionary<string,WorkItem>(x.Tasks);

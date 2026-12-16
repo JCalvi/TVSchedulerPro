@@ -30,11 +30,29 @@ sealed partial class Classic
                 var test=rules.ElementAtOrDefault(index)??throw new InvalidDataException("Unknown rule");
                 return Html(Page("Auto-Add Test","<table>"+string.Concat(guide.Shows.Where(p=>p.End>DateTimeOffset.Now&&test.Accept(state,p)).Select(p=>Row(H(p.Title),H(p.Channel),H(p.Start.LocalDateTime),state.IsIgnored(p)?"Ignored":"Match")))+"</table>"));
             case "36":
-                var entries=guide.Shows.Where(s=>s.End>DateTimeOffset.Now && state.Watch.Any(w=>state.MatchesShow(w,s))).Select(s=>
-                    Row(Popup(s,s.Title),H(s.Channel),H(s.Start.LocalDateTime)));
-                return Html(Template("epg-watchlist-report",("title","Watch List"),("list","<table>"+string.Concat(entries)+"</table>")));
-            case "33":return Html(Template("epg-watchlist",("title","Edit Watch List"),("addItems",Options(names.Except(state.Watch))),
-                ("list",string.Concat(state.Watch.Select(w=>Row(H(w),Icon(Auto+"?action=35&watchlist="+U(w),"delete","Delete")))))));
+                var entries=string.Concat(guide.Shows.Where(s=>s.End>DateTimeOffset.Now && state.Watch.Any(w=>state.MatchesShow(w,s))).Select(s=>
+                    Row(Popup(s,s.Title),H(s.Channel),H(s.Start.LocalDateTime))));
+                if(keyboard)return Html(Template("epg-watchlist-report",("title","Watch List"),("list","<table>"+entries+"</table>")));
+                if(entries=="")entries="<tr><td colspan='3' class='emptyState'>No matching upcoming programmes.</td></tr>";
+                return Html(Screen("Watch List",$"""
+                    <div class="bar pageHeading"><h1>Watch List</h1>{Tool(Auto+"?action=33","edit","Edit Watch List","primary")}</div>
+                    <section class="dataList"><div class="scroll"><table class="standardTable watchReportTable">
+                    <thead><tr><th>Programme</th><th>Channel</th><th>Start</th></tr></thead><tbody>{entries}</tbody></table></div></section>
+                    """));
+            case "33":
+                var watchRows=string.Concat(state.Watch.Select(w=>Row(H(w),"<div class='rowActions'>"+Icon(Auto+"?action=35&watchlist="+U(w),"delete","Delete")+"</div>")));
+                var watchOptions=Options(names.Except(state.Watch));
+                if(keyboard)return Html(Template("epg-watchlist",("title","Edit Watch List"),("addItems",watchOptions),("list",watchRows)));
+                if(watchRows=="")watchRows="<tr><td colspan='2' class='emptyState'>No match lists selected.</td></tr>";
+                return Html(Screen("Edit Watch List",$"""
+                    <div class="bar pageHeading"><h1>Edit Watch List</h1><div class="flex">
+                    {Tool(Auto+"?action=36","watch","View Watch List")}{Tool(Auto+"?action=05","add","Create Match List")}</div></div>
+                    <section class="dataList"><div class="pad">Select the match lists used to build your EPG watch list.</div>
+                    <div class="scroll"><table class="standardTable watchEditTable"><thead><tr><th>Match List</th><th>Actions</th></tr></thead><tbody>{watchRows}</tbody></table></div>
+                    <form class="formFooter" action="{Auto}" method="post"><input type="hidden" name="action" value="34">
+                    <select name="watchlist" aria-label="Match list" required>{Option("","Select match list",true)}{watchOptions}</select>
+                    <button class="primary" type="submit"><img src="/images/add.png" alt="">Add Match List</button></form></section>
+                    """));
             case "34":case "35":return Change(Auto+"?action=33",()=>store.Update(s=>{
                 var name=Q("watchlist");
                 if(name=="") return s;
