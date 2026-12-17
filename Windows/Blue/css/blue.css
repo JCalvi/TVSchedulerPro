@@ -543,7 +543,26 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
   .pageHeading:hover,section:hover{transform:none}
 }
 
-/* Daylight panels. Keep the glass behind populated lists and the guide. */
+/* Daylight data rows start white. Legacy tables can put their heading in tbody. */
+body:not(.blue):not(.dark){
+  --stripe:#e5f0ff
+}
+body:not(.blue):not(.dark) :is(main table, .leafTable) > tbody > tr,
+body:not(.blue):not(.dark) .pair:not(.labels){
+  background-color:var(--paper)
+}
+body:not(.blue):not(.dark) :is(main table, .leafTable) > tbody > tr:nth-child(even of :where(tr:not([hidden]):not(:has(> th, > .itemheading, > .systemheading, > .groupLabel), table.epgSearchResults > tbody > tr:first-child))),
+body:not(.blue):not(.dark) .pair:nth-child(even of .pair:not(.labels)){
+  background-color:var(--stripe)
+}
+body:not(.blue):not(.dark) :is(main table, .leafTable) > tbody > tr:hover{
+  background-color:var(--hover)
+}
+body:not(.blue):not(.dark) .leafTable > tbody > tr > td:is(.systemdata, .rowLow, .rowHi){
+  background-color:transparent
+}
+
+/* Daylight panels. Keep form fields and empty messages white. */
 body:not(.blue):not(.dark) section:not(.pageHeading):not(:has(table, .pair)),
 body:not(.blue):not(.dark) :is(.dataList > .pad, .dataList > form, .pathHelp, .pageNote, .sourceHelp, .matchChoices),
 body.legacy:not(.blue):not(.dark) > center.formPage{
