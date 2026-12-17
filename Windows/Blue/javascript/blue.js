@@ -54,6 +54,7 @@
         const label=link.textContent.trim()
         const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme Interface Options':'settings'}
         const icon=linkIcons[label]
+        if(label==='EPG Data Source Settings')link.setAttribute('aria-label','EPG Sources')
         const span=document.createElement('span');span.className='settingLabel'
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
         span.append(label==='EPG Data Source Settings'?'EPG Sources':label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)

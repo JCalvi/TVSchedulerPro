@@ -128,6 +128,12 @@ sealed partial class Classic
         if(OperatingSystem.IsWindows())
         {
             var inputA=Path.Combine(fixture,"sourceA.xml");
+            var migrated=new XElement("profile");
+            var previous=sample.SetOptions(("guide.source.file",inputA),("guide.source.type","0"),("guide.watch","1"));
+            if(UpgradeSource(previous,migrated,[]).Length!=1 || LocalFeed(migrated,"Local guide")!=inputA ||
+               UpgradeSource(previous,migrated,[[ "Local guide" ]]).Length!=1)
+                throw new Exception("Existing EPG source was lost or duplicated");
+            Console.WriteLine("EPG Sources upgrade preserves the active file once");
             var inputB=Path.Combine(fixture,"sourceB.xml");
             var output=Path.Combine(fixture,"merged.xml");
             File.WriteAllBytes(inputA,standalone.ToArray());

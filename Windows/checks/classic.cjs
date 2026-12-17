@@ -191,7 +191,10 @@ async function verify(){
         await Promise.all([page.waitForNavigation(),page.click('button:has-text("Preview import")')])
       }
       assert.equal(await page.locator('a[href="/servlet/SafeXMLTV"]').count(),0)
-      await page.getByRole('link',{name:'EPG Sources',exact:true}).click()
+      const sourcesLink=page.locator('a.setting[href="/servlet/EpgDataRes?action=16"]')
+      assert.equal(await sourcesLink.count(),1)
+      assert.equal((await sourcesLink.innerText()).trim(),'EPG Sources')
+      await sourcesLink.click()
       assert.equal(await page.url(),safeUrl)
       await page.goto(base+'/servlet/SafeXMLTV')
       assert.equal(page.url(),safeUrl)
