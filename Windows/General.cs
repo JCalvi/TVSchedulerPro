@@ -77,7 +77,7 @@ sealed partial class Classic
     void VerifyChallenge(string route)
     {
         var form=(route,Action) switch {
-            (Sys,"03")=>"serverproperties",(Sys,"39")=>"settings-data",(Sys,"23")=>"TaskEdit",
+            (Sys,"network")=>"network",(Sys,"03")=>"serverproperties",(Sys,"39")=>"settings-data",(Sys,"23")=>"TaskEdit",
             (Epg,"17")=>"epg-sourceSettings",(Chan,"import")=>"ImportForm",_=>""
         };
         if(form=="") return;

@@ -60,6 +60,13 @@
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
         span.append(label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
+        if(!remote && label==='General Options'){
+          const network=document.createElement('a')
+          network.className='setting'
+          network.href='/servlet/SystemDataRes?action=network'
+          network.innerHTML='<span class="settingLabel"><img src="/images/system-info.png" alt="">Network Access</span>'
+          section.append(network)
+        }
       }
       groups.lastElementChild.append(section)
     }

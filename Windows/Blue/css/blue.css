@@ -666,3 +666,16 @@ main .testEmail button{margin-left:auto}
   main .mailPanel .mailRows tr{display:table-row}
   main .mailPanel .mailRows td{display:table-cell;padding:8px}
 }
+
+.networkAccess fieldset{border:0;padding:0;margin:0;min-width:0}
+.networkAccess .netRow{display:grid;grid-template-columns:210px minmax(0,400px) minmax(180px,1fr);align-items:center;gap:16px;border-top:1px solid var(--line)}
+.networkAccess .netRow:nth-child(even),.networkAccess .pending{background:var(--stripe,var(--alt))}
+.networkAccess :is(select,textarea,input[type=number]){width:100%;min-width:0}
+.networkAccess input[type=number]{max-width:128px}
+.networkAccess textarea{font:inherit;color:inherit;resize:vertical;padding:8px 13px;background:var(--paper);border:1px solid var(--line);border-radius:7px}
+.networkAccess small,.networkAccess p,.networkAccess .formFooter>span:first-child{color:var(--soft)}
+.networkAccess p{margin:6px 0 0}
+.networkAccess .formFooter>span:first-child{margin-right:auto}
+.networkAccess summary{cursor:pointer;color:var(--accent)}
+.networkAccess [role=alert]{border-left:4px solid #c63936}
+@media(max-width:850px){.networkAccess .netRow{grid-template-columns:1fr;gap:7px}}

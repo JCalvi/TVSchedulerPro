@@ -30,6 +30,7 @@ var token=File.ReadAllText(tokenFile).Trim();
 if(token.Length<32) throw new InvalidDataException("Invalid access key");
 var store=new Store(Store.Root);
 builder.Services.AddSingleton(store);
+builder.Services.AddSingleton(listener);
 builder.Services.AddSingleton<Recorder>();
 builder.Services.AddHostedService<Recorder>(s=>s.GetRequiredService<Recorder>());
 builder.Services.AddSingleton<Listings>();

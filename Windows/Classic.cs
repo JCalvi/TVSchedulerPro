@@ -192,6 +192,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/servlet/SignalStatisticsImageDataRes"=>SignalImage(),
                 Sch=>Schedule(),
                 Epg=>await Guide(),
+                Sys when Action=="network"=>NetworkAccess(ctx),
                 Sys=>await SystemPage(),
                 Chan=>await Channels(),
                 Auto=>AutoPage(),
