@@ -559,3 +559,14 @@ body:not(.blue):not(.dark) main td.emptyState,
 body:not(.blue):not(.dark) main .deviceTable > tbody > tr > td[colspan]:only-child{
   background-color:var(--paper)
 }
+
+/* The match editor mixes nested form tables with a striped criteria list. */
+body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) .desktopTable > tbody > tr:has(> td input[type=submit]){
+  background-color:var(--paper)
+}
+body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submit]{
+  background:#2459c5;
+  border-color:#2559c5;
+  color:white
+}
+body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submit]:hover{background:#1645ae}
