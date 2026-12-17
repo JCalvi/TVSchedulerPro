@@ -569,7 +569,7 @@ body:not(.blue):not(.dark) :is(.dataList > .pad, .dataList > form, .pathHelp, .p
 
 /* Form layouts also use tables. Paint their rows, leaving column headings,
    search results and data tables with their own colours. */
-body:not(.blue):not(.dark) :is(.taskOptionsTable, .themeSettingsTable, .pathHelp table,
+body:not(.blue):not(.dark) :is(main .mailRows, .taskOptionsTable, .themeSettingsTable, .pathHelp table,
   .formPage .desktopTable:not(.epgSearchResults), .desktopList .formFields:not(.epgSearchResults),
   .desktopList .leafTable:has(input[type=text], textarea):not(.epgSearchResults)) > tbody > tr,
 body:not(.blue):not(.dark) main td.emptyState,
@@ -589,7 +589,7 @@ body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submi
 body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submit]:hover{background:#1645ae}
 
 /* A single highlight over both Daylight stripes, separate from control hover. */
-body:not(.blue):not(.dark) :is(main table, .leafTable, #pidScan table) > tbody > tr:hover:not(:has(> th, > .itemheading, > .systemheading, > .groupLabel, table)):not(.formFields > tbody > tr, .taskOptionsTable > tbody > tr, .themeSettingsTable > tbody > tr, table.epgSearchResults > tbody > tr:first-child),
+body:not(.blue):not(.dark) :is(main table, .leafTable, #pidScan table) > tbody > tr:hover:not(:has(> th, > .itemheading, > .systemheading, > .groupLabel, table)):not(.mailRows > tbody > tr, .formFields > tbody > tr, .taskOptionsTable > tbody > tr, .themeSettingsTable > tbody > tr, table.epgSearchResults > tbody > tr:first-child),
 body:not(.blue):not(.dark) .pair:not(.labels):hover{
   background-color:#bfe1ff;
   box-shadow:inset 3px 0 #2459c5
@@ -653,7 +653,7 @@ body.popup.programmeDetails>table td:first-child:not([colspan]){
   width:230px;text-align:center;white-space:nowrap
 }
 
-/* Each notification section starts its own sequence of data rows. */
+/* Settings use a single paper colour, even when a row contains only a checkbox. */
 main .mailPanel .mailRows{min-width:0;table-layout:fixed}
 main .mailPanel .mailRows td{text-align:left;white-space:normal;overflow-wrap:anywhere}
 main .mailPanel .mailRows td:first-child{width:36%}
@@ -670,7 +670,7 @@ main .testEmail button{margin-left:auto}
 
 .networkAccess fieldset{border:0;padding:0;margin:0;min-width:0}
 .networkAccess .netRow{display:grid;grid-template-columns:210px minmax(0,400px) minmax(180px,1fr);align-items:center;gap:16px;border-top:1px solid var(--line)}
-.networkAccess .netRow:nth-child(even),.networkAccess .pending{background:var(--stripe,var(--alt))}
+.networkAccess .pending{background:var(--stripe,var(--alt))}
 .networkAccess :is(select,textarea,input[type=number]){width:100%;min-width:0}
 .networkAccess input[type=number]{max-width:128px}
 .networkAccess textarea{font:inherit;color:inherit;resize:vertical;padding:8px 13px;background:var(--paper);border:1px solid var(--line);border-radius:7px}
@@ -690,3 +690,16 @@ body:not(.blue):not(.dark) nav{
 body:not(.blue):not(.dark) .pageHeading{
   background:#d5e6f8;border-color:#bfd4e9;backdrop-filter:none
 }
+
+
+/* Keep form surfaces uniform in the two darker schemes as well. */
+body:is(.blue,.dark) :is(.mailRows,.taskOptionsTable,.themeSettingsTable,.formFields:not(.epgSearchResults))>tbody>tr,
+.networkAccess .netRow{background:var(--paper)}
+body:is(.blue,.dark) img[src="/images/network.svg"]{filter:brightness(0) invert(1)}
+.recordingActions{display:inline-flex;vertical-align:middle;align-items:center;gap:2px}
+.recordingActions :is(a,button){
+  display:inline-flex;align-items:center;justify-content:center;
+  width:32px;height:32px;margin:0;padding:0;line-height:1;border-radius:6px
+}
+.recordingActions img{display:block;margin:0}
+.recordingActions :is(a,button):hover{box-shadow:inset 0 0 0 1px var(--accent)}

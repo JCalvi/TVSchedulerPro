@@ -178,6 +178,7 @@ sealed partial class Classic
                     if(state.OnDefaultPlay && Media(f))
                         link+=$" <button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>";
                 }
+                if(!keyboard && link!="")link=$"<span class='recordingActions'>{link}</span>";
                 rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
             }
             var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;

@@ -82,7 +82,7 @@ async function verify(){
     await page.locator('#key').fill(key)
     await page.locator('#login input[type=submit]').click()
     await page.locator('nav a[href*="action=12"]').waitFor()
-    assert.equal(await page.locator('nav>a').count(),8)
+    assert.equal(await page.locator('nav>a').count(),7)
     // All approved artwork is served as a real 128px PNG, with no old SVGs.
     for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
       const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
@@ -92,8 +92,8 @@ async function verify(){
       assert.equal(bytes.readUInt32BE(16),128,name)
       assert.equal(bytes.readUInt32BE(20),128,name)
     }
-    assert.equal(await page.locator('nav a img').count(),8)
-    assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),1)
+    assert.equal(await page.locator('nav a img').count(),7)
+    assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),0)
     assert.equal(await page.locator('nav a img[src="/images/ManageFiles.png"]').count(),1)
 
     assert.equal(await page.locator('#nowNext').count(),0)
@@ -149,7 +149,7 @@ async function verify(){
     assert.ok(await page.locator('body.modern').count())
     assert.equal(await background('main .band'),'rgb(249, 251, 253)')
     assert.equal(await background('.pageHeading'),'rgb(234, 243, 252)')
-    assert.ok(await page.locator('nav a img,.brand img').evaluateAll(images=>images.length===9 &&
+    assert.ok(await page.locator('nav a img,.brand img').evaluateAll(images=>images.length===8 &&
       images.every(i=>getComputedStyle(i).content.includes('data:image/svg+xml'))))
     for(const bar of await page.locator('.diskSpace progress').all()){
       assert.ok(await bar.isVisible())
@@ -363,8 +363,19 @@ async function verify(){
       assert.equal(await page.locator('.networkAccess .pending').count(),0)
       console.log('Local network settings, origin checks, invalid input, pending restart and backup passed')
     }
-    await page.click('nav a[href*="action=36"]')
-    assert.equal(await page.innerText('nav a.sel'),'Watch List')
+    await page.click('nav a[href="/settings.html"]')
+    const networkIcon=page.locator('.setting[href*="action=network"] img')
+    assert.equal(await networkIcon.getAttribute('src'),'/images/network.svg')
+    assert.ok(await networkIcon.evaluate(i=>i.naturalWidth>0))
+    await page.locator('.setting[href*="action=36"]').filter({hasText:'Watch List'}).click()
+    assert.equal(await page.innerText('nav a.sel'),'Settings')
+    assert.equal(await page.innerText('main h1'),'Watch List')
+    await page.click('main a[href*="action=33"]')
+    assert.equal(await page.innerText('main h1'),'Edit Watch List')
+    await page.click('.pageBack')
+    assert.equal(await page.innerText('main h1'),'Watch List')
+    await page.click('.pageBack')
+    assert.equal(page.url(),base+'/settings.html')
     await page.goto(sys+'')
     assert.doesNotMatch(await page.innerText('body'),/Show Java Environment/)
     await page.click('a[href*="action=40"]')
@@ -376,7 +387,7 @@ async function verify(){
     for(const table of await page.locator('.mailRows').all()){
       const shades=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))
       assert.ok(shades.length>=7)
-      shades.forEach((shade,i)=>assert.equal(shade,i%2?'rgb(229, 240, 255)':'rgb(255, 255, 255)'))
+      shades.forEach(shade=>assert.equal(shade,'rgb(255, 255, 255)'))
     }
     assert.ok(await rightAligned(page.locator('form.testEmail')))
     assert.ok(await page.getByRole('button',{name:'Send Test Email'}).isVisible())
@@ -504,7 +515,23 @@ async function verify(){
     assert.deepEqual(await names(),[path.basename(recent),path.basename(prior)])
     const iconLink=img=>img==='play'?'button[data-play]':'a:has(img[src="/images/'+img+'.png"])'
     for(const icon of ['delete','RunTask','play'])assert.equal(await page.locator(iconLink(icon)).count(),2)
+    assert.equal(await page.innerText('nav a.sel'),'Recordings')
     await capture('Recordings')
+    await page.selectOption('nav select','modern')
+    await page.mouse.move(1,1)
+    const fileRows=page.locator('.recordingTable tbody tr:has(.recordingActions)')
+    const shades=await fileRows.evaluateAll(rows=>rows.map(row=>getComputedStyle(row).backgroundColor))
+    assert.equal(shades.length,2)
+    assert.notEqual(shades[0],shades[1])
+    const controls=await fileRows.first().locator('.recordingActions img').evaluateAll(images=>images.map(img=>{
+      const r=img.getBoundingClientRect()
+      return {centre:r.y+r.height/2,content:getComputedStyle(img).content}
+    }))
+    assert.equal(controls.length,3)
+    assert.equal(new Set(controls.map(c=>c.content)).size,3)
+    assert.ok(controls.every(c=>Math.abs(c.centre-controls[0].centre)<1))
+    await capture('ModernRecordings')
+    await page.selectOption('nav select','')
     const playButton=page.locator('button[data-play]').first()
     const playURL=new URL(await playButton.getAttribute('data-play'),base)
     assert.equal((await page.request.get(playURL.href)).status(),405)
