@@ -9,7 +9,7 @@ sealed partial class Classic
         var running=state.Jobs.Where(Running).Select(j=>j.Show.Title).ToArray();
         var status=running.Length==0?"Ready":"Recording "+string.Join(", ",running);
         var viewport=html.Contains("name=\"viewport\"")?"":"<meta name='viewport' content='width=device-width,initial-scale=1'>";
-        return html.Insert(end,viewport+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><script defer src='/javascript/blue.js'></script>");
+        return html.Insert(end,viewport+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/blue.js'></script>");
     }
 
     static string Screen(string title,string body,string scripts="")=>
@@ -31,11 +31,25 @@ sealed partial class Classic
         foreach(var folder in state.Paths)
         {
             var free="Path not available";
-            try { free=$"{new DriveInfo(Path.GetPathRoot(folder)!).AvailableFreeSpace/1048576:N0} MB free"; }
+            string meter="";
+            try
+            {
+                var drive=new DriveInfo(Path.GetPathRoot(folder)!);
+                var available=drive.AvailableFreeSpace;
+                var total=drive.TotalSize;
+                free=$"{available/1048576:N0} MB free";
+                if(total>0)
+                {
+                    var amount=available>=(1L<<40)?$"{available/(double)(1L<<40):N2} TB":$"{available/(double)(1L<<30):N2} GB";
+                    var percent=100.0*available/total;
+                    free=$"<span class='classicSpace'>{free}</span><span class='modernOnly' title='{H(free)}'>{amount} free · {percent:N0}%</span>";
+                    meter=$"<progress class='modernOnly' aria-label='Free space on {H(folder)}' max='{total}' value='{available}'></progress>";
+                }
+            }
             catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException) {}
-            body.Append($"<div class='pad bar'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b></div>");
+            body.Append($"<div class='pad bar diskSpace'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b>{meter}</div>");
         }
-        body.Append($"</section><section class='pad bar'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version?.ToString(3)} · Windows x64</p>");
+        body.Append($"</section><section class='pad bar wakeTimer'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version?.ToString(3)} · Windows x64</p>");
         return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
     }
 

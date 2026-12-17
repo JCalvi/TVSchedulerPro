@@ -24,7 +24,7 @@ The Windows build compiles the recorder to x64 machine code using .NET 10 Native
 
 Home shows active captures, the next schedules and free space. **Schedules → Add New** opens the calendar. **Guide** opens the selected guide layout and **Settings** opens the system options. [Now & Next](http://localhost:8420/servlet/EpgDataRes?action=now) shows the current and following programmes for each configured channel. Click a title to open its details and recording options. Listings refresh every 30 seconds while visible.
 
-Choose **Daylight**, **V299 Blue** or **Midnight** and toggle **Compact** in the top bar. The browser remembers these choices separately for each recorder address. The keyboard interface keeps its own themes.
+Choose **Daylight**, **Blue**, **Midnight** or **Modern** and toggle **Compact** in the top bar. Modern uses a navy header, outline icons and light section headings. Each storage bar shows the proportion of space available. Hover over the free-space figure for the exact MB count. Blue was previously labelled V299 Blue. Existing theme selections are retained. The browser remembers these choices separately for each recorder address. The keyboard interface keeps its own themes.
 
  The [Windows tools page](http://localhost:8420/windows) is still available for migration and immediate recording. Use the local access key if prompted. Classic pages use a session cookie that expires when the service restarts.
 

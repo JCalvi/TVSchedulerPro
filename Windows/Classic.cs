@@ -49,7 +49,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         var file=Path.Combine(Root,path[1..]);
         if(path.StartsWith("/docs/popup/",StringComparison.OrdinalIgnoreCase) && type=="text/html" && File.Exists(file))
         {
-            const string styles="<meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/css/blue.css'><script defer src='/javascript/help.js'></script>";
+            const string styles="<meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/help.js'></script>";
             return Results.Content(File.ReadAllText(file).Replace("</head>",styles+"</head>",StringComparison.OrdinalIgnoreCase),"text/html");
         }
         return File.Exists(file) ? Results.File(file,type) : null;
@@ -57,7 +57,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     public static string LoginPage(bool auth)=>Login.Replace("<!--credentials-->",auth?
         "<tr><td>Username</td><td><input id='user' required autocomplete='username'></td></tr><tr><td>Password</td><td><input type='password' required id='password' autocomplete='current-password'></td></tr>":"");
     const string Login="""
-        <html><head><title>TV Scheduler Pro</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/blue.css"><script src="/javascript/blue.js" defer></script></head>
+        <html><head><title>TV Scheduler Pro</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/blue.css"><link rel="stylesheet" href="/css/modern.css"><script src="/javascript/blue.js" defer></script></head>
         <body><center><br><br><img src="/images/logo.png" align="absmiddle" width="64" height="64">
         <span class="pageTitle"> TV Scheduler Pro</span><br><br>
         <form id="login"><table><tr><td class="itemheading">Access key</td>

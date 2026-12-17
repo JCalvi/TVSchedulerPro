@@ -28,7 +28,7 @@ Sign in to GitHub to download workflow artifacts. These are development builds; 
 - Recording browser, playback through the default Windows player, configurable recording paths, file naming and automatic retention.
 - Optional email notifications, recording logs, task automation and settings backup/restore.
 - Windows service, tray controls, wake timers and optional sleep or hibernation management.
-- Redesigned desktop interface with Daylight, V299 Blue and Midnight colour schemes, compact mode and a separate keyboard-friendly interface.
+- Redesigned desktop interface with Daylight, Blue, Midnight and Modern colour schemes, compact mode and a separate keyboard-friendly interface.
 
 ## System requirements
 

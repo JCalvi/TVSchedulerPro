@@ -681,6 +681,8 @@ main .testEmail button{margin-left:auto}
 .networkAccess [role=alert]{border-left:4px solid #c63936}
 @media(max-width:850px){.networkAccess .netRow{grid-template-columns:1fr;gap:7px}}
 
+.modernOnly{display:none}
+
 /* Daylight navigation and page titles keep their colour on hover. */
 body:not(.blue):not(.dark) nav{
   background:var(--paper);border-color:#d9e1ed;backdrop-filter:none

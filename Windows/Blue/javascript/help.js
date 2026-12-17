@@ -1,7 +1,7 @@
 document.body.classList.add('helpPage')
 try {
   const colour=localStorage.getItem('tvsp-colour')
-  if(['dark','blue'].includes(colour))document.body.classList.add(colour)
+  if(['dark','blue','modern'].includes(colour))document.body.classList.add(colour)
 } catch {}
 window.addEventListener('load',()=>{
   if(window.name!=='help_popup')return

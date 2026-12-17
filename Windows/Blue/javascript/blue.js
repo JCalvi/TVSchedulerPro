@@ -114,7 +114,7 @@
     nav.insertAdjacentHTML('beforeend',`<div class="tools">
       <button type="button" aria-pressed="false">Compact</button>
       <select aria-label="Colour scheme"><option value="">Daylight</option>
-      <option value="blue">V299 Blue</option><option value="dark">Midnight</option></select></div>`)
+      <option value="blue">Blue</option><option value="dark">Midnight</option><option value="modern">Modern</option></select></div>`)
     head.after(nav)
     if(path!=='/'){
       const old=Array.from(document.querySelectorAll('a[href]')).find(a=>
@@ -286,6 +286,7 @@
       colour=localStorage.getItem('tvsp-colour') || ''
       compact=localStorage.getItem('tvsp-compact')==='1'
     } catch {}
+    body.classList.toggle('modern',colour==='modern')
     body.classList.toggle('dark',colour==='dark')
     body.classList.toggle('blue',colour==='blue')
     body.classList.toggle('compact',compact)
