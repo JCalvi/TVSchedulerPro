@@ -181,7 +181,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         }
         finally { access.Release(); }
     }
-    string? Free() => store.Current.Tuners.FirstOrDefault(t=>!feeds.Values.Any(f=>f.Tuner==t));
+    string? Free() => store.Current.Tuners.FirstOrDefault(t=>t!=guideTuner && !feeds.Values.Any(f=>f.Tuner==t));
     async Task ReleaseUnused()
     {
         foreach(var pair in feeds.ToArray())
@@ -211,6 +211,12 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
 
     async Task Start(Job j,CancellationToken ct)
     {
+        if(guideScan!=null)
+        {
+            guideCancel?.Cancel();
+            try { await guideScan; } catch(Exception ex) { log.LogDebug(ex,"Guide scan yielded to recording"); }
+            guideTuner=null;
+        }
         var config=store.Current;
         var c=config.Channels[j.Show.Channel];
         // Never use a previous frequency's GRAPH_RUNNING for a recording.

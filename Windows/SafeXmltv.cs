@@ -70,6 +70,8 @@ sealed partial class Classic
         if(broadcast.Length==0)return rows;
         var shared=(string[])(broadcast.FirstOrDefault(r=>int.Parse(r[2])>0)??broadcast[0]).Clone();
         shared[0]=BroadcastName;
+        shared[2]="1";
+        shared[6]="+0000";
         return rows.Where(r=>!BroadcastFeed(r[0])||ReferenceEquals(r,broadcast[0]))
             .Select(r=>BroadcastFeed(r[0])?shared:r).ToArray();
     }
@@ -167,7 +169,7 @@ sealed partial class Classic
                     if(values[0]!=BroadcastName || !form.ContainsKey("broadcastMethod"))
                         throw new InvalidDataException("Use EPG from Broadcast for broadcast listings.");
                     values[4]=Q("broadcastMethod");
-                    values[2]=form.ContainsKey("broadcastEnabled")?"1":"0";
+                    values[2]="1";
                 }
                 values[6]=SafeOffset(values[6]);
                 values[7]="TTC";
@@ -248,7 +250,6 @@ sealed partial class Classic
                 <input type="hidden" name="s{id}_1" value="{H(f[1])}">
                 <input type="hidden" name="s{id}_2" value="{H(f[2])}">
                 <input type="hidden" name="s{id}_6" value="{SafeMinutes(f[6])}">
-                <label><input type="checkbox" name="broadcastEnabled" {Checked(int.Parse(f[2])>0)}> Enabled</label>
                 """;
             var map=profile.Elements("map").FirstOrDefault(m=>(string?)m.Attribute("for")==f[0])?.Element("channelmap");
             var count=map?.Elements().Count()??0;
@@ -274,7 +275,7 @@ sealed partial class Classic
             var method=broadcast?"broadcastMethod":$"s{id}_4";
             var open=!preview && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name)
                 ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
-            var mapping=broadcast?"Automatic via TVSP":$"""
+            var mapping=broadcast?"TVSP channels":$"""
                 <details><summary>Channel mapping</summary>
                 {open}
                 <label>Import channelmap.xml <input type="file" name="map{id}" accept=".xml"></label>

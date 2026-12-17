@@ -183,6 +183,8 @@ sealed partial class Classic
     }
     static string ServiceSuggestion(State state,string source,string id)
     {
+        if(BroadcastFeed(source) && id.StartsWith("dvb:",StringComparison.Ordinal))
+            return state.Channels.ContainsKey(id[4..])?id[4..]:"";
         if(!BroadcastFeed(source) ||
            !int.TryParse(id,out int service) || service<1)return "";
         // Service IDs can repeat on different multiplexes. Never pick the first match.
@@ -293,7 +295,9 @@ sealed partial class Classic
                 try
                 {
                     byte[] bytes;
-                    if(Action=="download" && canDownload)
+                    if(Action=="scan" && broadcast)
+                        bytes=await recorder.ScanGuide(S,ct);
+                    else if(Action=="download" && canDownload)
                         bytes=await DownloadFeed(FeedUri(address),attempts,int.Parse(row[1]),ct);
                     else if(Action=="file" && upload is {Length:>0 and <=FeedLimit})
                     {
@@ -303,7 +307,7 @@ sealed partial class Classic
                     }
                     else throw new InvalidDataException("Choose an XMLTV file up to 64 MB or configure a download URL.");
                     data=days>0?StoreFeed(cache,bytes,minimum):ReadFeed(bytes,minimum,DateTimeOffset.UtcNow);
-                    message=Action=="file"?"File loaded.":"Download complete.";
+                    message=Action=="file"?"File loaded.":Action=="scan"?"Broadcast scan complete.":"Download complete.";
                 }
                 catch(Exception e) when(!ct.IsCancellationRequested && e is InvalidDataException or IOException or HttpRequestException or XmlException or OperationCanceledException or UnauthorizedAccessException)
                 {
@@ -345,8 +349,9 @@ sealed partial class Classic
             else if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in Configuration to enable it.</p>");
             else
             {
+                if(broadcast)html.Append(Form("scan")).Append(Button("Scan broadcast guide"));
                 if(canDownload)html.Append(Form("download")).Append($"<strong>{H(FeedUri(address).Host)}</strong>").Append(Button("Download XMLTV"));
-                else html.Append(broadcast?"<p>Select all broadcast XMLTV files together. Loading replaces the previous broadcast collection.</p>":"<p>Load a file or set a URL under source options.</p>");
+                else html.Append(broadcast?"<p>Scan TVSP channels using a free tuner, or load existing broadcast XMLTV files together.</p>":"<p>Load a file or set a URL under source options.</p>");
                 html.Append(Form("file")).Append($"<label>XMLTV file <input type='file' {(broadcast?"multiple":"")} required name='file' accept='.xml,.xmltv,.gz'></label>").Append(Button("Load file"));
             }
             html.Append($"<p role='status'>{H(message)}</p>");

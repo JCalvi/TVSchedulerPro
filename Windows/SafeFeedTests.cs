@@ -15,6 +15,25 @@ sealed partial class Classic
     }
     static async Task CheckSafeFeeds(string directory,State sample)
     {
+        // DVB EIT, service 1, tomorrow at noon UTC. Split a transport packet across two ring reads.
+        int mjd=(DateTime.UtcNow.Date.AddDays(1)-new DateTime(1858,11,17)).Days;
+        byte[] eit=[0x50,0xf0,41,0,1,0xc1,0,0,0,1,0,1,0,0x50,
+            0,1,(byte)(mjd>>8),(byte)mjd,0x12,0,0,1,0,0,0x80,14,
+            0x4d,12,101,110,103,4,78,101,119,115,3,65,66,67,0,0,0,0];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(eit.AsSpan(eit.Length-4),LiveProgramme.Crc(eit.AsSpan(0,eit.Length-4)));
+        var decoder=new BroadcastGuide(sample.Channels);
+        using var ts=new MemoryStream();
+        int cc=0;
+        LiveProgramme.WriteSection(ts,18,eit,ref cc);
+        LiveProgramme.WriteSection(ts,18,eit,ref cc);
+        var packets=ts.ToArray();
+        decoder.Push(packets.AsSpan(0,85));
+        decoder.Push(packets.AsSpan(85));
+        var broadcast=decoder.Events.Single();
+        if(broadcast.Key.Name!="One" || (string?)broadcast.Value.Element("title")!="News" ||
+            (string?)broadcast.Value.Element("desc")!="ABC" || (string?)broadcast.Value.Attribute("channel")!="dvb:One")
+            throw new Exception("DVB EIT scan");
+        Console.WriteLine("Broadcast EIT packet assembly, service lookup and duplicate filtering passed");
         var feed=Encoding.UTF8.GetBytes("""
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE tv SYSTEM "xmltv.dtd">

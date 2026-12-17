@@ -130,7 +130,7 @@ partial class Listings
         using var buffer=new MemoryStream();
         if(s.On("guide.source.type") && s.On("guide.safe.sources"))
         {
-            using var merged=await Classic.SafeDownload(store.DataDirectory,s,ct);
+            using var merged=await Classic.SafeDownload(store.DataDirectory,s,ct,broadcastRecorder);
             if(!store.Current.On("guide.safe.sources"))throw new InvalidDataException("Guide source changed during refresh.");
             Replace(merged,report,requireCurrent:true);
             return;

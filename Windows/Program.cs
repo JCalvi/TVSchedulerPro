@@ -232,7 +232,7 @@ void Merge(Channel[] channels)
 }
 record Request(Show Show,int Before,int After,string Repeat,int Count);
 
-partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
+partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastRecorder=null) : BackgroundService
 {
     readonly string path=Path.Combine(store.DataDirectory,"guide.xml");
     readonly object gate=new();

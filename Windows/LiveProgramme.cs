@@ -229,7 +229,7 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1,bool recording
             output.Write(packet);at+=n;
         }
     }
-    sealed class Psi
+    internal sealed class Psi
     {
         readonly byte[] data=new byte[4096];
         int used,wanted,cc=-1;

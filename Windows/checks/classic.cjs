@@ -229,7 +229,7 @@ async function verify(){
       await capture('SafeXMLTVDestinations')
       await page.locator('[data-do=up]').last().click()
       assert.equal(await page.locator('[aria-label=Mode]').count(),0)
-      assert.ok(await page.isChecked('[name=broadcastEnabled]'))
+      assert.equal(await page.locator('#safeRows tr').last().locator('details, input:visible').count(),0)
       await page.selectOption('[name=broadcastMethod]','Description')
       await page.selectOption('[name=s1_4]','Empty')
       assert.equal(await page.locator('#safeRows input[type=file]').count(),1)

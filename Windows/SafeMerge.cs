@@ -270,7 +270,7 @@ sealed partial class Classic
         buffer.Position=0;
     }
 
-    internal static async Task<MemoryStream> SafeDownload(string directory,State state,CancellationToken ct)
+    internal static async Task<MemoryStream> SafeDownload(string directory,State state,CancellationToken ct,Recorder? recorder=null)
     {
         await FeedLock.WaitAsync(ct);
         try
@@ -290,7 +290,21 @@ sealed partial class Classic
                 string name=row[0],url=FeedAddress(profile,name,location),path=FeedCache(directory,location,name,url);
                 FeedData? data=null;
                 var local=LocalFeed(profile,name);
-                if(local!="")
+                if(BroadcastFeed(name) && recorder!=null)
+                {
+                    try
+                    {
+                        var bytes=await recorder.ScanGuide(state,ct);
+                        data=ReadFeed(bytes,1,DateTimeOffset.UtcNow,true);
+                        if(days>0)StoreFeed(path,bytes,1);
+                        total+=bytes.Length;
+                    }
+                    catch(Exception ex) when(!ct.IsCancellationRequested && ex is IOException or InvalidDataException or OperationCanceledException or System.ComponentModel.Win32Exception)
+                    {
+                        if(days==0 || !File.Exists(path))continue;
+                    }
+                }
+                else if(local!="")
                 {
                     total+=new FileInfo(local).Length;
                     data=LocalGuide(local);
