@@ -5,7 +5,70 @@ using System.IO.MemoryMappedFiles;
 // All tuner ownership changes occur under Recorder.access.
 partial class Recorder
 {
-    sealed record LiveCapture(Feed Feed,Channel Channel,CancellationTokenSource Stop);
+    sealed record LiveCapture(Feed Feed,Channel Channel,CancellationTokenSource Stop)
+    {
+        public Primed? Startup;
+        public int Transport=-1;
+        public long Floor;
+        public int Reject=-1;
+    }
+    int warmTransport=-1,warmReject=-1;
+    long warmFloor;
+    static async Task<LiveRing> OpenRing(Graph producer,CancellationToken ct)
+    {
+        long deadline=Environment.TickCount64+5000;
+        while(true)
+        {
+            ct.ThrowIfCancellationRequested();
+            try {return new LiveRing(producer.Share);}
+            catch(FileNotFoundException) when(!producer.Exited&&Environment.TickCount64<deadline)
+            {await Task.Delay(10,ct);}
+        }
+    }
+
+    // Probe only new bytes after the driver's acknowledgement. The previous
+    // multiplex may still be buffered upstream and can have identical AV PIDs.
+    sealed record Primed(long Floor,long Cursor,LiveProgramme Filter,byte[] Bytes);
+    async Task<Primed> RetuneLocked(Feed source,Channel channel,Stopwatch elapsed,CancellationToken ct)
+    {
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(1800);
+        var token=timeout.Token;
+        using var ring=new LiveRing(source.Producer.Share);
+        await source.Producer.Retune(channel.Frequency,channel.Bandwidth,token);
+        log.LogInformation("PVR live {Channel}: retune acknowledged at {Ms} ms",channel.Name,elapsed.ElapsedMilliseconds);
+        long floor=ring.StartAtHead();
+        using var startup=new MemoryStream();
+        var probe=new LiveProgramme(channel,warmTransport);
+        byte[] input=new byte[64*1024];
+        var timing=new LiveTiming();
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            int count=ring.Read(input);
+            if(count==0){await Task.Delay(10,token);continue;}
+            startup.Write(probe.Filter(input.AsSpan(0,count)));
+            if(startup.Length>1024*1024)throw new IOException("Excess startup data");
+            timing.Observe(probe,elapsed.ElapsedMilliseconds);
+            if(probe.Payload)
+            {
+                log.LogInformation("PVR live {Channel}: retune confirmed {Timing}",channel.Name,timing);
+                return new(floor,ring.Cursor,probe,startup.ToArray());
+            }
+        }
+    }
+    sealed class LiveTiming
+    {
+        long sync=-1,pat=-1,pmt=-1,av=-1;
+        public void Observe(LiveProgramme filter,long ms)
+        {
+            if(sync<0&&filter.Synced)sync=ms;
+            if(pat<0&&filter.Transport>=0)pat=ms;
+            if(pmt<0&&filter.SelectedService>=0)pmt=ms;
+            if(av<0&&filter.Payload)av=ms;
+        }
+        public override string ToString()=>$"sync={sync} PAT={pat} PMT={pmt} payload={av} ms";
+    }
     LiveCapture? live;
     Feed? warmFeed;
     long warmUntil;
@@ -41,7 +104,7 @@ partial class Recorder
         if(stop)await StopLiveLocked();
     }
 
-    async Task<LiveCapture> StartLive(int id,CancellationToken request)
+    async Task<LiveCapture> StartLive(int id,Stopwatch elapsed,CancellationToken request)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(request);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
@@ -65,9 +128,44 @@ partial class Recorder
             var now=DateTimeOffset.UtcNow;
             if(config.Jobs.Any(j=>j.Pending&&!active.ContainsKey(j.Id)&&j.Start<=now.AddSeconds(90)&&j.End>now))
                 throw new InvalidDataException("Scheduled recording has priority");
-            if(warmFeed!=null&&(!feeds.TryGetValue(c.Mux,out var candidate)||candidate!=warmFeed||warmFeed.Producer.Exited))
-                await DropWarmLocked();
             bool reused=feeds.TryGetValue(c.Mux,out var feed);
+            Primed? startup=null;
+            long floor=0;
+            int reject=-1;
+            string mode=reused?"reused":"new";
+            if(warmFeed is {} warm)
+            {
+                if(warm==feed&&!warm.Producer.Exited)
+                {
+                    floor=warmFloor;
+                    reject=warmReject;
+                }
+                else
+                {
+                    if(!reused&&warmTransport>=0&&Environment.TickCount64<warmUntil&&
+                        warm.Producer.CanRetune&&!active.Values.Any(x=>x.Feed==warm)&&
+                        config.Tuners.Contains(warm.Tuner))
+                    {
+                        try
+                        {
+                            startup=await RetuneLocked(warm,c,elapsed,ct);
+                            floor=startup.Floor;
+                            reject=warmTransport;
+                            var old=feeds.Single(pair=>pair.Value==warm).Key;
+                            feeds.Remove(old);
+                            feeds[c.Mux]=feed=warm;
+                            reused=true;
+                            mode="retuned";
+                        }
+                        catch(Exception ex) when(ex is IOException or OperationCanceledException or InvalidOperationException or UnauthorizedAccessException)
+                        {
+                            log.LogWarning("PVR live retune failed after {Ms} ms, rebuilding: {Reason}",elapsed.ElapsedMilliseconds,ex.Message);
+                        }
+                    }
+                    if(startup==null)await DropWarmLocked();
+                    ct.ThrowIfCancellationRequested();
+                }
+            }
             if(!reused)
             {
                 var tuner=Free()??throw new InvalidDataException("No free tuner");
@@ -76,8 +174,8 @@ partial class Recorder
             }
             if(feed==null||feed.Producer.Exited)throw new IOException("Producer unavailable");
             warmFeed=null;
-            live=new(feed,c,new CancellationTokenSource());
-            log.LogInformation("PVR live {Channel}: {Mode} multiplex {Frequency}",c.Name,reused?"reused":"new",c.Frequency);
+            live=new(feed,c,new CancellationTokenSource()){Floor=floor,Reject=reject,Startup=startup};
+            log.LogInformation("PVR live {Channel}: {Mode} multiplex {Frequency}",c.Name,mode,c.Frequency);
             return live;
         }
         catch {await ReleaseUnused();throw;}
@@ -91,21 +189,37 @@ partial class Recorder
         var elapsed=Stopwatch.StartNew();
         try
         {
-            s=await StartLive(id,ctx.RequestAborted);
+            s=await StartLive(id,elapsed,ctx.RequestAborted);
             using var stop=CancellationTokenSource.CreateLinkedTokenSource(s.Stop.Token,ctx.RequestAborted);
             var ct=stop.Token;
-            using var ring=new LiveRing(s.Feed.Producer.Share);
-            var filter=new LiveProgramme(s.Channel);
+            using var ring=await OpenRing(s.Feed.Producer,ct);
+            ring.Minimum=s.Floor;
+            var startup=s.Startup;
+            if(startup!=null)ring.Cursor=startup.Cursor;
+            var filter=startup?.Filter??new LiveProgramme(s.Channel,s.Reject);
+            var timing=new LiveTiming();
+            bool reported=false;
             var input=new byte[64*1024];
             long progress=Environment.TickCount64;
             ctx.Response.ContentType="video/mp2t";
             ctx.Response.Headers["Cache-Control"]="no-store";
             while(!ct.IsCancellationRequested)
             {
-                int count=ring.Read(input);
+                int count=startup?.Bytes.Length??ring.Read(input);
                 if(count>0)
                 {
-                    var output=filter.Filter(input.AsSpan(0,count));
+                    var output=startup?.Bytes??filter.Filter(input.AsSpan(0,count));
+                    startup=s.Startup=null;
+                    if(!reported)
+                    {
+                        timing.Observe(filter,elapsed.ElapsedMilliseconds);
+                        if(filter.Payload)
+                        {
+                            s.Transport=filter.Transport;
+                            log.LogInformation("PVR live {Channel}: {Timing}",s.Channel.Name,timing);
+                            reported=true;
+                        }
+                    }
                     if(output.Length>0)
                     {
                         using var write=CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -145,6 +259,9 @@ partial class Recorder
                         if(sent&&ctx.RequestAborted.IsCancellationRequested&&!s.Stop.IsCancellationRequested&&!s.Feed.Producer.Exited&&!shuttingDown)
                         {
                             warmFeed=s.Feed;
+                            warmTransport=s.Transport;
+                            warmFloor=s.Floor;
+                            warmReject=s.Reject;
                             warmUntil=Environment.TickCount64+12000;
                         }
                         await ReleaseUnused();
@@ -187,11 +304,19 @@ sealed class LiveRing : IDisposable
         }
         return -1;
     }
+    public long Cursor {get=>cursor;set=>cursor=value;}
+    public long Minimum {get;set;}
+    public long StartAtHead()
+    {
+        cursor=Head();
+        if(cursor<0)throw new IOException("Unstable ring head");
+        return cursor;
+    }
     public int Read(byte[] buffer)
     {
         long head=Head();
         if(head<0)return 0;
-        if(cursor<0)cursor=Math.Max(0,head-256*1024);
+        if(cursor<0)cursor=Math.Max(Minimum,head-256*1024);
         // Do not read a region about to be overwritten by a stalled reader.
         if(head-cursor>Capacity-1024*1024)throw new IOException("Live reader overrun");
         int count=(int)Math.Min(buffer.Length,head-cursor);

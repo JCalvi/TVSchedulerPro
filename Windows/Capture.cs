@@ -18,6 +18,7 @@ sealed class Graph : IAsyncDisposable
     {
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"win",name+".exe")) {
             WorkingDirectory=AppContext.BaseDirectory, UseShellExecute=false,
+            RedirectStandardInput=name=="StreamProducer" && args.Length==4 && args[3] is "-live",
             CreateNoWindow=true, RedirectStandardOutput=true };
         foreach(var arg in args) info.ArgumentList.Add(arg.ToString()!);
         return Process.Start(info) ?? throw new IOException("Cannot start "+name);
@@ -42,7 +43,22 @@ sealed class Graph : IAsyncDisposable
         if(!await ready.Task.WaitAsync(ct))throw new IOException("Producer failed signal validation");
     }
     public static Task<Graph> Start(string name,CancellationToken ct,params object[] args)=>StartCore(name,ct,false,args);
-    public static Task<Graph> StartLiveProducer(CancellationToken ct,params object[] args)=>StartCore("StreamProducer",ct,true,args);
+    public static Task<Graph> StartLiveProducer(CancellationToken ct,params object[] args)=>StartCore("StreamProducer",ct,true,[..args,"-live"]);
+    // One outstanding request under Recorder.access. Discard the graph on any timeout.
+    volatile TaskCompletionSource<bool>? reply;
+    public bool CanRetune=>process.StartInfo.RedirectStandardInput&&!Exited&&ready.Task.IsCompletedSuccessfully&&ready.Task.Result;
+    public bool Retuned {get;private set;}
+    public async Task Retune(int frequency,int bandwidth,CancellationToken ct)
+    {
+        var ack=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        reply=ack;
+        var command=new byte[8];
+        BitConverter.TryWriteBytes(command.AsSpan(),frequency);
+        BitConverter.TryWriteBytes(command.AsSpan(4),bandwidth);
+        await process.StandardInput.BaseStream.WriteAsync(command,ct);
+        if(!await ack.Task.WaitAsync(ct))throw new IOException("Retune rejected");
+        Retuned=true;
+    }
     static async Task<Graph> StartCore(string name,CancellationToken ct,bool early,params object[] args)
     {
         var g=new Graph(Launch(name,args));
@@ -56,7 +72,7 @@ sealed class Graph : IAsyncDisposable
                 if(line.StartsWith("STOP_EVENT:")) g.stop=line[11..].Trim();
                 if(line.StartsWith("SHARE_NAME:")) g.Share=line[11..].Trim();
                 if(line=="GRAPH_RUNNING")g.ready.TrySetResult(true);
-                if((line=="GRAPH_RUNNING" || (early&&line=="LIVE_DATA_START")) && g.stop!="" && (name!="StreamProducer" || g.Share!=""))
+                if((line=="GRAPH_RUNNING" || (early&&(line=="LIVE_RING_WAIT"||line=="LIVE_DATA_START"))) && g.stop!="" && (name!="StreamProducer" || g.Share!=""))
                 {
                     g.drain=g.Drain();
                     return g;
@@ -73,13 +89,14 @@ sealed class Graph : IAsyncDisposable
         {
         while(await process.StandardOutput.ReadLineAsync() is string line)
         {
+            if(line=="RETUNE_OK"||line=="RETUNE_FAILED")reply?.TrySetResult(line=="RETUNE_OK");
             if(line.Trim()=="GRAPH_RUNNING")ready.TrySetResult(true);
             if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:"))) CaptureHistory.Write(id,line);
             if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
             else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
         }
         }
-        finally {ready.TrySetResult(false);}
+        finally {ready.TrySetResult(false);reply?.TrySetResult(false);}
     }
     public async ValueTask DisposeAsync()
     {
@@ -178,6 +195,12 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     {
         var config=store.Current;
         var c=config.Channels[j.Show.Channel];
+        // Never use a previous frequency's GRAPH_RUNNING for a recording.
+        if(feeds.TryGetValue(c.Mux,out var previous)&&previous.Producer.Retuned)
+        {
+            if(live?.Feed==previous)await StopLiveLocked();
+            else await DropWarmLocked();
+        }
         if(!feeds.TryGetValue(c.Mux,out var feed))
         {
             if(Free()==null)await DropWarmLocked();

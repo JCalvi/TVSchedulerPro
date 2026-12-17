@@ -3,7 +3,7 @@ using System.Buffers.Binary;
 // Passive PAT/PMT parsing from the full multiplex. No DirectShow consumer,
 // no serial table requests. Emit only one service, with a rebuilt PAT.
 // Programme IDs from legacy scans can be stale: verify configured AV PIDs.
-sealed class LiveProgramme(Channel channel)
+sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
 {
     const int Packet=188;
     readonly Dictionary<int,int> services=new();
@@ -13,6 +13,9 @@ sealed class LiveProgramme(Channel channel)
     byte[]? pat,pmt;
     int selected=-1,selectedPmt=-1,transport,patVersion,patCc,pmtCc;
     bool locked;
+    public int Transport {get;private set;}=-1;
+    public bool Synced=>locked;
+    public bool Payload {get;private set;}
     public int SelectedService=>selected;
     public byte[] Filter(ReadOnlySpan<byte> data)
     {
@@ -49,12 +52,21 @@ sealed class LiveProgramme(Channel channel)
             }
             return;
         }
-        if(selected>=0&&selectedPids.Contains(pid))output.Write(packet);
+        if(selected>=0&&selectedPids.Contains(pid))
+        {
+            if((packet[3]&0x10)!=0&&(pid==channel.Video||pid==channel.Audio||
+                (channel.Video<=0&&channel.Audio<=0)))Payload=true;
+            output.Write(packet);
+        }
     }
     void ReadPat(byte[] s,MemoryStream output)
     {
         if(s.Length<12||s[0]!=0||!Valid(s)||(s[5]&1)==0)return;
-        transport=(s[3]<<8)|s[4];patVersion=s[5]&0x3e;
+        int incoming=(s[3]<<8)|s[4];
+        if(incoming==rejectTransport)return;
+        if(Transport>=0&&Transport!=incoming)throw new IOException("Unexpected transport change");
+        Transport=transport=incoming;
+        patVersion=s[5]&0x3e;
         for(int i=8;i+4<=s.Length-4;i+=4)
         {
             int service=(s[i]<<8)|s[i+1],pid=((s[i+2]&31)<<8)|s[i+3];

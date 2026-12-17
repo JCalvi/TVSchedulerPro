@@ -191,7 +191,9 @@ HRESULT CDataProducer::buildGraph()
 	}
 
 	// submit tune request to lock freq to our mux channel
-	submitTuneRequest();
+    const ULONGLONG tuneStart = GetTickCount64();
+    hr = submitTuneRequest();
+    log("Initial tune request: %llu ms (0x%x)\r\n", GetTickCount64()-tuneStart, hr);
 
 	// add memory share filter
 	hr = addMemorySinkFilter();
@@ -972,7 +974,13 @@ HRESULT CDataProducer::runGraph()
 		return hr;
 	}
 
-	hr = pIMediaControl->Run();
+    // The RAM reader can watch for valid transport while the driver starts.
+    // Recording consumers still require GRAPH_RUNNING.
+    printf("LIVE_RING_WAIT\r\n");
+    fflush(stdout);
+    const ULONGLONG runStart = GetTickCount64();
+    hr = pIMediaControl->Run();
+    log("DirectShow Run: %llu ms (0x%x)\r\n", GetTickCount64()-runStart, hr);
 	if(FAILED(hr))
 	{
 		log("Cannot run graph (0x%x)\r\n", hr);

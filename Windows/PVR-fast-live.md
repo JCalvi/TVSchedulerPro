@@ -5,3 +5,25 @@ This experimental branch replaces the temporary-file live path with a read-only 
 The live path selects a single programme, verifies its configured video/audio PIDs (including legacy service aliases), emits a single-service PAT with MPEG CRC and the corresponding PMT, and passes only its elementary/PCR PIDs. No StreamConsumer, FileWriter or disk file is opened for viewing. A disconnected working stream leaves a short 12-second warm lease for same-multiplex channel surfing; scanning and recording can reclaim it. Different multiplexes still rebuild the producer. The HTTP API and Kodi add-on are unchanged.
 
 The existing ring is a transport buffer, not yet user-seekable timeshift. Future work: persistent retune, a larger per-service ring with indexed timestamps and Kodi pause/seek APIs. The preview should be tested with the existing 0.1.1 add-on, including repeated same-frequency changes, cross-frequency changes, radio, signal loss and recordings starting during live viewing. Check the service event log for first TS bytes timings and Kodi for first decoded frame. Do not rely on preview for important recordings.
+
+## 0.1.3 backend preview (Kodi add-on 0.1.2)
+
+This revision supersedes the rebuild-only behaviour above. Install the Windows service
+and its matching StreamProducer together. No Kodi update or timeshift change is needed.
+Only an idle live producer within the 12-second lease that has completed its first
+signal check can retune. The service sends the new frequency and bandwidth over
+private stdin. A successful driver call alone is insufficient. Starting at the new
+ring head, require a different transport ID, valid PAT and matching PMT, and selected
+payload. Pass the probed bytes and parser state to HTTP once. Failure or an 1800 ms
+probe timeout triggers a cold start. An active recording prevents retuning. A recording
+request on a retuned feed takes priority and starts a fresh validated producer,
+which can interrupt viewing. Same-frequency changes still use the warm ring.
+
+Compare 5+ changes within and between networks after initial startup. Record the
+new/reused/retuned mode, retune acknowledgement, sync, PAT, PMT, payload and first
+HTTP flush from the service log. Times are milliseconds from the HTTP request,
+observed in batches. Sync can include residual packets. Compare the producer tune
+and Run durations with Kodi Creating InputStream to Creating Demuxer. Check for
+wrong-channel flashes, rapid changes, timeout fallback, lease expiry, signal loss
+and a test recording before relying on this preview. Restore the prior Windows
+package as a unit to roll back.

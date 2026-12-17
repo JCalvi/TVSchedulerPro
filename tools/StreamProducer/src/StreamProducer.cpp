@@ -141,7 +141,7 @@ int _tmain(int argc, _TCHAR* argv[])
 
 	log("Frequency   : %d\r\n", frequency);
 	log("Bandwidth   : %d\r\n", bandwidth);
-	log("Device ID   : %d\r\n", deviceID.c_str());
+	log("Device ID   : %s\r\n", deviceID.c_str());
 
 	///////////////////////////////////////////////////////////////////////////////
 	// create named exit event and start monitoring parent
@@ -226,10 +226,41 @@ int _tmain(int argc, _TCHAR* argv[])
 
 	int returnCode = 0;
 
-	DWORD waitResult = WaitForSingleObject(closeEvent, 10000);
+	// Only a live-owned producer accepts commands, on its private stdin.
+    // Submit on the same COM thread that built the graph. Keep the 10s watchdog.
+    const bool live = !testMode && argc == 5 && strcmp(argv[4], "-live") == 0;
+    HANDLE commands = live ? GetStdHandle(STD_INPUT_HANDLE) : NULL;
+    const DWORD interval = live ? 15 : 10000;
+    ULONGLONG nextCheck = GetTickCount64() + 10000;
+    DWORD waitResult = WaitForSingleObject(closeEvent, interval);
 	while(waitResult == WAIT_TIMEOUT)
 	{
-		BOOLEAN isDataFlowing = producer->isDataFlowing();
+        if (live)
+        {
+            DWORD available = 0, received = 0;
+            int request[2] = {};
+            if (!PeekNamedPipe(commands, NULL, 0, NULL, &available, NULL)) break;
+            if (available >= sizeof(request))
+            {
+                if (!ReadFile(commands, request, sizeof(request), &received, NULL)
+                    || received != sizeof(request) || request[0] <= 0 || request[1] <= 0) break;
+                producer->setTuneData(request[0], request[1]);
+                const ULONGLONG started = GetTickCount64();
+                hr = producer->submitTuneRequest();
+                log("Live retune %d kHz: %llu ms (0x%x)\r\n", request[0], GetTickCount64()-started, hr);
+                printf("%s\r\n", SUCCEEDED(hr) ? "RETUNE_OK" : "RETUNE_FAILED");
+                fflush(stdout);
+                if (FAILED(hr)) break;
+                nextCheck = GetTickCount64() + 10000;
+            }
+            if (GetTickCount64() < nextCheck)
+            {
+                waitResult = WaitForSingleObject(closeEvent, interval);
+                continue;
+            }
+            nextCheck = GetTickCount64() + 10000;
+        }
+        BOOLEAN isDataFlowing = producer->isDataFlowing();
 		hr = producer->logSignalValues();
 		if(isDataFlowing == FALSE)
 		{
@@ -238,7 +269,7 @@ int _tmain(int argc, _TCHAR* argv[])
 			break;
 		}
 
-		waitResult = WaitForSingleObject(closeEvent, 10000);
+        waitResult = WaitForSingleObject(closeEvent, interval);
 	}
 
 	if(waitResult != WAIT_TIMEOUT)

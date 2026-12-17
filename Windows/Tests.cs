@@ -102,6 +102,13 @@ static class Tests
         var firstLive=liveFilter.Filter(raw.AsSpan(0,137));
         var restLive=liveFilter.Filter(raw.AsSpan(137));
         Check(firstLive.Length==0&&restLive.Length==3*188&&liveFilter.SelectedService==1591,"live split read, alias PID selection, unrelated PID omitted");
+        var retune=new LiveProgramme(liveChannel,1);
+        Check(retune.Filter(raw).Length==0&&!retune.Payload,"discard previous transport even with identical PIDs");
+        using var nextMux=new MemoryStream();
+        LiveProgramme.WriteSection(nextMux,0,LiveProgramme.MakePat(2,0,1591,262),ref patCount);
+        LiveProgramme.WriteSection(nextMux,262,livePmt,ref pmtCount);
+        nextMux.Write(raw.AsSpan(2*188));
+        Check(retune.Filter(nextMux.ToArray()).Length==3*188&&retune.Payload&&retune.Transport==2,"accept fresh transport after retune");
         var invalid=new LiveProgramme(liveChannel with {Video=515});
         Check(invalid.Filter(raw).Length==0,"live rejects wrong programme PIDs");
         var temp=Directory.CreateTempSubdirectory();
