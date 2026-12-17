@@ -316,7 +316,9 @@ sealed partial class Classic
                     };
                 }
             }
-            if(data==null && days>0)
+            var local=LocalFeed(profile,source);
+            if(local!="" && attempts>0)data=LocalGuide(local,false);
+            if(data==null && days>0 && local=="")
             {
                 try
                 {
@@ -339,7 +341,8 @@ sealed partial class Classic
                 <button type="submit">Open source</button></form>
                 <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
-            if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in Configuration to enable it.</p>");
+            if(local!="" && attempts>0)html.Append($"<p>Local XMLTV file · {H(local)}</p>");
+            else if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in Configuration to enable it.</p>");
             else
             {
                 if(canDownload)html.Append(Form("download")).Append($"<strong>{H(FeedUri(address).Host)}</strong>").Append(Button("Download XMLTV"));
@@ -347,10 +350,17 @@ sealed partial class Classic
                 html.Append(Form("file")).Append($"<label>XMLTV file <input type='file' {(broadcast?"multiple":"")} required name='file' accept='.xml,.xmltv,.gz'></label>").Append(Button("Load file"));
             }
             html.Append($"<p role='status'>{H(message)}</p>");
-            if(days==0)html.Append("<p>Caching disabled. Reload the feed after saving mappings.</p>");
+            if(local!="")html.Append("<p>With no saved map, local files use TVSP channel IDs and display names. Saving a map uses only the selected channels.</p>");
+            else if(days==0)html.Append("<p>Caching disabled. Reload the feed after saving mappings.</p>");
             else if(File.Exists(cache))html.Append(Form("clear")).Append($"<span>Last good copy · {File.GetLastWriteTime(cache):dd MMM yyyy HH:mm} · {days} day cache</span>").Append(Button("Clear cache"));
             html.Append("</div></section>");
             var names=data?.Names??new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            if(local!="" && links.Count==0)
+                foreach(var (id,label) in names)
+                {
+                    string name=state.Mapping.ContainsKey(id)?id:state.Channels.ContainsKey(label)?label:id;
+                    if(TunedChannel(state,name)!="")links[id]=new(name,0);
+                }
             var all=names.Keys.Union(links.Keys,StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
             var totals=data?.Shows.GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.OrdinalIgnoreCase);
             var current=all.Skip(page*75).Take(75).ToArray();

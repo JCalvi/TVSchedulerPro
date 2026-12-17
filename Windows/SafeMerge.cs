@@ -83,7 +83,7 @@ sealed partial class Classic
         public void Add(string[] row,int priority,FeedData feed,CancellationToken ct)
         {
             var links=FeedLinks(profile,row[0]);
-            if(row[0]=="")
+            if(row[0]=="" || (LocalFeed(profile,row[0])!="" && links.Count==0))
             {
                 foreach(var (id,label) in feed.Names)
                 {
@@ -289,7 +289,13 @@ sealed partial class Classic
                 if(attempts==0)continue;
                 string name=row[0],url=FeedAddress(profile,name,location),path=FeedCache(directory,location,name,url);
                 FeedData? data=null;
-                if(!BroadcastFeed(name) && url!="")
+                var local=LocalFeed(profile,name);
+                if(local!="")
+                {
+                    total+=new FileInfo(local).Length;
+                    data=LocalGuide(local);
+                }
+                else if(!BroadcastFeed(name) && url!="")
                 {
                     try
                     {
@@ -314,7 +320,10 @@ sealed partial class Classic
             }
             if((string?)ReadSafeProfile(directory).Attribute("revision")!=(string?)profile.Attribute("revision"))
                 throw new InvalidDataException("SafeXMLTV settings changed during refresh. Try again.");
-            return ReadyGuide(engine,ct);
+            var guide=ReadyGuide(engine,ct);
+            ct.ThrowIfCancellationRequested();
+            WriteOutputs(profile,guide);
+            return guide;
         }
         catch(RegexMatchTimeoutException){throw new InvalidDataException("A SafeXMLTV rule timed out.");}
         finally { FeedLock.Release(); }
@@ -339,7 +348,15 @@ sealed partial class Classic
                     var path=FeedCache(store.DataDirectory,location,name,FeedAddress(profile,name,location));
                     FeedData? data=null;
                     status=days==0?"Enable caching to merge":"Load this source first";
-                    if(days>0 && File.Exists(path))
+                    var local=LocalFeed(profile,name);
+                    if(local!="")
+                    {
+                        data=LocalGuide(local);
+                        total+=new FileInfo(local).Length;
+                        if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
+                        status="Local file";
+                    }
+                    else if(days>0 && File.Exists(path))
                     {
                         total+=new FileInfo(path).Length;
                         if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
@@ -366,7 +383,7 @@ sealed partial class Classic
                 <div class="bar pageHeading"><h1>Merged guide</h1><div class="flex">
                 {Tool(FeedRoute,"epg","Downloads and mapping")}{Tool(SafeRoute,"settings","Configuration")}</div></div>
                 <section class="dataList">{Band("source","Source priority")}
-                <div class="pad">This preview uses saved mappings and cached listings. It leaves the live guide, Auto-Add and recordings unchanged. Missing or disabled feeds are skipped.</div>
+                <div class="pad">This preview reads local files and cached listings. It leaves the live guide, Auto-Add and recordings unchanged. Missing or disabled feeds are skipped.</div>
                 <div class="scroll"><table class="standardTable"><thead><tr><th>Source</th><th>Method</th><th>Input</th><th>In guide</th></tr></thead><tbody>
                 """);
             for(int i=0;i<reports.Count;i++)

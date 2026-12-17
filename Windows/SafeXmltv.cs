@@ -174,9 +174,11 @@ sealed partial class Classic
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
                 lines.Add(string.Join("::",values));
                 var name=values[0];
-                var address=Q("url"+id).Trim();
+                bool local=!BroadcastFeed(name) && Q("kind"+id)=="file";
+                var address=local?"":Q("url"+id).Trim();
                 if(address!="")FeedUri(address);
-                updated.Add(new XElement("feed",new XAttribute("for",name),address));
+                updated.Add(new XElement("feed",new XAttribute("for",name),
+                    local?new XAttribute("file",GuidePath(Q("filePath"+id).Trim(),false)):null,address));
                 var mapUpload=form.Files.GetFile("map"+id);
                 if(mapUpload is {Length:>0})updated.Add(SafeMap(mapUpload,name));
                 else if(!form.ContainsKey("clear"+id))
@@ -185,6 +187,16 @@ sealed partial class Classic
             config.Add(new XElement("sources",string.Join(";;\n",lines)));
             SafeCheck(config);
             updated.Add(config);
+            var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var id in form["destination"])
+            {
+                if(!int.TryParse(id,out _))throw new InvalidDataException("Invalid destination.");
+                var target=GuidePath(Q("output"+id).Trim(),true);
+                if(!targets.Add(target)||targets.Count>32)throw new InvalidDataException("Choose up to 32 distinct XMLTV destinations.");
+                bool replace=form.ContainsKey("replace"+id);
+                if(File.Exists(target) && !replace)throw new InvalidDataException($"Tick Replace existing XMLTV for {target}.");
+                updated.Add(new XElement("output",new XAttribute("replace",replace),target));
+            }
             XElement? savedHistory=form.ContainsKey("clearHistory")?null:profile.Element("history");
             if(form.Files.GetFile("history") is {Length:>0} history)savedHistory=SafeHistory(history);
             if(form.Files.GetFile("folderHistory") is {Length:>0} folder)
@@ -240,14 +252,17 @@ sealed partial class Classic
                 """;
             var map=profile.Elements("map").FirstOrDefault(m=>(string?)m.Attribute("for")==f[0])?.Element("channelmap");
             var count=map?.Elements().Count()??0;
+            var local=LocalFeed(profile,f[0]);
             return $"""
                 <input type="hidden" name="row" value="{id}">
                 <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
                 <label>Source name {Input(0,"Source name")}</label>
+                <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",local=="")}{Option("file","Local file",local!="")}</select></label>
+                <div class="filePath flex"><input aria-label="Input XMLTV path" type="text" name="filePath{id}" value="{H(local)}" placeholder="Full path to XMLTV file"><button type="button" data-pick>Browse…</button></div>
                 <div class="flex"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
                 <label>Attempts {Input(2,"Attempts","number")}</label>
                 </div>
-                <label>Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
+                <label class="feedUrl">Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
                 {(SafeMinutes(f[6])==0?$"<input type='hidden' name='s{id}_6' value='0'>":$"<label>Imported correction (minutes)<input type='number' min='-1439' max='1439' required name='s{id}_6' value='{SafeMinutes(f[6])}'></label>")}
                 </details>
                 """;
@@ -351,6 +366,13 @@ sealed partial class Classic
             <div class="safeGrid"><label>Replace from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
             <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label></div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
+            <section class="dataList" id="safeDestinations">{Band("source","Destinations")}
+            <div class="pad bar"><span>Save copies of the finished guide on SafeXMLTV reload. Leave empty for TVSP only.</span>
+            <button type="button" id="addDestination">+ Add destination</button></div>
+            <div class="scroll"><table class="standardTable"><thead><tr><th>XMLTV file</th><th>Overwrite</th><th>Actions</th></tr></thead>
+            <tbody id="outputRows">{string.Concat(profile.Elements("output").Select((x,i)=>OutputRow(i.ToString(),x.Value,(bool?)x.Attribute("replace")==true)))}</tbody></table></div>
+            <template id="outputTemplate">{OutputRow("INDEX")}</template>
+            <div class="pad" role="status" id="pathStatus">Files are read before writing. To write back to a source file, enable replacement for that path. Preview and Save configuration do not write files.</div></section>
             <div class="formFooter">{(S.On("security.captcha")?Challenge("safexmltv"):"")}
             <a href="{SafeRoute}">Discard changes</a><button type="submit" class="primary">Save configuration</button></div>
             </form></div>
@@ -388,6 +410,11 @@ sealed partial class Classic
         #safeSetup textarea{font:14px monospace;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:8px;border-radius:6px}
         #safeSetup button{white-space:nowrap}
         #safeSetup td:last-child{white-space:nowrap}
+        #safeSetup [hidden]{display:none!important}
+        #safeSetup #safeDestinations th:first-child{width:auto}
+        #safeSetup #safeDestinations th:nth-child(2){width:260px}
+        #safeSetup #safeDestinations th:last-child{width:128px}
+        #safeSetup #safeDestinations input[type=text],#safeSetup .filePath input{flex:1;min-width:165px}
         #safeSetup .formFooter{margin:16px 0;border-radius:12px;flex-wrap:wrap}
         </style>
         <script>
@@ -425,6 +452,35 @@ sealed partial class Classic
               status.textContent=files.length+' XML files · '+keys.size+' unique episode keys · '+skipped+' skipped. Save configuration to add these entries.'
             }finally{save.disabled=folder.disabled=false}
           }
+          const outputs=document.getElementById('outputRows'), addDest=document.getElementById('addDestination')
+          let nextDest=outputs.children.length
+          addDest.onclick=()=>{
+            const row=document.getElementById('outputTemplate').content.firstElementChild.cloneNode(true)
+            for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',nextDest)
+            row.querySelector('[name=destination]').value=nextDest++
+            outputs.append(row)
+            row.querySelector('input[type=text]').focus()
+            addDest.disabled=outputs.children.length>=32
+          }
+          edit.addEventListener('click',async e=>{
+            if(e.target.hasAttribute('data-delete')){e.target.closest('tr').remove();addDest.disabled=false}
+            if(!e.target.hasAttribute('data-pick'))return
+            try{
+              const response=await fetch('/xmltv-file',{method:'POST'})
+              const result=await response.json()
+              if(!result.available)throw Error()
+              if(result.path)e.target.previousElementSibling.value=result.path
+            }catch{document.getElementById('pathStatus').textContent='Start the TVSP tray or enter a full path manually.'}
+          })
+          function inputType(el){
+            const row=el.closest('tr'), file=el.value==='file'
+            row.querySelector('.filePath').hidden=!file
+            row.querySelector('.filePath input').required=file
+            row.querySelector('.feedUrl').hidden=file
+            row.querySelector('.feedUrl input').disabled=file
+          }
+          for(const el of edit.querySelectorAll('.inputKind'))inputType(el)
+          edit.addEventListener('change',e=>{if(e.target.matches('.inputKind'))inputType(e.target)})
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
           let index=rows.querySelectorAll('[name=row]').length
           function refresh(){
@@ -442,7 +498,7 @@ sealed partial class Classic
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
             row.querySelector('[name=row]').value=index++
             row.querySelector('details').open=true
-            rows.append(row);refresh();row.querySelector('input[type=text]').focus()
+            rows.append(row);inputType(row.querySelector('.inputKind'));refresh();row.querySelector('input[type=text]').focus()
           }
           rows.oninput=e=>{
             if(e.target.getAttribute('aria-label')==='Source name' && !e.target.closest('details').parentElement.closest('details'))

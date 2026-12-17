@@ -84,6 +84,27 @@ sealed partial class Classic
         if(Import.Guide(Import.Xml(standalone),sample).Single().Title!="Standalone Show" ||
             Import.Guide(Import.Xml(live),sample).Single().Title!="Late News")
             throw new Exception("SafeXMLTV source isolation");
+        if(OperatingSystem.IsWindows())
+        {
+            var inputA=Path.Combine(fixture,"sourceA.xml");
+            var inputB=Path.Combine(fixture,"sourceB.xml");
+            var output=Path.Combine(fixture,"merged.xml");
+            File.WriteAllBytes(inputA,standalone.ToArray());
+            File.WriteAllBytes(inputB,Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(standalone.ToArray())
+                .Replace(GuideDate(start.AddHours(1)),GuideDate(start.AddHours(2))).Replace(GuideDate(start),GuideDate(start.AddHours(1)))
+                .Replace("Standalone Show","Second Show")));
+            cfg.SetElementValue("sources","A::60::1::+All::SubTitle::Full::+0000::TTC;;B::60::1::+All::Empty::Full::+0000::TTC");
+            var files=new XElement("profile",new XElement("safexmltv_config",cfg.Elements()),
+                new XElement("feed",new XAttribute("for","A"),new XAttribute("file",inputA)),
+                new XElement("feed",new XAttribute("for","B"),new XAttribute("file",inputB)),
+                new XElement("output",new XAttribute("replace",true),inputA),new XElement("output",output));
+            files.Save(Path.Combine(fixture,"safexmltv.xml"));
+            using var both=await SafeDownload(fixture,sample,CancellationToken.None);
+            if(!both.ToArray().SequenceEqual(File.ReadAllBytes(inputA)) || !both.ToArray().SequenceEqual(File.ReadAllBytes(output)) ||
+               Import.Guide(Import.Xml(both),sample).Count!=2)throw new Exception("SafeXMLTV multiple file sources or destinations");
+            try {WriteOutputs(files,both); throw new Exception("Overwrite not checked");}catch(InvalidDataException){}
+            Console.WriteLine("SafeXMLTV two local inputs, in-place output, second destination and overwrite protection passed");
+        }
         Console.WriteLine("SafeXMLTV live source and standalone file processing passed");
         Console.WriteLine("SafeXMLTV merge methods, replacements, gap repair and XMLTV round trip passed");
         Console.WriteLine("SafeXMLTV HTTP fixture, gzip, cache, source maps, service IDs and adjustment precedence passed");
