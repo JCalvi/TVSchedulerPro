@@ -558,10 +558,12 @@ body:not(.blue):not(.dark) .leafTable > tbody > tr > td:is(.systemdata, .rowLow,
   background-color:transparent
 }
 
-/* Daylight panels. Keep form fields and empty messages white. */
-body:not(.blue):not(.dark) section:not(.pageHeading):not(:has(table, .pair)),
-body:not(.blue):not(.dark) :is(.dataList > .pad, .dataList > form, .pathHelp, .pageNote, .sourceHelp, .matchChoices),
-body.legacy:not(.blue):not(.dark) > center.formPage{
+/* Keep information panels opaque even on hover. Navigation and titles retain glass. */
+body:not(.blue):not(.dark) section:not(.pageHeading),
+body:is(.legacy,.helpPage):not(.blue):not(.dark) > :is(center,form,table):not(.pageHeading),
+body.signin:not(.blue):not(.dark) #login,
+body.programmeDetails:not(.blue):not(.dark) > table :is(tr,td),
+body:not(.blue):not(.dark) :is(.dataList > .pad, .dataList > form, .pathHelp, .pageNote, .sourceHelp, .matchChoices){
   background-color:var(--paper)
 }
 

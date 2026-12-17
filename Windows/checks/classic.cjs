@@ -303,6 +303,8 @@ async function verify(){
     await page.getByText('No running producers').waitFor()
     await page.goto(sys+'41')
     await page.mouse.move(1,1)
+    assert.equal(await page.locator('.mailPanel').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)')
+    assert.equal(await page.locator('.mailRows').count(),2)
     for(const table of await page.locator('.mailRows').all()){
       const shades=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))
       assert.ok(shades.length>=7)
@@ -717,6 +719,9 @@ async function verify(){
     const [popup]=await Promise.all([page.waitForEvent('popup'),
       page.evaluate(url=>{window.open(url,'popup','width=500,height=450')},epg+'06&id='+(start+7200000)+'&channel=ABC%20TV')])
     popup.setDefaultTimeout(10000)
+    const info=popup.locator('body.programmeDetails > table')
+    await info.hover()
+    assert.ok(await info.evaluate(e=>[e,...e.querySelectorAll('td')].every(cell=>getComputedStyle(cell).backgroundColor==='rgb(255, 255, 255)')))
     popup.once('dialog',d=>d.accept())
     await popup.locator('a[href*="action=add&"]').click()
     await popup.locator('.scheduletable .itemdata').first().waitFor()
