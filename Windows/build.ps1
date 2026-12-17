@@ -4,7 +4,10 @@ Set-Location $PSScriptRoot
 function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)" } }
 if (!$HelpersOnly) {
     $buildNumber = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
-    if ($buildNumber -notmatch '^\d+
+    if ($buildNumber -notmatch '^\d+$') { throw 'Invalid build number' }
+    $version = "1.0.$buildNumber"
+    Write-Host "Building TV Scheduler Pro $version"
+    dotnet run --project TVSchedulerPro.csproj -c Release -p:Version=$version -- --self-test
     Check-Build
     $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Missing MSVC x64 build tools' }
