@@ -11,12 +11,28 @@ sealed partial class Classic
     static readonly string[] SafeRules="exclude prereplace postreplace repeatexclude repeattag tzdetect overrunners channelpairs".Split(' ');
     static readonly string[] SafeOther="charset repeatpruneml dcredits resolvex validate timezone tzoffset xmlfile mapfile matchfile repeatfile captures".Split(' ');
     static readonly (string key,string title,int initial)[] SafeNumbers=[
-        ("maxdays","Days ahead",7),("mindays","Start window (days)",1),("xmldays","Cache days",7),("minprog","Minimum programmes",10),
+        ("maxdays","Days ahead",7),("mindays","Days to keep including today",1),("xmldays","Cache days",7),("minprog","Minimum programmes",10),
         ("repmaxgapmin","Gap repair (min)",30),("repmaxgappct","Gap repair (%)",50),("repmaxolapmin","Overlap repair (min)",10),("repmaxolappct","Overlap repair (%)",50),
         ("mindur","Minimum duration (min)",1),("maxdur","Maximum duration (min)",725),("mround","Match rounding (min)",5),("seconds","Seconds",1),
         ("remmaxolappct","Remove overlap (%)",80),("remmaxoltmpct","Similar title overlap (%)",50),("tzdetectlowerlimit","Minimum offset (min)",60),
-        ("tzdetectupperlimit","Maximum offset (min)",120),("tzlookaheadmaximum","Timezone lookahead",40),("xmlroll","XML rollover",23),("logdays","Log days",7),("logroll","Log rollover",23)];
+        ("tzdetectupperlimit","Maximum offset (min)",120),("tzlookaheadmaximum","Look ahead (hours)",40),("xmlroll","XML rollover",23),("logdays","Log days",7),("logroll","Log rollover",23)];
     static readonly string[] SafeKeys=["location","sources",..SafeNumbers.Select(n=>n.key),..SafeOther,..SafeRules];
+    // Accept these 11.5 keys on input but never write them to the staged profile.
+    static readonly string[] SafeIgnored="charset resolvex validate timezone xmlfile mapfile matchfile repeatfile captures seconds xmlroll logdays logroll repeattag".Split(' ');
+    static int SafeMinutes(string value)
+    {
+        if(value=="")return 0;
+        if(!Regex.IsMatch(value,@"^[+-](?:[01][0-9]|2[0-3])[0-5][0-9]$"))
+            throw new InvalidDataException("Expected a signed HHMM guide offset.");
+        return (value[0]=='-'?-1:1)*(int.Parse(value.Substring(1,2))*60+int.Parse(value[3..]));
+    }
+    static string SafeOffset(string value)
+    {
+        if(!int.TryParse(value,out int minutes) || minutes is <-1439 or >1439)
+            throw new InvalidDataException("Enter a whole number of minutes between -1439 and 1439.");
+        int total=Math.Abs(minutes);
+        return $"{(minutes<0?"-":"+")}{total/60:00}{total%60:00}";
+    }
     static XElement SafeRead(IFormFile file,string root)
     {
         if(file.Length is <=0 or >1048576)throw new InvalidDataException("Choose an XML file up to 1 MB.");
@@ -46,7 +62,7 @@ sealed partial class Classic
         if(rows.Length is <1 or >64 || rows.Select(row=>row[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=rows.Length)
             throw new InvalidDataException("Provide 1 to 64 sources with distinct names.");
         if(string.IsNullOrWhiteSpace((string?)config.Element("location")))throw new InvalidDataException("Enter a location.");
-        foreach(var (key,title,_) in SafeNumbers)
+        foreach(var (key,title,_) in SafeNumbers.Where(n=>!SafeIgnored.Contains(n.key)))
             if(config.Element(key) is XElement el && (!int.TryParse(el.Value,out int number)||number<0||(key.EndsWith("pct") && number>100)))
                 throw new InvalidDataException($"Invalid value for {title}.");
         return rows;
@@ -74,6 +90,30 @@ sealed partial class Classic
         return new XElement("history",new XAttribute("count",items.Count),string.Join("\n",items));
     }
 
+    static XElement SafeCaptures(XElement? history,IReadOnlyList<IFormFile> files)
+    {
+        if(files.Count>500 || files.Sum(f=>f.Length)>16*1024*1024)
+            throw new InvalidDataException("Import up to 500 capture files and 16 MB per batch.");
+        var items=new HashSet<string>((history?.Value??"").Split('\n',StringSplitOptions.RemoveEmptyEntries),StringComparer.OrdinalIgnoreCase);
+        bool found=false;
+        foreach(var file in files)
+        {
+            var capture=SafeRead(file,"capture");
+            string Field(string name)=>capture.Descendants().FirstOrDefault(e=>e.Name.LocalName.Equals(name,StringComparison.OrdinalIgnoreCase))?.Value??"";
+            var title=Regex.Replace(Field("epg_title"),"[^A-Za-z0-9&+]","").ToLowerInvariant();
+            var subtitle=Regex.Replace(Field("epg_subtitle"),"[^A-Za-z0-9&+/]","").ToLowerInvariant();
+            var parts=subtitle.Split('/',StringSplitOptions.RemoveEmptyEntries);
+            if(title.Length==0||parts.Length==0)continue;
+            if(title.Length+subtitle.Length>4095 || parts.Length>100)throw new InvalidDataException("Capture title or subtitle is too long.");
+            found=true;
+            items.Add(title+"#"+string.Concat(parts));
+            if(parts.Length>1 && !parts.Any(part=>part.All(char.IsDigit)))
+                foreach(var part in parts)items.Add(title+"#"+part);
+        }
+        if(!found)throw new InvalidDataException("No capture XML contained both an EPG title and subtitle.");
+        return new XElement("history",new XAttribute("count",items.Count),string.Join("\n",items));
+    }
+
     IResult SafeSetup(HttpRequest request)
     {
         if(request.IsHttps)return Results.StatusCode(403);
@@ -87,6 +127,7 @@ sealed partial class Classic
         {
             config=SafeRead(upload??throw new InvalidDataException("Select config.xml."),"safexmltv_config");
             SafeCheck(config);
+            config.Elements().Where(e=>SafeIgnored.Contains(e.Name.LocalName)).Remove();
         }
         else if(post)
         {
@@ -96,12 +137,23 @@ sealed partial class Classic
             var updated=new XElement("profile",new XAttribute("revision",Guid.NewGuid()));
             config=new XElement("safexmltv_config");
             foreach(var key in SafeKeys.Where(k=>k!="sources"))
-                config.Add(new XElement(key,Q("cfg_"+key).ReplaceLineEndings("\n").Trim()));
+            {
+                string field="cfg_"+key;
+                if(SafeIgnored.Contains(key))continue;
+                var value=key switch {
+                    "repeatpruneml" or "dcredits"=>form.ContainsKey(field)?"True":"False",
+                    "tzoffset"=>SafeOffset(Q(field)),
+                    _=>Q(field).ReplaceLineEndings("\n").Trim()
+                };
+                config.Add(new XElement(key,value));
+            }
             var lines=new List<string>();
             foreach(var id in form["row"])
             {
                 if(id==null||!int.TryParse(id,out _))throw new InvalidDataException("Invalid source row.");
                 var values=Enumerable.Range(0,8).Select(i=>Q($"s{id}_{i}").Trim()).ToArray();
+                values[3]="+All"; // The old per-machine filter is not used by the recorder.
+                values[6]=SafeOffset(values[6]);
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
                 lines.Add(string.Join("::",values));
                 var name=values[0];
@@ -113,8 +165,11 @@ sealed partial class Classic
             config.Add(new XElement("sources",string.Join(";;\n",lines)));
             SafeCheck(config);
             updated.Add(config);
-            if(form.Files.GetFile("history") is {Length:>0} history)updated.Add(SafeHistory(history));
-            else if(!form.ContainsKey("clearHistory"))updated.Add(profile.Element("history"));
+            XElement? savedHistory=form.ContainsKey("clearHistory")?null:profile.Element("history");
+            if(form.Files.GetFile("history") is {Length:>0} history)savedHistory=SafeHistory(history);
+            var captures=form.Files.GetFiles("captureXml");
+            if(captures.Count>0)savedHistory=SafeCaptures(savedHistory,captures);
+            updated.Add(savedHistory);
             lock(SafeGate)
             {
                 if(((string?)Read().Attribute("revision")??"")!=revision)throw new InvalidDataException("Another window saved changes. Reload SafeXMLTV.");
@@ -148,10 +203,9 @@ sealed partial class Classic
                 <td><input type="hidden" name="row" value="{id}"><span class="position"></span></td>
                 <td>{Input(0,"Source name")}
                 <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
-                <label>Computer {Input(3,"Computer")}</label>
                 <label>Mode {Pick(5,"Mode","Full","Process")}</label>
-                <label>Offset {Input(6,"Offset")}</label>
-                <label>Format {Pick(7,"Format","NC","TUC","TLC","TTC")}</label>
+                <label>Source adjustment (min) <input type="number" min="-1439" max="1439" name="s{id}_6" required value="{SafeMinutes(f[6])}"></label>
+                <label>Title format <select name="s{id}_7">{string.Concat(new[]{("NC","Original"),("TUC","Upper case"),("TLC","Lower case"),("TTC","Title case")}.Select(pair=>Option(pair.Item1,pair.Item2,pair.Item1.Equals(f[7],StringComparison.OrdinalIgnoreCase))))}</select></label>
                 <label>Channel map <input type="file" name="map{id}" accept=".xml"></label>
                 <label><input type="checkbox" name="clear{id}"> Clear saved map</label>
                 </details></td>
@@ -164,9 +218,18 @@ sealed partial class Classic
         }
         var items=string.Concat(rows.Select((row,i)=>Row(i.ToString(),row)));
         var template=Row("INDEX",["","600","1","+All","SubTitle","Full","+0000","NC"]);
-        var numbers=string.Concat(SafeNumbers.Select(n=>$"<label>{n.title}<input type='number' min='0' required name='cfg_{n.key}' value='{H(Value(n.key,n.initial.ToString()))}'></label>"));
-        var other=string.Concat(SafeOther.Select(k=>$"<label>{k}<input name='cfg_{k}' value='{H(Value(k))}'></label>"));
-        var rules=string.Concat(SafeRules.Select(k=>$"<label>{k}<textarea rows='4' name='cfg_{k}'>{H(Value(k))}</textarea></label>"));
+        string Numbers(params string[] keys)=>string.Concat(keys.Select(key=>{
+            var n=SafeNumbers.Single(entry=>entry.key==key);
+            string limit=key.EndsWith("pct")?"max='100'":"";
+            return $"<label>{n.title}<input type='number' min='0' {limit} required name='cfg_{key}' value='{H(Value(key,n.initial.ToString()))}'></label>";
+        }));
+        string Toggle(string key,string label,bool initial)
+        {
+            var raw=Value(key);
+            bool enabled=raw==""?initial:raw=="1"||raw.Equals("true",StringComparison.OrdinalIgnoreCase);
+            return $"<label><input type='checkbox' name='cfg_{key}' value='1' {Checked(enabled)}> {label}</label>";
+        }
+        string Rule(string key,string label)=>$"<label>{label}<textarea rows='4' name='cfg_{key}'>{H(Value(key))}</textarea></label>";
         var repeats=(int?)profile.Element("history")?.Attribute("count")??0;
         var status=preview?"Import preview · Check the sources and rules before saving.":Q("saved")=="1"?"SafeXMLTV settings saved.":revision==""?"No configuration saved.":"Saved configuration";
         var body=$"""
@@ -187,12 +250,33 @@ sealed partial class Classic
             <tbody id="safeRows">{items}</tbody></table></div>
             <div class="pad">Set attempts to 0 to disable a source. A timeout of 0 means no limit. Import each channelmap.xml under its source. Removing or renaming a source drops its saved map.</div></section>
             <template id="safeTemplate">{template}</template>
-            <section>{Band("epg","Guide processing")}<div class="pad safeGrid">{numbers}</div></section>
-            <section class="pad"><details><summary>Replacement rules, repeat filters and overruns</summary><div class="safeGrid">{rules}</div></details></section>
-            <section class="pad"><details><summary>Legacy options and paths</summary><div class="safeGrid">{other}</div></details></section>
-            <section class="pad"><label>Repeat history · {repeats} saved entries <input type="file" name="history" accept=".txt"></label>
-            <label><input type="checkbox" name="clearHistory"> Clear saved history</label>
-            <p>Choose repeatlist.txt to replace history. Saving replaces the profile and retains maps for matching source names unless cleared or replaced.</p></section>
+            <section id="safeProcessing">{Band("epg","Guide processing")}
+            <div class="pad">
+            <div class="safeGrid">{Numbers("maxdays","mindays","xmldays","minprog")}</div>
+            <p>Set days to keep to 0 to start at the current time, or 1 to start at midnight today.</p>
+            <div class="safeChecks">
+            {Toggle("repeatpruneml","Remove repeat history for inactive match lists",false)}
+            {Toggle("dcredits","Append missing credits to programme descriptions",true)}
+            </div></div></section>
+            <section class="pad"><details id="safeAdvanced"><summary>Advanced settings</summary>
+            <p>Use Windows local time. Adjust programme times only if your listings need correction.</p>
+            <div class="safeGrid">
+            <label>Global guide adjustment (minutes)<input required type="number" min="-1439" max="1439" name="cfg_tzoffset" value="{SafeMinutes(Value("tzoffset"))}"></label>
+            {Numbers("mround","mindur","maxdur")}</div>
+            <details><summary>Gap and overlap repair</summary>
+            <div class="safeGrid">{Numbers("repmaxgapmin","repmaxgappct","repmaxolapmin","repmaxolappct","remmaxolappct","remmaxoltmpct")}</div></details>
+            <details><summary>Time correction using reference programmes</summary>
+            <div class="safeGrid">{Rule("tzdetect","Reference programmes (title::time::channel)")}{Numbers("tzdetectlowerlimit","tzdetectupperlimit","tzlookaheadmaximum")}</div></details>
+            </details></section>
+            <section class="pad"><details><summary>Programme rules and channel pairs</summary>
+            <div class="safeGrid">{Rule("exclude","Exclude programmes")}{Rule("repeatexclude","Exclude from repeat detection")}
+            {Rule("prereplace","Replacements before merging")}{Rule("postreplace","Replacements after merging")}
+            {Rule("overrunners","Programmes that often overrun")}{Rule("channelpairs","Fill empty channels from another channel")}</div></details></section>
+            <section class="pad"><details><summary>Repeat history · {repeats} saved entries</summary>
+            <p>Choose repeatlist.txt to replace history. Selected recording XML files add unique episodes to the resulting list. Files without an episode subtitle are skipped.</p>
+            <div class="safeGrid"><label>Replace from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
+            <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label></div>
+            <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
             <div class="formFooter">{(S.On("security.captcha")?Challenge("safexmltv"):"")}
             <a href="{SafeRoute}">Discard changes</a><button type="submit" class="primary">Save configuration</button></div>
             </form></div>
@@ -202,6 +286,9 @@ sealed partial class Classic
 
     const string SafeAssets="""
         <style>
+        #safeSetup .safeChecks{display:grid;gap:10px;margin-top:14px}
+        #safeSetup .safeChecks label{display:flex;align-items:center;gap:8px}
+        #safeSetup details details{margin-top:16px}
         #safeSetup .safeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:14px}
         #safeSetup details .safeGrid{margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
         #safeSetup .safeGrid label,#safeSetup td details label{display:grid;gap:5px}
