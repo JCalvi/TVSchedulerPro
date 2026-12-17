@@ -3,9 +3,20 @@ using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
 
 // Network policy is local to the recorder and never travels in a web backup.
-sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null)
+sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null,
+    string[]? AdditionalAddresses=null,string ProtectedCertificate="")
 {
     readonly System.Net.IPNetwork[] allowed=Address=="" ? [] : (Clients??[]).Select(ClientNetwork).ToArray();
+
+    public string[] Addresses()=>Address==""?[]:new[]{Address}.Concat(AdditionalAddresses??[]).Distinct().ToArray();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string[] Bound { get; private set; }=[];
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CertificateFailed { get; private set; }
+    internal static bool CertificateError(Exception e)=>e is InvalidOperationException or InvalidDataException
+        or System.Security.Cryptography.CryptographicException or FormatException or ArgumentException
+        or IOException or UnauthorizedAccessException or System.Security.SecurityException;
 
     static System.Net.IPNetwork ClientNetwork(string? value)
     {
@@ -29,31 +40,65 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
         if(LocalPort is <1 or >65535) throw new InvalidDataException("Invalid local port.");
         options.ListenLocalhost(LocalPort);
         if(Address=="")return;
-        var ip=IPAddress.Parse(Address);
-        if(ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(IPAddress.Any)||IPAddress.IsLoopback(ip)
-            ||Port is <1 or >65535||allowed.Length==0 || Address!=ip.ToString())
-            throw new InvalidDataException("Set a specific IPv4 address, port and client IP or subnet list.");
-        var cert=MachineCertificate();
-        options.Listen(ip,Port,l=>l.UseHttps(cert));
+        var addresses=Addresses();
+        if(Port is <1 or >65535 || allowed.Length==0 || addresses.Any(a=>!IPAddress.TryParse(a,out var ip)
+            || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(IPAddress.Any)
+            || IPAddress.IsLoopback(ip) || a!=ip.ToString()))
+            throw new InvalidDataException("Set specific IPv4 addresses, an HTTPS port and a client IP or subnet list.");
+        // A VPN may not yet be up at boot. Keep recording and local management available.
+        Bound=addresses.Intersect(Interfaces()).ToArray();
+        if(Bound.Length==0)return;
+        X509Certificate2? cert=null;
+        try
+        {
+            cert=ServerCertificate();
+            if(cert.NotBefore>DateTime.Now || cert.NotAfter<=DateTime.Now || !cert.HasPrivateKey ||
+                addresses.Any(a=>!cert.MatchesHostname(a,false,false)))
+                throw new InvalidDataException("Invalid LAN certificate.");
+            using System.Security.Cryptography.AsymmetricAlgorithm? key=
+                (System.Security.Cryptography.AsymmetricAlgorithm?)cert.GetRSAPrivateKey()??cert.GetECDsaPrivateKey();
+            if(key==null)throw new InvalidDataException("No usable server key.");
+
+        }
+        catch(Exception e) when(CertificateError(e))
+        {
+            cert?.Dispose();
+            Bound=[];
+            CertificateFailed=true;
+            return;
+        }
+        foreach(string address in Bound)
+            options.Listen(IPAddress.Parse(address),Port,l=>l.UseHttps(cert));
     }
-    X509Certificate2 MachineCertificate()
+    public X509Certificate2 ServerCertificate()
     {
+        if(Thumbprint==Automatic)return State.OpenServerCertificate(ProtectedCertificate);
         using var store=new X509Store(StoreName.My,StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly);
         return store.Certificates.Find(X509FindType.FindByThumbprint,Thumbprint,true).OfType<X509Certificate2>()
             .FirstOrDefault(c=>c.HasPrivateKey)??throw new InvalidOperationException("No valid machine certificate for TVSP.");
     }
-    public bool Allows(HttpContext ctx)
+    public static string ComputerName=>Environment.MachineName.ToLowerInvariant();
+    public bool Allows(HttpContext ctx)=>Denial(ctx)==null;
+    public string? Denial(HttpContext ctx)
     {
         var req=ctx.Request;
         var peer=ctx.Connection.RemoteIpAddress;
-        if(peer==null)return false;
+        if(peer==null)return "Client address unavailable.";
         if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
         var host=req.Host.Host;
         if(!req.IsHttps)
             return IPAddress.IsLoopback(peer) && (host.Equals("localhost",StringComparison.OrdinalIgnoreCase)
-                || host is "127.0.0.1" or "[::1]");
-        return Address!="" && host==Address && allowed.Any(network=>network.Contains(peer));
+                || host is "127.0.0.1" or "[::1]") ? null : "Local HTTP access only.";
+        var destination=ctx.Connection.LocalIpAddress;
+        if(destination?.IsIPv4MappedToIPv6==true)destination=destination.MapToIPv4();
+        if(destination==null || !Addresses().Contains(destination.ToString()))
+            return "This recorder address is not enabled for HTTPS.";
+        if(!allowed.Any(network=>network.Contains(peer)))
+            return $"Client IP {peer} is not allowed. Check Allowed clients in Settings → Network Access on the recorder.";
+        if(host!=destination.ToString() && !host.Equals(ComputerName,StringComparison.OrdinalIgnoreCase))
+            return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
+        return null;
     }
     public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or

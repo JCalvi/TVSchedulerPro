@@ -43,8 +43,22 @@ $key=(Get-FileHash "$root\access.txt").Hash
 Set-Content "$root\keep.txt" 'fixture'
 sc.exe description TVSPWindows "Old description"
 if ($LASTEXITCODE) { throw 'Cannot prepare upgrade description test' }
+# Upgrade a recorder with a missing machine certificate on a real local interface.
+$ip = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+    Where-Object OperationalStatus -eq 'Up' | ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
+    ForEach-Object Address | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and ![Net.IPAddress]::IsLoopback($_) } |
+    Select-Object -First 1
+if (!$ip) { throw 'Missing test interface' }
+$config = "$root\listener.json"
+@{ LocalPort=8420; Address=$ip.ToString(); Port=18443; Thumbprint=('0'*40); Clients=@('192.0.2.1') } |
+    ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
+$original=(Get-FileHash $config).Hash
 Invoke-SetupTest $setup 'upgrade'
 Confirm-Recorder
+if ((Get-FileHash $config).Hash -ne $original) { throw 'Startup overwrote saved LAN settings' }
+if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 18443) { throw 'Unexpected LAN listener' }
+Write-Host 'Missing LAN certificate upgrade retained localhost and settings with HTTPS disabled'
+Remove-Item -LiteralPath $config
 if ((Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Upgrade changed key' }
 Invoke-SetupTest "$app\unins000.exe" 'uninstall'
 if ((Get-Service TVSPWindows -ErrorAction SilentlyContinue) -or (Test-Path "$app\TVSchedulerPro.exe")) { throw 'Incomplete uninstall' }

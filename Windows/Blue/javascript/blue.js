@@ -19,16 +19,14 @@
     ['Schedules','schedule','/servlet/ScheduleDataRes'],
     ['Now & Next','now_next','/servlet/EpgDataRes?action=now'],
     ['Guide','epg','/servlet/EpgDataRes?action=12&scrollto=-1'],
-    ['Search','search','/servlet/EpgDataRes?action=22'],
-    ['Watch List','watch','/servlet/EpgAutoAddDataRes?action=36']
+    ['Search','search','/servlet/EpgDataRes?action=22']
   ]
   if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
     path.endsWith('/EpgDataRes') && action === 'now' ? 2 :
     guide || path.endsWith('/EpgDataRes') && action === '06' ? 3 :
     path.endsWith('/EpgDataRes') && action === '22' ? 4 :
-    path.endsWith('/EpgAutoAddDataRes') && ['36','33'].includes(action) ? 5 :
-    path.endsWith('/FileManagementDataRes') ? 6 : 7
+    path.endsWith('/FileManagementDataRes') ? 5 : 6
 
   // Keep the original forms in place. Reparenting legacy table forms can break
   // the association between controls and their submit buttons.
@@ -54,7 +52,7 @@
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
         const label=link.textContent.trim()
-        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Edit Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme Interface Options':'settings'}
+        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme Interface Options':'settings'}
         const icon=linkIcons[label]
         const span=document.createElement('span');span.className='settingLabel'
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
@@ -71,7 +69,7 @@
           const network=document.createElement('a')
           network.className='setting'
           network.href='/servlet/SystemDataRes?action=network'
-          network.innerHTML='<span class="settingLabel"><img src="/images/system-info.png" alt="">Network Access</span>'
+          network.innerHTML='<span class="settingLabel"><img src="/images/network.svg" alt="">Network Access</span>'
           section.append(network)
         }
       }
@@ -125,9 +123,9 @@
     if(path!=='/'){
       const old=Array.from(document.querySelectorAll('a[href]')).find(a=>
         a.querySelector('img[src="/images/back.png"]') && a.origin===location.origin && !a.querySelector('table,form'))
-      let parent=active===7 && !settings ? '/settings.html' : '/'
+      let parent=active===6 && !settings && !remote ? '/settings.html' : '/'
       if(active===1 && path+location.search!==pages[1][2])parent=pages[1][2]
-      if(active===5 && action==='33')parent=pages[5][2]
+      if(path.endsWith('/EpgAutoAddDataRes') && action==='33')parent=path+'?action=36'
       if(path.endsWith('/SystemDataRes')){
         const target={'31':'27','40':'','22':'08','43':'41'}[action]
         if(target!==undefined)parent=path+(target?'?action='+target:'')
@@ -291,6 +289,20 @@
     const width=Math.min(screen.availWidth-24,680), height=Math.min(screen.availHeight-90,560)
     window.open('/docs/popup/'+encodeURIComponent(name)+'.html','help_popup',
       `width=${width},height=${height},scrollbars=yes,resizable=yes`)?.focus()
+  }
+  const allIPs=find('#allAddresses')
+  if(allIPs){
+    const choices=Array.from(document.querySelectorAll('.addressChoices input[name=address]'))
+    function syncIPs(){
+      const count=choices.filter(ip=>ip.checked).length
+      allIPs.checked=count>0 && count===choices.length
+      allIPs.indeterminate=count>0 && count<choices.length
+      allIPs.disabled=choices.length===0
+    }
+    allIPs.onchange=()=>choices.forEach(ip=>ip.checked=allIPs.checked)
+    choices.forEach(ip=>ip.onchange=syncIPs)
+    window.addEventListener('pageshow',syncIPs)
+    syncIPs()
   }
   const density=nav.querySelector('button'), scheme=nav.querySelector('select')
   function preferences(){

@@ -13,7 +13,7 @@ async function verify(){
   assert.equal(process.env.GITHUB_ACTIONS,'true')
   assert.equal(fs.existsSync(data),false,'Refusing to overwrite existing data')
   fs.mkdirSync(out,{recursive:true})
-  const service = spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
+  let service = spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
   let browser
   try {
     for(let i=0;i<60;i++){
@@ -82,7 +82,7 @@ async function verify(){
     await page.locator('#key').fill(key)
     await page.locator('#login input[type=submit]').click()
     await page.locator('nav a[href*="action=12"]').waitFor()
-    assert.equal(await page.locator('nav>a').count(),8)
+    assert.equal(await page.locator('nav>a').count(),7)
     // All approved artwork is served as a real 128px PNG, with no old SVGs.
     for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
       const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
@@ -92,8 +92,8 @@ async function verify(){
       assert.equal(bytes.readUInt32BE(16),128,name)
       assert.equal(bytes.readUInt32BE(20),128,name)
     }
-    assert.equal(await page.locator('nav a img').count(),8)
-    assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),1)
+    assert.equal(await page.locator('nav a img').count(),7)
+    assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),0)
     assert.equal(await page.locator('nav a img[src="/images/ManageFiles.png"]').count(),1)
 
     assert.equal(await page.locator('#nowNext').count(),0)
@@ -140,6 +140,7 @@ async function verify(){
     // Read final theme colours after CSS transitions triggered by restored preferences.
     const background=selector=>page.locator(selector).first().evaluate(async e=>{
       await new Promise(resolve=>requestAnimationFrame(resolve))
+      getComputedStyle(e).backgroundColor
       await Promise.allSettled(e.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished))
       return getComputedStyle(e).backgroundColor
     })
@@ -154,7 +155,7 @@ async function verify(){
     assert.ok(await page.locator('body.modern').count())
     assert.equal(await background('main .band'),'rgb(249, 251, 253)')
     assert.equal(await background('.pageHeading'),'rgb(234, 243, 252)')
-    assert.ok(await page.locator('nav a img,.brand img').evaluateAll(images=>images.length===9 &&
+    assert.ok(await page.locator('nav a img,.brand img').evaluateAll(images=>images.length===8 &&
       images.every(i=>getComputedStyle(i).content.includes('data:image/svg+xml'))))
     for(const bar of await page.locator('.diskSpace progress').all()){
       assert.ok(await bar.isVisible())
@@ -485,6 +486,10 @@ async function verify(){
       assert.ok(!fs.existsSync(file))
       await page.check('#lan')
       assert.ok(await page.locator('#lanFields').isVisible())
+      assert.equal(await page.inputValue('#certificate'),'auto')
+      await page.check('#allAddresses')
+      assert.ok(await page.locator('input[name=address]:checked').count()>0)
+      assert.equal(await page.locator('input[name=address]:not(:checked)').count(),0)
       await page.fill('#clients','192.168.')
       await capture('NetworkAccess')
       await page.uncheck('#lan')
@@ -503,8 +508,19 @@ async function verify(){
       assert.equal(await page.locator('.networkAccess .pending').count(),0)
       console.log('Local network settings, origin checks, invalid input, pending restart and backup passed')
     }
-    await page.click('nav a[href*="action=36"]')
-    assert.equal(await page.innerText('nav a.sel'),'Watch List')
+    await page.click('nav a[href="/settings.html"]')
+    const networkIcon=page.locator('.setting[href*="action=network"] img')
+    assert.equal(await networkIcon.getAttribute('src'),'/images/network.svg')
+    assert.ok(await networkIcon.evaluate(i=>i.naturalWidth>0))
+    await page.locator('.setting[href*="action=36"]').filter({hasText:'Watch List'}).click()
+    assert.equal(await page.innerText('nav a.sel'),'Settings')
+    assert.equal(await page.innerText('main h1'),'Watch List')
+    await page.click('main a[href*="action=33"]')
+    assert.equal(await page.innerText('main h1'),'Edit Watch List')
+    await page.click('.pageBack')
+    assert.equal(await page.innerText('main h1'),'Watch List')
+    await page.click('.pageBack')
+    assert.equal(page.url(),base+'/settings.html')
     await page.goto(sys+'')
     assert.doesNotMatch(await page.innerText('body'),/Show Java Environment/)
     await page.click('a[href*="action=40"]')
@@ -516,7 +532,7 @@ async function verify(){
     for(const table of await page.locator('.mailRows').all()){
       const shades=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))
       assert.ok(shades.length>=7)
-      shades.forEach((shade,i)=>assert.equal(shade,i%2?'rgb(229, 240, 255)':'rgb(255, 255, 255)'))
+      shades.forEach(shade=>assert.equal(shade,'rgb(255, 255, 255)'))
     }
     assert.ok(await rightAligned(page.locator('form.testEmail')))
     assert.ok(await page.getByRole('button',{name:'Send Test Email'}).isVisible())
@@ -644,7 +660,23 @@ async function verify(){
     assert.deepEqual(await names(),[path.basename(recent),path.basename(prior)])
     const iconLink=img=>img==='play'?'button[data-play]':'a:has(img[src="/images/'+img+'.png"])'
     for(const icon of ['delete','RunTask','play'])assert.equal(await page.locator(iconLink(icon)).count(),2)
+    assert.equal(await page.innerText('nav a.sel'),'Recordings')
     await capture('Recordings')
+    await page.selectOption('nav select','modern')
+    await page.mouse.move(1,1)
+    const fileRows=page.locator('.recordingTable tbody tr:has(.recordingActions)')
+    const shades=await fileRows.evaluateAll(rows=>rows.map(row=>getComputedStyle(row).backgroundColor))
+    assert.equal(shades.length,2)
+    assert.notEqual(shades[0],shades[1])
+    const controls=await fileRows.first().locator('.recordingActions img').evaluateAll(images=>images.map(img=>{
+      const r=img.getBoundingClientRect()
+      return {centre:r.y+r.height/2,content:getComputedStyle(img).content}
+    }))
+    assert.equal(controls.length,3)
+    assert.equal(new Set(controls.map(c=>c.content)).size,3)
+    assert.ok(controls.every(c=>Math.abs(c.centre-controls[0].centre)<1))
+    await capture('ModernRecordings')
+    await page.selectOption('nav select','')
     const playButton=page.locator('button[data-play]').first()
     const playURL=new URL(await playButton.getAttribute('data-play'),base)
     assert.equal((await page.request.get(playURL.href)).status(),405)
@@ -1024,6 +1056,54 @@ async function verify(){
     await page.selectOption('select[name="security.captcha"]','0')
     await submit('input[type=submit]')
     assert.equal(await page.inputValue('select[name="security.captcha"]'),'0')
+    // Use the runner's own address as the only permitted client. No trust store edits.
+    await page.goto(sys+'network')
+    await page.check('#lan')
+    const localIp=await page.locator('input[name=address]').first().inputValue()
+    await page.locator('input[name=address]').first().check()
+    await page.fill('#clients',localIp)
+    await page.fill('#httpsPort','18443')
+    await submit('.networkAccess button[type=submit]')
+    await page.locator('.certInfo').waitFor()
+    const publicUrl=sys+'network&download=certificate'
+    const der=await (await page.request.get(publicUrl)).body()
+    const cert=new (require('node:crypto').X509Certificate)(der)
+    assert.deepEqual(der,cert.raw)
+    assert.equal(cert.checkIP(localIp),localIp)
+    const machine=process.env.COMPUTERNAME.toLowerCase()
+    assert.ok(cert.checkHost(machine))
+    assert.equal(cert.ca,false)
+    await submit('.networkAccess button[type=submit]')
+    assert.deepEqual(await (await page.request.get(publicUrl)).body(),der)
+    await capture('AutomaticCertificate')
+    const exited=new Promise(resolve=>service.once('exit',resolve))
+    service.kill()
+    await exited
+    service=spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
+    for(let i=0;i<60;i++){
+      if(service.exitCode!==null)throw Error('HTTPS service failed to start')
+      if(await fetch(base).then(r=>r.ok).catch(()=>false))break
+      await wait(500)
+    }
+    const secure=(route,host=localIp,override)=>new Promise((resolve,reject)=>{
+      require('node:https').get('https://'+host+':18443'+route,{
+        ca:cert.toString(),agent:false,family:4,
+        lookup:(_name,_options,done)=>done(null,localIp,4),
+        // Keep TLS authenticated to the recorder while testing the HTTP Host check.
+        servername:override?machine:undefined,
+        headers:override?{Host:override}:{}
+      },res=>{
+        res.resume()
+        resolve(res.statusCode)
+      }).on('error',reject)
+    })
+    assert.equal(await secure('/'),200)
+    assert.equal(await secure('/',machine),200)
+    assert.equal(await secure('/',machine,'other.invalid:18443'),403)
+    assert.equal(await secure('/servlet/SystemDataRes?action=network',machine),403)
+    console.log('Verified machine-name HTTPS and rejected unknown Host and remote settings')
+    assert.equal(await secure('/servlet/SystemDataRes?action=network'),403)
+    console.log('Automatic certificate download, reuse and verified HTTPS after restart passed')
     assert.deepEqual(errors,[])
     console.log('Classic UI smoke test passed')
   } finally {

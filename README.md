@@ -21,7 +21,7 @@ Sign in to GitHub to download workflow artifacts. These are development builds; 
 ## Features
 
 - Schedule television recordings manually or directly from the electronic programme guide (EPG).
-- Now & Next listings, programme search, watch lists and configurable guide layouts.
+- Now & Next listings, programme search, the Calvi guide and **Settings → Watch List**.
 - Automatic recording using prioritised match lists, programme criteria and conflict management.
 - Multiple BDA-compatible tuners, channel scanning and concurrent recordings where tuner capacity permits.
 - XMLTV guide import from local files, folders or HTTP(S) sources, with scheduled or automatic file-change updates.

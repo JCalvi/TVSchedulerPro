@@ -56,16 +56,20 @@ sealed partial record Listener
             Probe(IPAddress.Loopback,LocalPort);
             if(Socket.OSSupportsIPv6)Probe(IPAddress.IPv6Loopback,LocalPort);
         }
+        Listener next=this;
         if(Address!="")
         {
             if(allowed.Length==0)throw new InvalidDataException("Allow at least one client address or subnet.");
-            if(!Interfaces().Contains(Address))throw new InvalidDataException("Select an IPv4 address assigned to this PC.");
+            var addresses=Addresses();
+            if(addresses.Except(Interfaces()).Any())throw new InvalidDataException("Select only IPv4 addresses currently available on this PC.");
             if(Port is <1 or >65535)throw new InvalidDataException("Enter an HTTPS port from 1 to 65535.");
-            if(Address!=active.Address || Port!=active.Port)Probe(IPAddress.Parse(Address),Port);
-            if(!Certificates().ContainsKey(Thumbprint))throw new InvalidDataException("Select an installed server certificate with a private key.");
-            using var cert=MachineCertificate();
-            if(!cert.MatchesHostname(Address,false,false))
-                throw new InvalidDataException("The certificate must include the selected IPv4 address in its subject alternative names.");
+            foreach(string ip in addresses)
+                if(!active.Bound.Contains(ip) || Port!=active.Port)Probe(IPAddress.Parse(ip),Port);
+            next=PrepareCertificate(Load());
+            using var cert=next.ServerCertificate();
+            foreach(var address in addresses)
+                if(!cert.MatchesHostname(address,false,false))
+                    throw new InvalidDataException($"Certificate does not cover {address}. Use automatic setup or a certificate covering every selected address.");
             using AsymmetricAlgorithm? key=(AsymmetricAlgorithm?)cert.GetRSAPrivateKey()??cert.GetECDsaPrivateKey();
             if(key==null)throw new InvalidDataException("The recorder cannot open the server certificate's private key.");
         }
@@ -77,7 +81,7 @@ sealed partial record Listener
             {
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
                 using(var writer=new Utf8JsonWriter(stream,new JsonWriterOptions{Indented=true}))
-                    JsonSerializer.Serialize(writer,this,Contracts.For<Listener>());
+                    JsonSerializer.Serialize(writer,next,Contracts.For<Listener>());
                 if(File.Exists(file))File.Replace(temp,file,file+".bak");
                 else
                 {
@@ -101,6 +105,14 @@ sealed partial class Classic
             return Results.StatusCode(403);
 
         var saved=Listener.Load();
+        using var automatic=saved.SavedAutomaticCertificate();
+        if(!post && Q("download")=="certificate" && saved.Thumbprint==Listener.Automatic && saved.Address!="")
+        {
+            if(automatic==null)return Results.BadRequest();
+            var publicCert=automatic;
+            return Results.File(publicCert.Export(X509ContentType.Cert),"application/pkix-cert","TVSchedulerPro.cer");
+        }
+        string[] selected=post?Q("address").Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToArray():saved.Addresses();
         string error="";
         if(post)
         {
@@ -110,8 +122,8 @@ sealed partial class Classic
                 bool on=Q("lan")=="1";
                 if(Q("networkForm")!="1")return Results.BadRequest();
                 string[] clients=Q("clients").Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToArray();
-                if(on && Q("address").Trim()=="")throw new InvalidDataException("Select this PC's LAN address.");
-                var next=on?new Listener(local,Q("address").Trim(),N("httpsPort"),Q("certificate").Trim(),clients):new Listener(local);
+                if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
+                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
             }
@@ -122,14 +134,26 @@ sealed partial class Classic
         var ips=Listener.Interfaces();
         var certs=Listener.Certificates();
         string SelectedValue(string name,string value)=>post?Q(name):value;
-        string address=SelectedValue("address",saved.Address);
         string certificate=SelectedValue("certificate",saved.Thumbprint);
-        string ipList=Option("","Select an address")+Options(ips,address);
-        string certList=Option("","Select a certificate")+string.Concat(certs.Select(c=>Option(c.Key,c.Value,c.Key.Equals(certificate,StringComparison.OrdinalIgnoreCase))));
+        string ipList=string.Concat(ips.Union(selected).Select(ip=>
+            $"<label><input type='checkbox' name='address' value='{H(ip)}' {Checked(selected.Contains(ip))}> {H(ip)}{(ips.Contains(ip)?"":" (offline)")}</label>"));
+        string certList=Option(Listener.Automatic,"Create automatically (self-signed)",certificate==""||certificate==Listener.Automatic)+
+            string.Concat(certs.Select(c=>Option(c.Key,c.Value,c.Key.Equals(certificate,StringComparison.OrdinalIgnoreCase))));
+        if(certificate!="" && certificate!=Listener.Automatic && !certs.ContainsKey(certificate))
+            certList+=Option(certificate,"Saved certificate unavailable",true);
+        string download="";
+        if(automatic is { } cert)
+        {
+            string hostNote=cert.MatchesHostname(Listener.ComputerName,false,false)?
+                $"Also valid for https://{H(Listener.ComputerName)}:{saved.Port}/":
+                $"Save settings again to issue a replacement certificate for {H(Listener.ComputerName)}. Restart the service and trust the new certificate on each client.";
+            download=$"<div class='pad certInfo'><a class='tool' href='?action=network&amp;download=certificate'>Download public certificate</a> Expires {cert.NotAfter:dd MMM yyyy}.<p>{hostNote}</p><p>Trust this certificate on each client. Verify the SHA-256 fingerprint before importing.</p><code>{cert.GetCertHashString(HashAlgorithmName.SHA256)}</code></div>";
+        }
         string clientsText=SelectedValue("clients",string.Join("\n",saved.Clients??[]));
         string notice=error!=""?$"<div class='pad' role='alert'><strong>Changes were not saved.</strong> {H(error)}</div>":
             (Q("saved")=="1"?"<div class='pad' role='status'>Network settings saved.</div>":"");
-        static string Endpoints(Listener l)=>$"http://localhost:{l.LocalPort}/ · "+(l.Address==""?"LAN access off":$"https://{H(l.Address)}:{l.Port}/");
+        static string Endpoints(Listener l,bool running=false)=>$"http://localhost:{l.LocalPort}/ · "+(l.Address=="" || (running && l.CertificateFailed)?"LAN access off":
+            string.Join(" · ",l.Addresses().Select(ip=>running&&!l.Bound.Contains(ip)?H(ip)+" (offline at startup, restart to retry)":$"https://{H(ip)}:{l.Port}/")));
         string pending=saved.Revision()==active.Revision()?"":$"<div class='pad pending'><strong>After restart</strong> {Endpoints(saved)}<br>Restart TV Scheduler Pro Windows in Windows Services when no recordings are running.</div>";
         return Html(Screen("Network Access",$"""
             <div class="bar pageHeading"><h1>Network Access</h1></div>
@@ -139,7 +163,8 @@ sealed partial class Classic
               <section>
                 {Band("system-info","This PC")}
                 {notice}
-                <div class="pad"><strong>Running now</strong> {Endpoints(active)}</div>
+                <div class="pad"><strong>Running now</strong> {Endpoints(active,true)}</div>
+                {(active.CertificateFailed?"<div class='pad' role='alert'>LAN access is off because the HTTPS certificate was unavailable or invalid at startup. Local recording remains enabled. Select a valid certificate or automatic setup, save and restart the service when no recordings are running.</div>":"")}
                 {pending}
                 <div class="pad netRow"><label for="localPort">Local HTTP port</label>
                   <input type="number" id="localPort" name="localPort" min="1" max="65535" required value="{H(SelectedValue("localPort",saved.LocalPort.ToString()))}">
@@ -147,21 +172,25 @@ sealed partial class Classic
                 </div>
               </section>
               <section>
-                {Band("settings","LAN access")}
+                {Band("settings","LAN and VPN access")}
                 <div class="pad"><label><input type="checkbox" name="lan" id="lan" value="1" {Checked(enabled)}> <strong>Allow HTTPS access from selected devices</strong></label>
                   <p>Clients need the recorder access key. They can use the guide, schedules and Auto-Add. Settings and Kodi stay local.</p></div>
                 <fieldset id="lanFields" {(enabled?"":"disabled hidden")}>
-                  <div class="pad netRow"><label for="address">Recorder IPv4 address</label>
-                    <select id="address" name="address" required>{ipList}</select><small>Choose a fixed address on this PC.</small></div>
+                  <div class="pad netRow"><span id="ipLabel">Recorder IPv4 addresses</span>
+                    <div class="addressChoices" role="group" aria-labelledby="ipLabel">
+                      <label><input type="checkbox" id="allAddresses"> Select all</label>
+                      {ipList}
+                    </div><small>Choose one or more addresses, including LAN and Tailscale. New adapters stay off until selected.</small></div>
                   <div class="pad netRow"><label for="httpsPort">HTTPS port</label>
                     <input type="number" id="httpsPort" name="httpsPort" min="1" max="65535" required value="{H(SelectedValue("httpsPort",saved.Port.ToString()))}">
                     <small>Allow this port in Windows Firewall only for the permitted clients on your private network.</small></div>
                   <div class="pad netRow"><label for="certificate">Server certificate</label>
                     <select id="certificate" name="certificate" required>{certList}</select>
-                    <small>{(certs.Count==0?"No suitable certificates found. ":"")}Install a trusted certificate with a private key in Local Computer → Personal. It must cover the selected IP address.</small></div>
+                    <small>Automatic setup covers {H(Listener.ComputerName)} and all selected addresses. Trust it once per client and again if the certificate changes.</small></div>
+                  {download}
                   <div class="pad netRow"><label for="clients">Allowed clients</label>
                     <textarea name="clients" id="clients" rows="3" required placeholder="192.168.1.0/24">{H(clientsText)}</textarea>
-                    <small>One IPv4 address or subnet per line. Use 192.168. to allow all 192.168.x.x devices, or 192.168.1.0/24 for one subnet.</small></div>
+                    <small>Enter the connecting devices’ IPv4 addresses or subnets, one per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}
