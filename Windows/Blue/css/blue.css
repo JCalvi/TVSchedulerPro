@@ -506,7 +506,7 @@ body.dark{
   --glass-shadow:0 8px 24px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.06);
   --glass-shadow-hover:0 12px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.1)
 }
-nav,.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
+nav,.pageHeading,.legacy>div.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
 .signin #login,.helpPage>center,.toolsPage section{
   background:var(--glass-panel);
   border:1px solid var(--glass-border);
@@ -519,7 +519,7 @@ nav{border-color:var(--glass-border)}
 .pageHeading{border-radius:12px}
 button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
 @media(hover:hover){
-  .pageHeading:hover,section:hover{
+  .pageHeading:hover,.legacy>div.pageHeading:hover,section:hover{
     background:var(--glass-panel-hover);
     border-color:var(--glass-border-hover);
     box-shadow:var(--glass-shadow-hover);
