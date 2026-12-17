@@ -191,6 +191,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/servlet/ContinuityImageDataRes"=>ContinuityImage(),
                 "/servlet/SignalStatisticsImageDataRes"=>SignalImage(),
                 Sch=>Schedule(),
+                SafeRoute=>SafeSetup(req),
                 Epg=>await Guide(),
                 Sys when Action=="network"=>NetworkAccess(ctx),
                 Sys=>await SystemPage(),

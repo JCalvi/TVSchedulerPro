@@ -60,6 +60,13 @@
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
         span.append(label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
+        if(!remote && label==='EPG Data Source Settings'){
+          const safe=document.createElement('a')
+          safe.className='setting'
+          safe.href='/servlet/SafeXMLTV'
+          safe.innerHTML='<span class="settingLabel"><img src="/images/epg.png" alt="">SafeXMLTV</span>'
+          section.append(safe)
+        }
         if(!remote && label==='General Options'){
           const network=document.createElement('a')
           network.className='setting'

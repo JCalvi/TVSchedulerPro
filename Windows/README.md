@@ -99,3 +99,14 @@ In **Email Notification**, select **Email on XMLTV update** for the Auto-Add sum
 ## Kodi PVR integration
 
 The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) for setup and validation of the experimental live streaming feature. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.
+
+## SafeXMLTV setup preview
+
+Open Settings → EPG Data Source Options → SafeXMLTV on the recorder. The optional setup page stages a profile separately from the live guide. File, folder and URL imports, Auto-Add and scheduled recordings keep their current settings. This preview does not run grabbers, scan tuners, evaluate replacement rules or publish a guide.
+
+1. Select a SafeXMLTV 11.5 config.xml and choose **Preview import**, or add sources manually. Preview replaces the unsaved form only.
+2. Check source order and merge settings. Use the arrows to reorder sources. Set attempts to zero to disable a source. Expand each source to attach its channelmap.xml. A renamed or removed source loses its saved map on save.
+3. Review processing thresholds, replacement rules and legacy paths. Optionally attach a repeatlist.txt with one title#subtitle key per line. A new history file replaces the saved entries.
+4. Choose **Save configuration**. Discard changes returns to the last saved profile. The recorder saves safexmltv.xml in its data directory. Back up this file separately. No imported paths are opened and no scripts are executed.
+
+The preview accepts up to 64 sources, 1 MB per XML upload and 4 MB for history. Source names link maps to sources. The profile is local to the recorder and should be treated as private.

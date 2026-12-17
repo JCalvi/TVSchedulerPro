@@ -171,6 +171,50 @@ async function verify(){
     await page.goto(base+'/settings.html')
     assert.equal(await page.locator('main .grid section').count(),6)
     await capture('System')
+    // SafeXMLTV is deliberately isolated from live listings and the recorder state.
+    {
+      const safeUrl=base+'/servlet/SafeXMLTV'
+      const profile=path.join(data,'safexmltv.xml')
+      const guidePath=path.join(data,'guide.xml')
+      const before=fs.existsSync(guidePath)?fs.readFileSync(guidePath):null
+      const file=(name,content)=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(content,'latin1')})
+      const preview=async xml=>{
+        await page.setInputFiles('input[name=file]',file('config.xml',xml))
+        await Promise.all([page.waitForNavigation(),page.click('button:has-text("Preview import")')])
+      }
+      await page.click('a[href="/servlet/SafeXMLTV"]',{timeout:5000})
+      assert.equal(page.url(),safeUrl)
+      const feeds=['abc','c31','nine','sbs','seven','ten'].map(x=>'epgscan\\'+x+'::600::1::+All::SubTitle::Full::+0000::NC')
+      feeds.push('xmltv.net::180::1::+All::SubTitle::Full::+0000::NC')
+      const xml='<?xml version="1.0" encoding="ISO-8859-1"?><safexmltv_config><location>melbourne</location><sources>'+feeds.join(';;\n')+'</sources><prereplace><![CDATA[<title>Café::<title>Test]]></prereplace><maxdays>7</maxdays></safexmltv_config>'
+      await preview(xml)
+      assert.equal(await page.locator('#safeRows tr').count(),7)
+      assert.equal(await page.inputValue('[name=cfg_prereplace]'),'<title>Café::<title>Test')
+      assert.equal(fs.existsSync(profile),false)
+      await capture('SafeXMLTV')
+      await page.click('#safeAdd')
+      assert.equal(await page.locator('#safeRows tr').count(),8)
+      await page.locator('[data-do=remove]').last().click()
+      await page.locator('[data-do=up]').last().click()
+      await page.fill('[name=s0_2]','0')
+      await page.setInputFiles('input[name=map0]',file('channelmap.xml','<channelmap><ABC><name>ABC</name><source>123</source><offset>+0000</offset></ABC></channelmap>'))
+      await page.setInputFiles('input[name=history]',file('repeatlist.txt','title#episode1\ntitle#episode1\ntitle#episode2'))
+      await Promise.all([page.waitForNavigation(),page.click('#safeEdit button[type=submit]')])
+      assert.ok(fs.existsSync(profile))
+      await page.goto(safeUrl)
+      assert.equal(await page.inputValue('[name=s0_2]'),'0')
+      assert.equal(await page.inputValue('[name=s5_0]'),'xmltv.net')
+      assert.equal(await page.inputValue('[name=cfg_prereplace]'),'<title>Café::<title>Test')
+      assert.match(await page.innerText('body'),/2 saved entries/)
+      assert.match(await page.locator('#safeRows summary').first().innerText(),/1 channel/)
+      const saved=fs.readFileSync(profile)
+      await preview(xml.replace('::600::','::bad::'))
+      assert.match(await page.innerText('body'),/Invalid SafeXMLTV source/)
+      assert.deepEqual(fs.readFileSync(profile),saved)
+      assert.deepEqual(fs.existsSync(guidePath)?fs.readFileSync(guidePath):null,before)
+      await page.goto(base+'/settings.html')
+      console.log('SafeXMLTV preview, edits, maps, history, persistence and invalid config isolation passed')
+    }
     const sys=base+'/servlet/SystemDataRes?action='
     const epg=base+'/servlet/EpgDataRes?action='
     for(const [url,field] of [[sys+'08','name'],[sys+'27','pattern'],[sys+'41','email.to'],[epg+'16','fileDIR'],[sys+'02','schedule.buffer.start'],[sys+'45','file'],[sys+'19','theme']]){
