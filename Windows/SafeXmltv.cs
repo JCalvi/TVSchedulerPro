@@ -230,7 +230,6 @@ sealed partial class Classic
                 <button type="button" data-do="down" aria-label="Move down">↓</button>
                 <button type="button" data-do="remove">Remove</button></td></tr>
                 """;
-        }
         var groups=rows.Select((f,i)=>(f,i)).GroupBy(x=>BroadcastFeed(x.f[0])?-1:x.i).ToArray();
         var items=string.Concat(groups.Select(group=>Row(group.First().f[0][0],
             string.Concat(group.Select(x=>Settings(x.i.ToString(),x.f))))));
