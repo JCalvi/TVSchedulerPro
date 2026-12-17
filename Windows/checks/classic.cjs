@@ -137,7 +137,12 @@ async function verify(){
     await capture('Schedules')
     await page.goto(base)
     assert.ok(await page.getByText('TV Scheduler Pro 1.0.'+process.env.GITHUB_RUN_NUMBER+' · Windows x64',{exact:true}).isVisible(),'Home version must match CI build')
-    const background=selector=>page.locator(selector).first().evaluate(e=>getComputedStyle(e).backgroundColor)
+    const background=selector=>page.locator(selector).first().evaluate(async e=>{
+      // The stored scheme can start a CSS transition after the first paint.
+      getComputedStyle(e).backgroundColor
+      await Promise.allSettled(e.getAnimations().map(animation=>animation.finished))
+      return getComputedStyle(e).backgroundColor
+    })
     assert.equal(await background('nav'),'rgb(255, 255, 255)')
     assert.equal(await background('.pageHeading'),'rgb(213, 230, 248)')
     assert.equal(await background('main section'),'rgb(255, 255, 255)')
