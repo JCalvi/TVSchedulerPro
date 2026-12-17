@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-rem In EPG Data Source Settings select the local xmltv.xml beside this script.
+rem In EPG Sources select the local xmltv.xml beside this script.
 rem Run after the downloader finishes. Use /noemail to omit the report email.
 set "TVSP_DIR=%~dp0"
 set "TVSP_EMAIL=1"

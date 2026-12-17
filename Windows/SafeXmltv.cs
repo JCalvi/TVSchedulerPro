@@ -265,7 +265,7 @@ sealed partial class Classic
             var local=LocalFeed(profile,f[0]);
             return $"""
                 <input type="hidden" name="row" value="{id}">
-                <details class="sourceEditor"><summary>{(local!=""?"File or folder":FeedAddress(profile,f[0],Value("location"))!=""?"Web":"Web or upload")} · {count} mapped</summary>
+                <details class="sourceEditor"><summary>{(local!=""?"File or folder":FeedAddress(profile,f[0],Value("location"))!=""?"Web":"Web or upload")} · {count} channel{(count==1?"":"s")} mapped</summary>
                 <label>Source name {Input(0,"Source name")}</label>
                 <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",local=="")}{Option("file","File or folder",local!="")}</select></label>
                 <div class="filePath"><input aria-label="Input XMLTV path" type="text" name="filePath{id}" value="{H(local)}" placeholder="Full path to file or folder">

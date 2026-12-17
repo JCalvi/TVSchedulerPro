@@ -674,7 +674,7 @@ async function verify(){
       }
       await page.click('#safeRows .sourceEditor summary')
       await capture('XmltvSource')
-      await page.fill('#safeRows .filePath input',xmlSource)
+      await page.fill('#safeRows .filePath input',path.join(selected,'not-yet-downloaded.xml'))
       await submit('#safeEdit input[type=submit]')
       console.log('XMLTV tray file and folder selection and persistence passed')
     } finally {tray.kill()}
