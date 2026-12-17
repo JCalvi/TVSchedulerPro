@@ -72,7 +72,7 @@ async function verify(){
     const page=await browser.newPage({viewport:{width:1440,height:900}})
     page.setDefaultTimeout(10000)
     const errors=[]
-    page.on('pageerror',e=>errors.push(e.message))
+    page.on('pageerror',e=>{console.error('Page error',page.url(),e.stack);errors.push(e.message)})
     page.on('response',r=>{if(r.status()>=400) errors.push(r.status()+' '+r.url())})
     async function capture(name){
       await page.waitForLoadState('load')
@@ -162,6 +162,7 @@ async function verify(){
     }
     await capture('ModernHome')
     await page.click('nav a[href="/settings.html"]')
+    await page.locator('body.modern .setting').first().waitFor({state:'visible',timeout:8000})
     assert.ok(await page.locator('body.modern .setting').count())
     await capture('ModernSettings')
     await page.selectOption('nav select','')
@@ -193,7 +194,7 @@ async function verify(){
       feeds.push('xmltv.net::180::1::+All::SubTitle::Full::+0000::NC')
       const xml='<?xml version="1.0" encoding="ISO-8859-1"?><safexmltv_config><location>melbourne</location><sources>'+feeds.join(';;\n')+'</sources><prereplace><![CDATA[<title>Café::<title>Test]]></prereplace><maxdays>7</maxdays></safexmltv_config>'
       await preview(xml)
-      assert.equal(await page.locator('#safeRows tr').count(),7)
+      assert.equal(await page.locator('#safeRows tr').count(),7,(await page.innerText('body')).slice(0,320))
       assert.equal(await page.inputValue('[name=cfg_prereplace]'),'<title>Café::<title>Test')
       assert.equal(fs.existsSync(profile),false)
       await capture('SafeXMLTV')
@@ -205,7 +206,7 @@ async function verify(){
       await page.setInputFiles('input[name=map0]',file('channelmap.xml','<channelmap><ABC><name>ABC</name><source>123</source><offset>+0000</offset></ABC></channelmap>'))
       await page.setInputFiles('input[name=history]',file('repeatlist.txt','title#episode1\ntitle#episode1\ntitle#episode2'))
       await Promise.all([page.waitForNavigation(),page.click('#safeEdit button[type=submit]')])
-      assert.ok(fs.existsSync(profile))
+      assert.ok(fs.existsSync(profile),(await page.innerText('body')).slice(0,320))
       await page.goto(safeUrl)
       assert.equal(await page.inputValue('[name=s0_2]'),'0')
       assert.equal(await page.inputValue('[name=s5_0]'),'xmltv.net')
