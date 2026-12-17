@@ -24,7 +24,7 @@ sealed partial class Classic
         var state=S;
         var now=DateTimeOffset.Now;
         var jobs=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
-        var body=new StringBuilder("<h1>System Status</h1>");
+        var body=new StringBuilder("<div class='bar pageHeading'><h1>System Status</h1></div>");
         body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
         body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
         body.Append("<section>").Append(Band("disk","Free Space"));
@@ -35,7 +35,7 @@ sealed partial class Classic
             catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException) {}
             body.Append($"<div class='pad bar'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b></div>");
         }
-        body.Append($"</section><section class='pad bar'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version} · Windows x64</p>");
+        body.Append($"</section><section class='pad bar'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version?.ToString(3)} · Windows x64</p>");
         return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
     }
 
@@ -45,7 +45,7 @@ sealed partial class Classic
         var groups=guide.Shows.Where(p=>p.End>now).ToLookup(p=>p.Channel);
         var channels=state.Mapping.Values.Concat(state.Channels.Keys).Distinct().Where(state.Channels.ContainsKey);
         var timers=state.Jobs.Where(j=>j.Pending).ToLookup(j=>j.Show.Channel);
-        var body=new StringBuilder("<div class='bar'><h1>Now &amp; Next</h1><div class='flex'>");
+        var body=new StringBuilder("<div class='bar pageHeading'><h1>Now &amp; Next</h1><div class='flex'>");
         body.Append(Tool(Epg+"?action=now","reload","Refresh"));
         body.Append("</div></div><section id='nowNext'>").Append(Band("now_next","On TV · "+When(now)));
         body.Append("<div class='pair labels'><b>Channel</b><b>Now</b><b>Next</b></div>");

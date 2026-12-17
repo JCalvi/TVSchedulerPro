@@ -9,7 +9,7 @@ sealed partial class Classic
         int edit=N("edit",-1);
         bool editing=edit>=0 && edit<entries.Length;
         var selected=editing?entries[edit]:default;
-        var body=new StringBuilder("<h1>Channel Mapping</h1>");
+        var body=new StringBuilder("<div class='bar pageHeading'><h1>Channel Mapping</h1></div>");
         body.Append("<section id='mapping'>").Append(Band("epg",editing?"Edit mapping":"Add mapping"));
         body.Append($"<form class='pad flex mapForm' method='post' action='{Epg}?action=05'>");
         if(editing)body.Append($"<input type='hidden' name='original' value='{H(selected.Key)}'><input type='hidden' name='previous' value='{H(selected.Value)}'>");

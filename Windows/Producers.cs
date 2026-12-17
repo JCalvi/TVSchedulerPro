@@ -9,7 +9,7 @@ sealed partial class Classic
             """));
         string content=rows==""?"<div class='pad'>No running producers</div>":
             "<table><thead><tr><th>Tuner</th><th>Multiplex</th><th>Recordings</th></tr></thead><tbody>"+rows+"</tbody></table>";
-        return Screen("Running Producers","<h1>Running Producers</h1><section class='dataList'>"+
+        return Screen("Running Producers","<div class='bar pageHeading'><h1>Running Producers</h1></div><section class='dataList'>"+
             Band("cardsetup","Tuner feeds")+content+"</section>",Refresh);
     }
 }

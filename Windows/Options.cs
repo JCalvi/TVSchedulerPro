@@ -109,7 +109,7 @@ sealed partial class Classic
             bool first=s.On("capture.autoselectmethod");
             var method="<select name='AutoSelectType'>"+Option("0","Most Free Space",!first)+Option("1","First With Enough Space",first)+"</select>";
             var body=$"""
-                <div class="bar"><h1>Paths and Names</h1>{Tool(Sys+"?action=31","add","Add Path","primary")}</div>
+                <div class="bar pageHeading"><h1>Paths and Names</h1>{Tool(Sys+"?action=31","add","Add Path","primary")}</div>
                 <section class="dataList">{Band("capture","Capture Paths")}
                 <table><thead><tr><th>Folder</th><th>Available space</th><th>Actions</th></tr></thead>
                 <tbody>{RowsFor(s.Paths,"28")}</tbody></table></section>

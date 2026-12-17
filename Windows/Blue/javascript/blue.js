@@ -42,7 +42,7 @@
   }
   if (settings) {
     const groups = document.createElement('main')
-    groups.innerHTML='<h1>System Options and Settings</h1><div class="grid"></div>'
+    groups.innerHTML='<div class="bar pageHeading"><h1>System Options and Settings</h1></div><div class="grid"></div>'
     const table = find('center table')
     for (const title of table.querySelectorAll('td > img + .areaTitle')) {
       const cell=title.parentElement
@@ -194,6 +194,19 @@
           if(td.style.border&&td.querySelector(':scope > .areaTitle'))td.classList.add('groupLabel')
         }
       }
+    }
+  }
+  // Apply the same banner to future desktop page titles as well.
+  if(!login && !popup && !guide){
+    const main=find('main')
+    const title=main?.querySelector(':scope > h1, :scope > .bar > h1, :scope > .pageHeading > h1')
+    if(title){
+      if(title.parentElement===main){
+        const banner=document.createElement('div')
+        banner.className='bar pageHeading'
+        title.before(banner)
+        banner.append(title)
+      }else title.parentElement.classList.add('bar','pageHeading')
     }
   }
   // All list transfer links use one unboxed, bottom-right footer.

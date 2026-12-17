@@ -119,6 +119,7 @@ async function verify(){
     await page.getByText('Evening programme',{exact:true}).waitFor()
     await capture('Schedules')
     await page.goto(base)
+    assert.ok(await page.getByText('TV Scheduler Pro 1.0.'+process.env.GITHUB_RUN_NUMBER+' · Windows x64',{exact:true}).isVisible(),'Home version must match CI build')
     await capture('Home')
     await page.locator('nav a[href*="action=12"]').click()
     await page.locator('.epgProgram').first().waitFor({state:'attached'})
@@ -140,6 +141,38 @@ async function verify(){
       assert.ok(await table.evaluate(e=>e.getBoundingClientRect().width>=document.querySelector('nav').getBoundingClientRect().width*.9),title+' table must use the available page width')
       await capture(title.replaceAll(' ',''))
     }
+    // Compare actual banner style to Quick Search in both density modes.
+    const headingStyle=async()=>{
+      const h=page.locator('.pageHeading')
+      assert.equal(await h.count(),1,page.url())
+      assert.equal(await h.locator(':scope > h1').count(),1,page.url())
+      assert.ok(await h.isVisible(),page.url())
+      return h.evaluate(e=>{
+        const c=getComputedStyle(e), t=getComputedStyle(e.querySelector('h1'))
+        const rect=e.getBoundingClientRect(), nav=document.querySelector('nav').getBoundingClientRect()
+        return {background:c.backgroundColor,padding:c.padding,radius:c.borderRadius,shadow:c.boxShadow,
+          font:t.fontSize,weight:t.fontWeight,lineHeight:t.lineHeight,color:t.color,
+          aligned:Math.abs(rect.left-nav.left)<=2&&Math.abs(rect.width-nav.width)<=2}
+      })
+    }
+    const desktopTitles=[base,base+'/servlet/ScheduleDataRes',epg+'now',base+'/settings.html',
+      epg+'04',sys+'27',sys+'40',sys+'',sys+'02',sys+'04',sys+'06',sys+'08',sys+'19',sys+'41',sys+'45',
+      epg+'02',epg+'16',base+'/servlet/ChannelDataRes',base+'/servlet/EpgAutoAddDataRes?action=01',
+      base+'/servlet/EpgAutoAddDataRes?action=05',base+'/servlet/EpgAutoAddDataRes?action=33',
+      base+'/servlet/EpgAutoAddDataRes?action=36',base+'/servlet/TaskManagementDataRes',
+      base+'/servlet/TaskManagementDataRes?action=05']
+    for(const compact of [false,true]){
+      await page.goto(epg+'22')
+      if(await page.locator('body').evaluate(e=>e.classList.contains('compact'))!==compact)await page.click('nav button')
+      const expected=await headingStyle()
+      assert.ok(expected.aligned)
+      for(const url of desktopTitles){
+        await page.goto(url)
+        assert.deepEqual(await headingStyle(),expected,url+' must use the same heading treatment')
+      }
+    }
+    await page.click('nav button')
+    console.log('Shared page title geometry and typography passed in normal and compact modes')
     // Edge may serialize end alignment differently. Check the actual geometry,
     // not the spelling of its computed CSS value.
     const rightAligned=async locator=>locator.evaluate(e=>{

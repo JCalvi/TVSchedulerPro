@@ -30,6 +30,9 @@ function Confirm-Recorder {
     if ((Get-Service TVSPWindows).Status -ne 'Running') { throw 'Service did not start' }
     $response=Invoke-WebRequest 'http://127.0.0.1:8421/' -NoProxy -TimeoutSec 10
     if ($response.StatusCode -ne 200) { throw 'Recorder unavailable' }
+    $expected = "1.0.$env:GITHUB_RUN_NUMBER.0"
+    $actual = (Get-Item "$app\TVSchedulerPro.exe").VersionInfo.FileVersion
+    if ($actual -ne $expected) { throw "Installed executable version $actual does not match $expected" }
     if (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\TV Scheduler Pro Windows.lnk")) { throw 'Startup shortcut missing' }
 }
 Invoke-SetupTest $setup 'install'
