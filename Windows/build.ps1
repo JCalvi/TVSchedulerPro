@@ -26,6 +26,8 @@ if (!$HelpersOnly) {
     Write-Host "Service host $size bytes (Native AOT)"
     $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win' }
     if ($extra) { throw "Unexpected package files. Use a clean dist directory. $extra" }
+    if (!(Test-Path dist/Classic/xsl/epg-Calvi.xsl)) { throw 'Missing Calvi guide' }
+    if ((Test-Path dist/Classic/xsl/epg-Horizontal.xsl) -or (Test-Path dist/Classic/xsl/epg-Vertical.xsl)) { throw 'Retired EPG layout packaged' }
     if (!(Test-Path dist/Classic/themes/calvi/xsl/kb-buttons.xsl)) { throw 'Missing keyboard theme' }
 }
 msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal

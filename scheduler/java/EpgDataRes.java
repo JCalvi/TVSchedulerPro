@@ -1143,8 +1143,7 @@ public void getResponse(HTTPurl urlData, OutputStream outStream, HashMap<String,
       //
       // Do transform and return data
       //
-      String currentEPGTheme = store.getProperty("path.theme.epg");
-      XSL transformer = new XSL(doc, currentEPGTheme, urlData, headers);
+      XSL transformer = new XSL(doc, "epg-Calvi.xsl", urlData, headers);
 
       // set current page to check point for back
       // Remove the &scrollto=-1 first

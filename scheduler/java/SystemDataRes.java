@@ -875,7 +875,7 @@ public void getResponse(HTTPurl urlData, OutputStream outStream, HashMap<String,
          serverProp.put("guide.clip.start", store.getProperty("guide.clip.start"));
 
          serverProp.put("path.theme", store.getProperty("path.theme"));
-         serverProp.put("path.theme.epg", store.getProperty("path.theme.epg"));
+         serverProp.put("path.theme.epg", "epg-Calvi.xsl");
 
          serverProp.put("proxy.server", store.getProperty("proxy.server"));
          serverProp.put("proxy.port", store.getProperty("proxy.port"));
@@ -1486,9 +1486,6 @@ public void getResponse(HTTPurl urlData, OutputStream outStream, HashMap<String,
       String theme = urlData.getParameter("theme");
       store.setServerProperty("path.theme", theme);
 
-      String epg_theme = urlData.getParameter("epg_theme");
-      store.setServerProperty("path.theme.epg", epg_theme);
-
       return out.getBytes();
    }
 
@@ -1524,40 +1521,6 @@ public void getResponse(HTTPurl urlData, OutputStream outStream, HashMap<String,
       }
 
       template.replaceAll("$themeList", out.toString());
-
-      // insert EPG theme list
-      String currentEPGTheme = store.getProperty("path.theme.epg");
-      out = new StringBuffer();
-      String xslDir = httpDir + File.separator + "xsl";
-      count = 0;
-      File xslDirs = new File(xslDir);
-      if(xslDirs.exists())
-      {
-         File[] xslFiles = xslDirs.listFiles();
-         for (File xslFile : xslFiles) {
-            if(!xslFile.isDirectory())
-            {
-               if(xslFile.getName().matches("epg-.*.xsl"))
-               {
-                  count++;
-                  out.append("<option value=\"" + xslFile.getName() + "\"");
-                  if(xslFile.getName().equalsIgnoreCase(currentEPGTheme)) {
-					out.append(" SELECTED ");
-				  }
-
-                  String name = xslFile.getName().substring(4, xslFile.getName().length() - 4);
-                  out.append(">" + name + "</option>\n");
-               }
-            }
-         }
-      }
-
-      if(count == 0)
-      {
-         out.append("<option value=\"none\">none available</option>\n");
-      }
-
-      template.replaceAll("$epg_themeList", out.toString());
 
       // add the theme mapping data
       out = new StringBuffer();

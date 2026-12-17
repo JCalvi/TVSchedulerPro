@@ -38,6 +38,8 @@ Name: "{commonstartup}\{#Name}"; Filename: "{app}\{#Exe}"; Parameters: "--tray -
 Name: "{commonprograms}\{#Name} Main Page"; Filename: "{app}\{#Exe}"; Parameters: "-open_home"; Flags: runminimized
 Name: "{commonprograms}\{#Name} Configuration"; Filename: "{app}\{#Exe}"; Parameters: "-open_config"; Flags: runminimized
 [InstallDelete]
+Type: files; Name: "{app}\Classic\xsl\epg-Horizontal.xsl"
+Type: files; Name: "{app}\Classic\xsl\epg-Vertical.xsl"
 Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized

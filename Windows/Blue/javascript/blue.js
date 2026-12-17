@@ -76,8 +76,7 @@
     }
   }
   if (guide && find('#mainDiv')) {
-    // The two vertical themes compute their height differently. Fit the
-    // viewport after resizing the shared header without shifting timers.
+    // Fit the Calvi grid below the header without moving the timers.
     const pane=find('#mainDiv')
     function fit(){
       pane.style.height=Math.max(160,innerHeight-pane.getBoundingClientRect().top)+'px'
@@ -300,7 +299,7 @@
   if(scheme) scheme.onchange=()=>{localStorage.setItem('tvsp-colour',scheme.value);preferences()}
   if(density) density.onclick=()=>{localStorage.setItem('tvsp-compact',body.classList.contains('compact')?'0':'1');preferences()}
 
-  // All three guide themes, search results and Now & Next share a named window.
+  // The guide, search results and Now & Next share a named window.
   // A reused window ignores window.open's size hints, so also fit on arrival.
   function openProgramme(url){
     const width=Math.min(680,screen.availWidth-32)

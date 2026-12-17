@@ -66,10 +66,11 @@ sealed partial class Classic
             Check(ui.Edit(),"ABC &amp; One");
             Check(ui.Search(),"qsearch");
             Check(ui.Programme(show),"News &lt;live&gt;");
-            foreach(var theme in Sheets.Skip(1))
+            // Old backups can still contain a retired guide layout. Always render Calvi.
+            foreach(var theme in new[]{"epg-Horizontal.xsl","epg-Vertical.xsl"})
             {
                 db.Update(s=>s.SetOptions(("path.theme.epg",theme),("capture.path",temp.FullName)));
-                Check(ui.Grid(),"WS EPG","News &lt;live&gt;");
+                Check(ui.Grid(),"News &lt;live&gt;","/css/category.css","showTitle");
             }
             Check(ui.Keyboard(),"kb-buttons");
             ui.fields["xml"]="root";

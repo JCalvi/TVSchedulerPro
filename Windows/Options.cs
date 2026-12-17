@@ -1,11 +1,8 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using System.Xml.Xsl;
 
 sealed partial class Classic
 {
-    static readonly string[] Sheets=["epg-Calvi.xsl","epg-Horizontal.xsl","epg-Vertical.xsl"];
-    static readonly Lazy<ThemeSheet> Horizontal=new(()=>Sheet("epg-Horizontal")), Vertical=new(()=>Sheet("epg-Vertical"));
     static string[] Themes=>Directory.GetDirectories(Path.Combine(Root,"themes"))
         .Where(p=>File.Exists(Path.Combine(p,"xsl","kb-root.xsl"))).Select(p=>Path.GetFileName(p))
         .Where(n=>Regex.IsMatch(n,"^[a-zA-Z0-9_-]+$")).Order().ToArray();
@@ -40,7 +37,6 @@ sealed partial class Classic
             case "03":return Change(Sys+"?action=02",SaveGeneral);
             case "19":
                 var themeOptions=Options(Themes,s.Get("path.theme","calvi"));
-                var epgOptions=Options(Sheets,s.Get("path.theme.epg",Sheets[0]));
                 var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(p.Value),
                     Tool(Sys+"?action=37&agent="+U(p.Key),"delete","Remove"))));
                 if(mappings=="")mappings="<tr><td colspan='3' class='emptyState'>No browser theme mappings configured.</td></tr>";
@@ -49,7 +45,6 @@ sealed partial class Classic
                     <section>{Band("settings","Theme Settings")}
                     <form method="post" action="{Sys}"><input type="hidden" name="action" value="20">
                     <table class="standardTable themeSettingsTable"><tbody>
-                    <tr><td>Default EPG Theme</td><td><select name="epg_theme">{epgOptions}</select></td></tr>
                     <tr><td>Default Keyboard Theme</td><td><select name="theme">{themeOptions}</select></td></tr>
                     </tbody></table><div class="formFooter"><input type="submit" class="primary" value="Apply Settings"></div></form></section>
                     <section class="dataList">{Band("settings","Browser Agent to Theme Mapping")}
@@ -67,11 +62,7 @@ sealed partial class Classic
             case "20":case "36":case "37":return Change(Sys+"?action=19",()=>store.Update(x=>{
                 var name=Q("agent").Trim();
                 if(Action!="37"&&!Themes.Contains(Q("theme"))) throw new InvalidDataException("Unknown keyboard theme.");
-                if(Action=="20")
-                {
-                    if(!Sheets.Contains(Q("epg_theme"))) throw new InvalidDataException("Unknown EPG theme.");
-                    return x.SetOptions(("path.theme",Q("theme")),("path.theme.epg",Q("epg_theme")));
-                }
+                if(Action=="20")return x.SetOptions(("path.theme",Q("theme")));
                 if(name=="") throw new InvalidDataException("Enter a browser agent.");
                 var map=new Dictionary<string,string>(x.Agents);
                 if(Action=="36") map[name]=Q("theme"); else map.Remove(name);

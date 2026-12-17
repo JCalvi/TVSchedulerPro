@@ -173,7 +173,7 @@ async function verify(){
     await capture('System')
     const sys=base+'/servlet/SystemDataRes?action='
     const epg=base+'/servlet/EpgDataRes?action='
-    for(const [url,field] of [[sys+'08','name'],[sys+'27','pattern'],[sys+'41','email.to'],[epg+'16','fileDIR'],[sys+'02','schedule.buffer.start'],[sys+'45','file'],[sys+'19','epg_theme']]){
+    for(const [url,field] of [[sys+'08','name'],[sys+'27','pattern'],[sys+'41','email.to'],[epg+'16','fileDIR'],[sys+'02','schedule.buffer.start'],[sys+'45','file'],[sys+'19','theme']]){
       await page.goto(url)
       assert.ok(await page.locator('[name="'+field+'"]').first().isEnabled(),field)
     }
@@ -325,7 +325,7 @@ async function verify(){
     await page.goto(base+'/servlet/TaskManagementDataRes')
     assert.ok(await page.locator('.taskStatusTable th').nth(2).evaluate(e=>e.getBoundingClientRect().width>=150))
     await page.goto(sys+'19')
-    const theme=page.locator('select[name=epg_theme]')
+    const keyboardTheme=page.locator('.themeSettingsTable select[name=theme]')
     const submit=async selector=>{
       await Promise.all([page.waitForNavigation(),page.locator(selector).first().click()])
     }
@@ -555,9 +555,11 @@ async function verify(){
     assert.ok(!fs.existsSync(prior) && fs.existsSync(recent))
     console.log('Legacy recording actions, desktop playback, snapshot checks and sort selector passed')
     await page.goto(sys+'19')
-    await theme.selectOption('epg-Horizontal.xsl')
+    assert.equal(await page.locator('[name=epg_theme]').count(),0)
+    assert.doesNotMatch(await page.innerText('main'),/Default EPG Theme/)
+    await keyboardTheme.selectOption('calvi')
     await submit('input[type=submit]')
-    assert.equal(await theme.inputValue(),'epg-Horizontal.xsl')
+    assert.equal(await keyboardTheme.inputValue(),'calvi')
     await page.fill('input[name=agent]','Windows')
     await submit('form:has(input[name=agent]) input[type=submit]')
     await page.getByText('Remove',{exact:true}).first().waitFor()
@@ -598,17 +600,17 @@ async function verify(){
     await page.uncheck('input[name="email.send.capfinished"]')
     await submit('form:has(input[name="email.to"]) input[type=submit]')
     assert.equal(mailOptions()['email.auth.password'],'')
-    await page.goto(sys+'19')
-    await theme.selectOption('epg-Calvi.xsl')
-    await submit('input[type=submit]')
-    assert.equal(await theme.inputValue(),'epg-Calvi.xsl')
     await page.goto(sys+'45')
     await page.setInputFiles('input[name=file]',zip)
     await page.evaluate(()=>document.querySelectorAll('form[name=settings] input[type=checkbox]').forEach(x=>x.checked=x.name==='SystemProp'))
     await submit('form[name=settings] input[type=submit]')
     assert.match(await page.innerText('body'),/SystemProp loaded/)
     await page.goto(sys+'19')
-    assert.equal(await theme.inputValue(),'epg-Horizontal.xsl')
+    assert.equal(await keyboardTheme.inputValue(),'calvi')
+    assert.equal(await page.locator('[name=epg_theme]').count(),0)
+    await page.goto(epg+'12&scrollto=-1')
+    await page.locator('.epgProgram').first().waitFor({state:'attached'})
+    assert.ok(await page.locator('link[href*="category.css"]').count())
     await page.goto(base+'/servlet/ScheduleDataRes')
     await page.getByText('Evening programme',{exact:true}).waitFor()
     await page.goto(sys+'41')
