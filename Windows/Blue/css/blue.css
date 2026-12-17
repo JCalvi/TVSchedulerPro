@@ -542,3 +542,8 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
   button,.tool,nav>a,.icon,input,select{transition:none}
   .pageHeading:hover,section:hover{transform:none}
 }
+
+/* Daylight text panels stay white on hover. Keep the glass behind striped lists. */
+body:not(.blue):not(.dark) section:not(.pageHeading):not(:has(table, .pair)){
+  background-color:var(--paper)
+}
