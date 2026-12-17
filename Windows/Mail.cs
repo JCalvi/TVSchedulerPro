@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Mail;
-using System.Text.RegularExpressions;
 sealed partial class Classic
 {
     static readonly (string key,string tag)[] EmailFlags=[("email.send.serverstarted","sendServerStarted"),("email.send.onwarning","sendOnWarning"),
@@ -26,11 +25,51 @@ sealed partial class Classic
                 .SetOptions(("email.security",Bit("email.security")));
             return next.SetOptions(("email.auth.password",Password(next,"email.auth.password","email.auth.password","email.server.address","email.server.port","email.auth.user")));
         }));
-        var fields=EmailFlags.Select(p=>(p.tag,(object?)Checked(s.On(p.key)))).Concat(EmailText.Select(p=>(p.tag,(object?)H(s.Get(p.key,p.tag=="emailPort"?"25":""))))).ToArray();
-        var html=Template("EmailOptions",fields).Replace("type='text' name='email.auth.password'","type='password' placeholder='Unchanged' name='email.auth.password'");
-        html=html.Replace("<tr><td align='left'>EPG Data Loaded</td>",
-            $"<tr><td align='left'><label for='xmltvReport' title='Send the Auto-Add report when a watched XMLTV file changes'>Email on XMLTV update</label></td><td colspan='2'><input type='checkbox' id='xmltvReport' title='Send the Auto-Add report when a watched XMLTV file changes' name='email.send.xmltv' value='1' {Checked(s.On("email.send.xmltv"))}></td></tr><tr><td align='left'>EPG Data Loaded</td>");
-        return Html(Regex.Replace(html,"<SELECT name=\"email.security\">.*?</SELECT>","<select name='email.security'>"+Option("0","None",s.Int("email.security")==0)+Option("1","STARTTLS (Windows TLS)",s.Int("email.security")!=0)+"</select>",RegexOptions.Singleline|RegexOptions.IgnoreCase));
+        string Field(string label,string key,string control)=>
+            $"<tr><td><label for='{key}'>{label}</label></td><td>{control}</td></tr>";
+        string Toggle(string label,string key)=>Field(label,key,
+            $"<input type='checkbox' id='{key}' name='{key}' value='1' {Checked(s.On(key))}>");
+        string TextBox(string label,string key,string fallback="")=>Field(label,key,
+            $"<input type='text' id='{key}' name='{key}' value='{H(s.Get(key,fallback))}'>");
+        var security="<select name='email.security' id='email.security'>"+Option("0","None",s.Int("email.security")==0)+
+            Option("1","STARTTLS (Windows TLS)",s.Int("email.security")!=0)+"</select>";
+        var password="<input type='password' name='email.auth.password' id='email.auth.password' placeholder='Unchanged' autocomplete='new-password'>";
+        return Html(Screen("Email Notifications",$"""
+            <div class="bar pageHeading"><h1>Email Notifications</h1></div>
+            <section class="mailPanel">
+              <form method="post" action="?action=42">
+                <div class="bar band"><h2>Send email for the following events</h2></div>
+                <table class="standardTable mailRows" aria-label="Notification events"><tbody>
+                  {Toggle("Server Started","email.send.serverstarted")}
+                  {Toggle("Capture Warnings","email.send.onwarning")}
+                  {Toggle("Capture Finished","email.send.capfinished")}
+                  {Toggle("Weekly Report","email.send.weeklyreport")}
+                  {Toggle("Email on XMLTV update","email.send.xmltv")}
+                  {Toggle("EPG Data Loaded","email.send.epgloaded")}
+                  {Toggle("Free Space Low","email.send.freespacelow")}
+                </tbody></table>
+                <div class="bar band"><h2>Email Server Options</h2>
+                  <button type="button" onclick="showHelp('email.server.options')" aria-label="Email server help"><img src="/images/help.png" alt="" width="22" height="22"></button>
+                </div>
+                <table class="standardTable mailRows" aria-label="Email server options"><tbody>
+                  {TextBox("To Address","email.to")}
+                  {TextBox("From Address","email.from")}
+                  {TextBox("Server Address","email.server.address")}
+                  {TextBox("Server Port","email.server.port","25")}
+                  {Toggle("Use Authentication","email.auth.enabled")}
+                  {TextBox("User Name","email.auth.user")}
+                  {Field("Password","email.auth.password",password)}
+                  {Field("Security","email.security",security)}
+                  {Toggle("Log Email Debug Info","email.debug.enabled")}
+                </tbody></table>
+                <div class="formFooter"><input type="submit" class="primary" value="Apply Settings"></div>
+              </form>
+              <form method="post" class="formFooter testEmail" action="?action=43" onsubmit="return confirm('Send a test email using the saved settings?')">
+                <span>Apply any changes before sending a test email.</span>
+                <button type="submit" class="primary">Send Test Email</button>
+              </form>
+            </section>
+            """));
     }
 }
 static class Mail

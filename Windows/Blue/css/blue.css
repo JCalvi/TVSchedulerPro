@@ -287,9 +287,9 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 .dataList th:has(+th:last-child){width:38%}
 .dataList th:last-child:has(.rowActions),.dataList:has(.rowActions) th:last-child{width:168px}
 .pathHelp td,.dataList:not(:has(.rowActions)) :is(th,td){text-align:left}
-.spaceSettings label,.spaceSettings>div{display:grid;grid-template-columns:245px minmax(150px,265px) auto;align-items:center;gap:12px;margin:8px 0}
+.spaceSettings label{display:grid;grid-template-columns:245px minmax(150px,265px) auto;align-items:center;gap:12px;margin:8px 0}
 .spaceSettings input[type=checkbox]{justify-self:start;margin:0;width:18px;height:18px}
-.spaceSettings>div input{grid-column:2;justify-self:start}
+.spaceSettings>div{display:flex;justify-content:flex-end;margin-top:12px}
 .spaceSettings small{color:var(--soft);font-size:14px}
 .spaceSettings select,.spaceSettings input,.mapForm select{min-width:0;max-width:100%}
 .mapForm,.dataList form{align-items:end;flex-wrap:wrap}
@@ -303,9 +303,8 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 .helpPage img{max-width:100%;height:auto}
 .helpPage pre{white-space:pre-wrap}
 @media(max-width:700px){
-  .spaceSettings label,.spaceSettings>div{grid-template-columns:1fr auto}
+  .spaceSettings label{grid-template-columns:1fr auto}
   .spaceSettings label span{grid-column:1/-1}
-  .spaceSettings>div input{grid-column:1}
   .spaceSettings label:has(input[type=checkbox]){display:flex;justify-content:space-between}
   .spaceSettings label:has(input[type=checkbox]) small{display:none}
   .dataList td{max-width:100%}
@@ -649,4 +648,19 @@ body.popup.programmeDetails>table td:first-child:not([colspan]){
 }
 .desktopList .leafTable>tbody>tr.autoRule>td:last-child{
   width:230px;text-align:center;white-space:nowrap
+}
+
+/* Each notification section starts its own sequence of data rows. */
+main .mailPanel .mailRows{min-width:0;table-layout:fixed}
+main .mailPanel .mailRows td{text-align:left;white-space:normal;overflow-wrap:anywhere}
+main .mailPanel .mailRows td:first-child{width:36%}
+main .mailRows input[type=checkbox]{width:17px;height:17px;margin:0;vertical-align:middle}
+main .mailRows :is(input:not([type=checkbox]),select){width:min(100%,400px);min-width:0;background:var(--paper)}
+main .mailPanel form{margin:0}
+main .testEmail span{margin-right:auto;color:var(--soft);text-align:left}
+main .testEmail button{margin-left:auto}
+@media(max-width:700px){
+  main .mailPanel .mailRows{display:table;min-width:0}
+  main .mailPanel .mailRows tr{display:table-row}
+  main .mailPanel .mailRows td{display:table-cell;padding:8px}
 }

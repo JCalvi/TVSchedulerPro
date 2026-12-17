@@ -302,6 +302,15 @@ async function verify(){
     await page.click('a[href*="action=40"]')
     await page.getByText('No running producers').waitFor()
     await page.goto(sys+'41')
+    await page.mouse.move(1,1)
+    for(const table of await page.locator('.mailRows').all()){
+      const shades=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))
+      assert.ok(shades.length>=7)
+      shades.forEach((shade,i)=>assert.equal(shade,i%2?'rgb(229, 240, 255)':'rgb(255, 255, 255)'))
+    }
+    assert.ok(await rightAligned(page.locator('form.testEmail')))
+    assert.ok(await page.getByRole('button',{name:'Send Test Email'}).isVisible())
+    assert.equal(await page.locator('form.testEmail').getAttribute('method'),'post')
     const [help]=await Promise.all([page.waitForEvent('popup'),page.evaluate(()=>{showHelp('capture_epnfo.path.details')})])
     await help.locator('body.helpPage').waitFor()
     assert.ok(await help.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -342,6 +351,7 @@ async function verify(){
     assert.equal(await page.inputValue('input[name="autodel.keepfor"]'),'17')
     assert.ok(fs.existsSync(path.join(data,'access.log')))
     await page.goto(sys+'27')
+    assert.ok(await rightAligned(page.locator('.spaceSettings > div').last()),'Multiple Path Settings Update alignment')
     await page.fill('input[name=pattern]','%n - %c')
     await submit('form[name=newPattern] input[type=submit]')
     assert.match(await page.innerText('body'),/%n - %c/)
