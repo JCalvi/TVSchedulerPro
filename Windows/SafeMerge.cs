@@ -245,7 +245,7 @@ sealed partial class Classic
         lock(SafeGate)
         {
             var path=Path.Combine(directory,"safexmltv.xml");
-            if(!File.Exists(path))throw new InvalidDataException("Save SafeXMLTV settings before importing.");
+            if(!File.Exists(path))throw new InvalidDataException("Save EPG Sources settings before importing.");
             return XElement.Load(path);
         }
     }
@@ -254,14 +254,14 @@ sealed partial class Classic
     {
         var entries=engine.Finish(ct);
         if(!entries.Any(e=>e.Item.End>DateTimeOffset.Now))
-            throw new InvalidDataException("SafeXMLTV found no current or future programmes. Kept the previous guide.");
+            throw new InvalidDataException("The merge found no current or future programmes. Kept the previous guide.");
         return WriteMerged(entries);
     }
 
     internal static void SafeProcessFile(string directory,State state,MemoryStream buffer,CancellationToken ct)
     {
         var profile=ReadSafeProfile(directory);
-        var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing SafeXMLTV settings.");
+        var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing EPG Sources settings.");
         var now=DateTimeOffset.Now;
         var engine=new MergeGuide(config,profile,state,now);
         var data=ReadFeed(buffer.ToArray(),1,now,true);
@@ -278,7 +278,7 @@ sealed partial class Classic
         try
         {
             var profile=ReadSafeProfile(directory);
-            var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing SafeXMLTV settings.");
+            var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing EPG Sources settings.");
             var rows=SafeCheck(config);
             string location=(string)config.Element("location")!;
             int days=(int?)config.Element("xmldays")??7,minimum=(int?)config.Element("minprog")??10;
@@ -308,8 +308,8 @@ sealed partial class Classic
                 }
                 else if(local!="")
                 {
-                    total+=new FileInfo(local).Length;
-                    data=LocalGuide(local);
+                    data=ReadLocal(local,true,out long size);
+                    total+=size;
                 }
                 else if(!BroadcastFeed(name) && url!="")
                 {
@@ -335,7 +335,7 @@ sealed partial class Classic
                 engine.Add(row,i,data,ct);
             }
             if((string?)ReadSafeProfile(directory).Attribute("revision")!=(string?)profile.Attribute("revision"))
-                throw new InvalidDataException("SafeXMLTV settings changed during refresh. Try again.");
+                throw new InvalidDataException("EPG Sources settings changed during refresh. Try again.");
             var guide=ReadyGuide(engine,ct);
             ct.ThrowIfCancellationRequested();
             WriteOutputs(profile,guide);
@@ -367,8 +367,8 @@ sealed partial class Classic
                     var local=LocalFeed(profile,name);
                     if(local!="")
                     {
-                        data=LocalGuide(local);
-                        total+=new FileInfo(local).Length;
+                        data=ReadLocal(local,true,out long size);
+                        total+=size;
                         if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
                         status="Local file";
                     }
@@ -397,7 +397,7 @@ sealed partial class Classic
             }
             var html=new StringBuilder($"""
                 <div class="bar pageHeading"><h1>Merged guide</h1><div class="flex">
-                {Tool(FeedRoute,"epg","Downloads and mapping")}{Tool(SafeRoute,"settings","Configuration")}</div></div>
+                {Tool(FeedRoute,"epg","Downloads and mapping")}{Tool(SafeRoute,"settings","EPG Sources")}</div></div>
                 <section class="dataList">{Band("source","Source priority")}
                 <div class="pad">This preview reads local files and cached listings. It leaves the live guide, Auto-Add and recordings unchanged. Missing or disabled feeds are skipped.</div>
                 <div class="scroll"><table class="standardTable"><thead><tr><th>Source</th><th>Method</th><th>Input</th><th>In guide</th></tr></thead><tbody>

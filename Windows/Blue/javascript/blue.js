@@ -56,15 +56,8 @@
         const icon=linkIcons[label]
         const span=document.createElement('span');span.className='settingLabel'
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
-        span.append(label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
+        span.append(label==='EPG Data Source Settings'?'EPG Sources':label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
-        if(!remote && label==='EPG Data Source Settings'){
-          const safe=document.createElement('a')
-          safe.className='setting'
-          safe.href='/servlet/SafeXMLTV'
-          safe.innerHTML='<span class="settingLabel"><img src="/images/epg.png" alt="">SafeXMLTV</span>'
-          section.append(safe)
-        }
         if(!remote && label==='General Options'){
           const network=document.createElement('a')
           network.className='setting'
@@ -154,7 +147,7 @@
       const norm=s=>s.trim().replace(/\s+/g,' ')
       const routeTitle=sys?({'':'System Info','02':'General Options','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme Options','41':'Email Notifications','45':'Settings Backup'}[action||'']):
         auto?({'01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options','33':'Edit Watch List','36':'Watch List','25':'Auto-Add Conflicts'}[action||'01']):
-        epg?({'02':'EPG Data Report','16':'EPG Data Source Settings','22':'Quick Search the EPG'}[action]):channels&&find('table.channelList')?'Channel List':
+        epg?({'02':'EPG Data Report','16':'EPG Sources','22':'Quick Search the EPG'}[action]):channels&&find('table.channelList')?'Channel List':
         path.endsWith('/FileManagementDataRes')?'Recorded Files':null
       const candidate=center.querySelector('h1,.areaHeading .areaTitle,:scope > .areaTitle,:scope > p > .areaTitle,:scope > strong,:scope > p > strong')
       const name=routeTitle|| (candidate&&norm(candidate.textContent)) || (document.title!=='Timer Control'&&document.title!=='TV Scheduler Pro'?document.title:'')
@@ -172,13 +165,6 @@
             img.width=img.height=23
           }
           tools.append(a)
-        }
-        if(!remote && epg && action==='16'){
-          const safe=document.createElement('a')
-          safe.href='/servlet/SafeXMLTV'
-          safe.className='tool'
-          safe.innerHTML='<img alt="" src="/images/epg.png">SafeXMLTV'
-          tools.append(safe)
         }
         heading.append(tools);center.before(heading);center.classList.add('desktopList')
         const names=new Set([name,sys&&action==='06'?'System Auto Deletable Files':'',sys&&action==='04'?'Device Selection':''])

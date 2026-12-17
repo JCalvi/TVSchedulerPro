@@ -29,9 +29,34 @@ sealed partial class Classic
         return path;
     }
 
-    static FeedData LocalGuide(string path,bool metadata=true)
+    static string InputPath(string value)
     {
-        path=GuidePath(path,false);
+        if(!State.Local(value))throw new InvalidDataException("Choose a local XMLTV file or folder.");
+        var full=Path.GetFullPath(value);
+        if(full.Equals(Path.Combine(Store.Root,"guide.xml"),StringComparison.OrdinalIgnoreCase) ||
+           Path.TrimEndingDirectorySeparator(full).Equals(Store.Root,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Choose an external XMLTV source outside the recorder cache.");
+        return Directory.Exists(full)?Path.TrimEndingDirectorySeparator(full):GuidePath(full,false);
+    }
+
+    internal static string[] LocalInputs(string directory)
+    {
+        var profile=ReadSafeProfile(directory);
+        return SafeCheck(profile.Element("safexmltv_config")!).Where(r=>int.Parse(r[2])>0)
+            .Select(r=>LocalFeed(profile,r[0])).Where(p=>p!="").ToArray();
+    }
+
+    static FeedData LocalGuide(string path,bool metadata=true)=>ReadLocal(path,metadata,out _);
+    static FeedData ReadLocal(string path,bool metadata,out long size)
+    {
+        path=InputPath(path);
+        if(Directory.Exists(path))
+        {
+            using var combined=Listings.FolderXml(path);
+            size=combined.Length;
+            return ReadFeed(combined.ToArray(),1,DateTimeOffset.Now,metadata);
+        }
+        size=new FileInfo(path).Length;
         if(!File.Exists(path)||new FileInfo(path).Length>FeedLimit)
             throw new InvalidDataException("Check the input file exists and is at most 64 MB.");
         return ReadFeed(File.ReadAllBytes(path),1,DateTimeOffset.Now,metadata);

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 // Staging only. No guide, timer, task or tuner mutations belong here.
 sealed partial class Classic
 {
-    const string SafeRoute="/servlet/SafeXMLTV";
+    const string SafeRoute=Epg+"?action=16";
     static readonly object SafeGate=new();
     static readonly string[] SafeRules="exclude prereplace postreplace repeatexclude repeattag tzdetect overrunners channelpairs".Split(' ');
     static readonly string[] SafeOther="clipstart mergedoubles charset repeatpruneml dcredits resolvex validate timezone tzoffset xmlfile mapfile matchfile repeatfile captures".Split(' ');
@@ -129,11 +129,11 @@ sealed partial class Classic
         XElement Read()=>File.Exists(path)?XElement.Load(path):new XElement("profile");
         XElement profile;
         lock(SafeGate)profile=Read();
-        if(!post && Action=="history")
+        if(!post && Q("history")=="1")
             return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(profile.Element("history")?.Value??"")).ToArray(),"text/plain; charset=utf-8","repeatlist.txt");
         var revision=(string?)profile.Attribute("revision")??"";
         var config=profile.Element("safexmltv_config")??new XElement("safexmltv_config");
-        if(post && Action=="preview")
+        if(post && Action=="16")
         {
             config=SafeRead(upload??throw new InvalidDataException("Select config.xml."),"safexmltv_config");
             SafeCheck(config);
@@ -141,8 +141,8 @@ sealed partial class Classic
         }
         else if(post)
         {
-            if(Action!="save"||!request.HasFormContentType||Q("revision")!=revision)
-                throw new InvalidDataException("Settings changed. Reload SafeXMLTV before saving.");
+            if(Action!="17"||!request.HasFormContentType||Q("revision")!=revision)
+                throw new InvalidDataException("Settings changed. Reload EPG Sources before saving.");
             var form=request.Form;
             var updated=new XElement("profile",new XAttribute("revision",Guid.NewGuid()));
             config=new XElement("safexmltv_config");
@@ -180,7 +180,7 @@ sealed partial class Classic
                 var address=local?"":Q("url"+id).Trim();
                 if(address!="")FeedUri(address);
                 updated.Add(new XElement("feed",new XAttribute("for",name),
-                    local?new XAttribute("file",GuidePath(Q("filePath"+id).Trim(),false)):null,address));
+                    local?new XAttribute("file",InputPath(Q("filePath"+id).Trim())):null,address));
                 var mapUpload=form.Files.GetFile("map"+id);
                 if(mapUpload is {Length:>0})updated.Add(SafeMap(mapUpload,name));
                 else if(!form.ContainsKey("clear"+id))
@@ -213,18 +213,26 @@ sealed partial class Classic
             if(savedHistory!=null && Encoding.UTF8.GetByteCount(savedHistory.Value)>4194301)
                 throw new InvalidDataException("Combined repeat history exceeds 4 MB.");
             updated.Add(savedHistory);
+            var options=SourceOptions(updated);
             lock(SafeGate)
             {
-                if(((string?)Read().Attribute("revision")??"")!=revision)throw new InvalidDataException("Another window saved changes. Reload SafeXMLTV.");
+                if(((string?)Read().Attribute("revision")??"")!=revision)throw new InvalidDataException("Another window saved changes. Reload EPG Sources.");
                 var tmp=path+".tmp";
                 try
                 {
                     updated.Save(tmp,SaveOptions.DisableFormatting);
                     File.Move(tmp,path,true);
+                    try { store.Update(state=>state.SetOptions(options)); }
+                    catch
+                    {
+                        if(revision=="")File.Delete(path);
+                        else { profile.Save(tmp,SaveOptions.DisableFormatting); File.Move(tmp,path,true); }
+                        throw;
+                    }
                 }
                 finally { File.Delete(tmp); }
             }
-            return Go(SafeRoute+"?saved=1");
+            return Go(SafeRoute+"&saved=1");
         }
         return Html(SafeScreen(config,profile,revision,post));
     }
@@ -240,6 +248,7 @@ sealed partial class Classic
         string[][] rows=config.HasElements?SafeCheck(config):
             [ [@"epgscan\broadcast","600","1","+All","SubTitle","Full","+0000","NC"],
               ["xmltv.net","180","1","+All","SubTitle","Full","+0000","NC"] ];
+        if(!preview)rows=UpgradeSource(S,profile,rows);
         string Settings(string id,string[] f)
         {
             string Input(int i,string label,string type="text")=>
@@ -256,11 +265,13 @@ sealed partial class Classic
             var local=LocalFeed(profile,f[0]);
             return $"""
                 <input type="hidden" name="row" value="{id}">
-                <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
+                <details class="sourceEditor"><summary>{(local!=""?"File or folder":FeedAddress(profile,f[0],Value("location"))!=""?"Web":"Web or upload")} · {count} mapped</summary>
                 <label>Source name {Input(0,"Source name")}</label>
-                <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",local=="")}{Option("file","Local file",local!="")}</select></label>
-                <div class="filePath flex"><input aria-label="Input XMLTV path" type="text" name="filePath{id}" value="{H(local)}" placeholder="Full path to XMLTV file"><button type="button" data-pick>Browse…</button></div>
-                <div class="flex"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
+                <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",local=="")}{Option("file","File or folder",local!="")}</select></label>
+                <div class="filePath"><input aria-label="Input XMLTV path" type="text" name="filePath{id}" value="{H(local)}" placeholder="Full path to file or folder">
+                <div class="flex"><button type="button" data-pick>Browse File…</button><button type="button" data-pick="folder">Browse Folder…</button></div>
+                <small class="pickerStatus" role="status"></small></div>
+                <div class="flex timing"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
                 <label>Attempts {Input(2,"Attempts","number")}</label>
                 </div>
                 <label class="feedUrl">Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
@@ -308,26 +319,25 @@ sealed partial class Classic
         }
         string Rule(string key,string label)=>$"<label>{label}<textarea rows='4' name='cfg_{key}'>{H(Value(key))}</textarea></label>";
         var repeats=(int?)profile.Element("history")?.Attribute("count")??0;
-        var status=preview?"Import preview · Check the sources and rules before saving.":Q("saved")=="1"?"SafeXMLTV settings saved.":revision==""?"No configuration saved.":"Saved configuration";
+        var status=preview?"Import preview · Check the sources and rules before saving.":Q("saved")=="1"?"EPG sources saved.":S.Get("guide.sources.revision")=="" && revision!="" && !S.On("guide.safe.sources")?"Review the combined list before saving. All enabled sources and destinations will be used on the next reload.":"";
         var previewLink=revision!="" && !preview?Tool(FeedRoute,"epg","Downloads and mapping","primary")+Tool(FeedRoute+"?action=merge","epg","Preview merged guide"):"";
         var body=$"""
-            <div class="bar pageHeading"><h1>SafeXMLTV</h1><div class="flex">{previewLink}{Tool(Epg+"?action=16","source","EPG Data Source Settings")}</div></div>
+            <div class="bar pageHeading"><h1>EPG Sources</h1><div class="flex">{previewLink}</div></div>
             <div id="safeSetup">
-            <section>{Band("settings","Configuration")}
-            <div class="pad"><strong role="status">{status}</strong>
-            <p>Save your configuration, then open Downloads and mapping to load sources and preview the merged guide. The live guide and recording schedules stay unchanged.</p>
-            <form method="post" action="{SafeRoute}?action=preview" enctype="multipart/form-data" class="flex">
-            <label>SafeXMLTV 11.5 config.xml <input name="file" type="file" accept=".xml" required></label>
-            <button type="submit">Preview import</button></form></div></section>
-            <form method="post" action="{SafeRoute}?action=save" enctype="multipart/form-data" id="safeEdit">
+            {(status!=""?$"<p role='status'>{H(status)}</p>":"")}
+            <form method="post" action="{SafeRoute}" enctype="multipart/form-data" id="profileImport"></form>
+            <form method="post" action="{Epg}?action=17" enctype="multipart/form-data" id="safeEdit">
             <input name="revision" type="hidden" value="{revision}">
             <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
             <div class="flex"><button type="button" id="restoreBroadcast" hidden>+ EPG from Broadcast</button>
-            <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div></div>
+            <button type="button" id="addLocal">+ File or folder</button><button type="button" id="safeAdd">+ Web</button></div></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
             <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.
+            <details id="importOptions"><summary>Import configuration</summary>
+            <div class="flex"><label>SafeXMLTV 11.5 config.xml <input form="profileImport" name="file" type="file" accept=".xml" required></label>
+            <button form="profileImport" type="submit">Preview import</button></div></details>
             <details><summary>How merge methods work</summary>
             <p><b>SubTitle</b> prefers the longest subtitle, then the longest description.<br>
             <b>Description</b> prefers the longest description.<br>
@@ -336,8 +346,10 @@ sealed partial class Classic
             <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
             <template id="broadcastTemplate">{Row("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],Settings("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"]))}</template>
             <template id="safeTemplate">{template}</template>
+            {ScheduleFields()}
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">
+            <p id="directOption"><label><input name="directFile" type="checkbox" value="1" {Checked(!S.On("guide.source.type")&&!S.On("guide.safe.file"))}> Import the single local guide unchanged</label></p>
             <div class="safeGrid">{Numbers("maxdays","mindays","xmldays","minprog")}</div>
             <p>Set days to keep to 0 to start at the current time, or 1 to start at midnight today.</p>
             <div class="safeChecks">
@@ -347,6 +359,8 @@ sealed partial class Classic
             {Toggle("dcredits","Append missing credits to programme descriptions",true)}
             </div></div></section>
             <section class="pad"><details id="safeAdvanced"><summary>Advanced settings</summary>
+            <label><input name="warnOverlapEnabled" type="checkbox" value="1" {Checked(S.On("guide.warn.overlap"))}> Warn when EPG items overlap</label>
+            <label>Programme search URL <input type="text" name="searchURL" value="{H(S.Get("guide.search.url"))}"></label>
             <p>Use Windows local time. Adjust programme times only if your listings need correction.</p>
             <div class="safeGrid">
             <label>Global guide adjustment (minutes)<input required type="number" min="-1439" max="1439" name="cfg_tzoffset" value="{SafeMinutes(Value("tzoffset"))}"></label>
@@ -364,23 +378,23 @@ sealed partial class Classic
             <p>Recorded titles and episode subtitles mark repeats in the merged guide. Select a folder to scan XML files in it and its subfolders. Only episode keys are submitted when you save.</p>
             <label>Recording XML folder <input type="file" id="recordingFolder" webkitdirectory multiple></label>
             <p id="folderStatus" role="status"></p>
-            {(repeats>0?$"<a href='{SafeRoute}?action=history' download>Export repeatlist.txt</a>":"")}
+            {(repeats>0?$"<a href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a>":"")}
             <p>Importing repeatlist.txt replaces saved history. Folder and file selections add unique episodes.</p>
             <div class="safeGrid"><label>Replace from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
             <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label></div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
             <section class="dataList" id="safeDestinations">{Band("source","Destinations")}
-            <div class="pad bar"><span>Save copies of the finished guide on SafeXMLTV reload. Leave empty for TVSP only.</span>
+            <div class="pad bar"><span>Save copies of the finished guide when the guide reloads. Leave empty for TVSP only.</span>
             <button type="button" id="addDestination">+ Add destination</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>XMLTV file</th><th>Overwrite</th><th>Actions</th></tr></thead>
             <tbody id="outputRows">{string.Concat(profile.Elements("output").Select((x,i)=>OutputRow(i.ToString(),x.Value,(bool?)x.Attribute("replace")==true)))}</tbody></table></div>
             <template id="outputTemplate">{OutputRow("INDEX")}</template>
             <div class="pad" role="status" id="pathStatus">Files are read before writing. To write back to a source file, enable replacement for that path. Preview and Save configuration do not write files.</div></section>
-            <div class="formFooter">{(S.On("security.captcha")?Challenge("safexmltv"):"")}
-            <a href="{SafeRoute}">Discard changes</a><button type="submit" class="primary">Save configuration</button></div>
+            <div class="formFooter">{(S.On("security.captcha")?Challenge("epg-sourceSettings"):"")}
+            <a href="{SafeRoute}">Discard changes</a><input type="submit" class="primary" value="Save configuration"></div>
             </form></div>
             """;
-        return Screen("SafeXMLTV",body,SafeAssets);
+        return Screen("EPG Sources",body,SafeAssets);
     }
 
     const string SafeAssets="""
@@ -418,12 +432,14 @@ sealed partial class Classic
         #safeSetup #safeDestinations th:nth-child(2){width:260px}
         #safeSetup #safeDestinations th:last-child{width:128px}
         #safeSetup #safeDestinations input[type=text],#safeSetup .filePath input{flex:1;min-width:165px}
-        #safeSetup .formFooter{margin:16px 0;border-radius:12px;flex-wrap:wrap}
+        #scheduleFields input[type=number]{width:78px}
+        #safeSetup .filePath input{margin-block:8px}
+        #safeSetup .formFooter{justify-content:flex-end;margin:16px 0;border-radius:12px;flex-wrap:wrap}
         </style>
         <script>
         document.addEventListener('DOMContentLoaded',()=>{
           const edit=document.getElementById('safeEdit'), folder=document.getElementById('recordingFolder')
-          const status=document.getElementById('folderStatus'), save=edit.querySelector('button[type=submit]')
+          const status=document.getElementById('folderStatus'), save=edit.querySelector('input[type=submit]')
           let historyFile=null
           edit.addEventListener('formdata',e=>{if(historyFile)e.formData.set('folderHistory',historyFile)})
           folder.onchange=async()=>{
@@ -463,34 +479,47 @@ sealed partial class Classic
             row.querySelector('[name=destination]').value=nextDest++
             outputs.append(row)
             row.querySelector('input[type=text]').focus()
-            addDest.disabled=outputs.children.length>=32
+            addDest.disabled=outputs.children.length>=32;refresh()
           }
           edit.addEventListener('click',async e=>{
-            if(e.target.hasAttribute('data-delete')){e.target.closest('tr').remove();addDest.disabled=false}
+            if(e.target.hasAttribute('data-delete')){e.target.closest('tr').remove();addDest.disabled=false;refresh()}
             if(!e.target.hasAttribute('data-pick'))return
             try{
-              const response=await fetch('/xmltv-file',{method:'POST'})
+              const response=await fetch(e.target.dataset.pick==='folder'?'/xmltv-folder':'/xmltv-file',{method:'POST'})
               const result=await response.json()
               if(!result.available)throw Error()
-              if(result.path)e.target.previousElementSibling.value=result.path
+              if(result.path){
+                const group=e.target.closest('.filePath')
+                if(group){
+                  group.querySelector('input').value=result.path
+                  group.querySelector('.pickerStatus').textContent='Save configuration to apply.'
+                }else e.target.previousElementSibling.value=result.path
+              }
             }catch{document.getElementById('pathStatus').textContent='Start the TVSP tray or enter a full path manually.'}
           })
           function inputType(el){
             const row=el.closest('tr'), file=el.value==='file'
             row.querySelector('.filePath').hidden=!file
             row.querySelector('.filePath input').required=file
+            row.querySelector('.timing').hidden=file
+            if(file)row.querySelector('[aria-label="Attempts"]').value='1'
             row.querySelector('.feedUrl').hidden=file
+            row.querySelector('.sourceEditor summary').textContent=(file?'File or folder':'Web or upload')+' · '+row.querySelector('.sourceEditor summary').textContent.split(' · ').pop()
             row.querySelector('.feedUrl input').disabled=file
           }
           for(const el of edit.querySelectorAll('.inputKind'))inputType(el)
-          edit.addEventListener('change',e=>{if(e.target.matches('.inputKind'))inputType(e.target)})
+          edit.addEventListener('change',e=>{if(e.target.matches('.inputKind'))inputType(e.target);refresh()})
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
           let index=rows.querySelectorAll('[name=row]').length
           function refresh(){
             const count=rows.children.length
             document.getElementById('restoreBroadcast').hidden=count>=64||!!rows.querySelector('[name=broadcastMethod]')
             rows.closest('section').querySelector('h2').lastChild.textContent='Sources · '+count
-            document.getElementById('safeAdd').disabled=rows.querySelectorAll('[name=row]').length>=64
+            document.getElementById('safeAdd').disabled=document.getElementById('addLocal').disabled=count>=64
+            const local=Array.from(rows.querySelectorAll('.inputKind')).filter(el=>el.value==='file')
+            document.getElementById('watchOption').hidden=!local.length
+            document.getElementById('directOption').hidden=!(count===1&&local.length===1&&!outputs.children.length)
+            edit.querySelector('[name=scheduleImportEnabled]').disabled=local.length>0&&edit.querySelector('[name="guide.watch"]').checked
             for(const [i,row] of Array.from(rows.children).entries()){
               row.querySelector('.position').textContent=i+1
               row.querySelector('[data-do=up]').disabled=i===0
@@ -503,11 +532,19 @@ sealed partial class Classic
             row.querySelector('[name=row]').value=index++
             rows.append(row);refresh()
           }
-          document.getElementById('safeAdd').onclick=()=>{
+          document.getElementById('addLocal').onclick=()=>addSource('file')
+          document.getElementById('safeAdd').onclick=()=>addSource('web')
+          function addSource(kind){
             const row=template.content.firstElementChild.cloneNode(true)
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
             row.querySelector('[name=row]').value=index++
             row.querySelector('details').open=true
+            row.querySelector('.inputKind').value=kind
+            if(kind==='file'){
+              const name='Local guide '+(index)
+              row.querySelector('[aria-label="Source name"]').value=name
+              row.querySelector('.sourceLabel').textContent=name
+            }
             rows.append(row);inputType(row.querySelector('.inputKind'));refresh();row.querySelector('input[type=text]').focus()
           }
           rows.oninput=e=>{

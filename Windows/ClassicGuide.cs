@@ -153,8 +153,6 @@ sealed partial class Classic
                 });
             case "02":return Html(GuideReport());
             case "14":return await GuideAction();
-            case "16":return Html(SourceForm());
-            case "17":return Change(Epg+"?action=16",SaveSource);
             default:return Html(Unavailable());
         }
     }

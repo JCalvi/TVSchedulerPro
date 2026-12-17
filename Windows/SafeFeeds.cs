@@ -246,7 +246,7 @@ sealed partial class Classic
     {
         if(req.IsHttps)return Results.StatusCode(403);
         var ct=req.HttpContext.RequestAborted;
-        if(!await FeedLock.WaitAsync(0,ct))return Html(Screen("SafeXMLTV",$"<h1>SafeXMLTV</h1><section class='pad'>Another source is loading. <a href='{FeedRoute}'>Return to sources</a></section>"));
+        if(!await FeedLock.WaitAsync(0,ct))return Html(Screen("EPG Sources",$"<h1>EPG Sources</h1><section class='pad'>Another source is loading. <a href='{FeedRoute}'>Return to sources</a></section>"));
         try
         {
             string path=Path.Combine(store.DataDirectory,"safexmltv.xml");
@@ -256,7 +256,7 @@ sealed partial class Classic
                 if(!File.Exists(path))return Go(SafeRoute);
                 profile=XElement.Load(path);
             }
-            var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Save a SafeXMLTV configuration first.");
+            var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Save your EPG sources first.");
             var rows=SafeCheck(config);
             if(!post && Action is "merge" or "export")return MergedGuide(profile,config,rows,ct);
             var row=rows.FirstOrDefault(r=>r[0]==Q("source"))??rows[0];
@@ -297,7 +297,7 @@ sealed partial class Classic
             }
             if(post)
             {
-                if(attempts==0)throw new InvalidDataException("Enable this source in SafeXMLTV settings first.");
+                if(attempts==0)throw new InvalidDataException("Enable this source in EPG Sources settings first.");
                 try
                 {
                     byte[] bytes;
@@ -344,7 +344,7 @@ sealed partial class Classic
             string Form(string op)=>$"<form class='flex' method='post' action='{FeedRoute}?action={op}&amp;page={page}' enctype='multipart/form-data'>{hidden}";
             string Button(string label)=>CheckFeed()+$"<button class='primary' type='submit'>{H(label)}</button></form>";
             var html=new StringBuilder($"""
-                <div class="bar pageHeading"><h1>SafeXMLTV sources</h1><div class="flex">{Tool(FeedRoute+"?action=merge","epg","Preview merged guide","primary")}{Tool(SafeRoute,"settings","Configuration")}{Tool(Epg+"?action=04","epg","TVSP channel mapping")}</div></div>
+                <div class="bar pageHeading"><h1>EPG source preview</h1><div class="flex">{Tool(FeedRoute+"?action=merge","epg","Preview merged guide","primary")}{Tool(SafeRoute,"settings","EPG Sources")}{Tool(Epg+"?action=04","epg","TVSP channel mapping")}</div></div>
                 <section>{Band("source","Source preview")}
                 <div class="pad"><form class="flex" method="get" action="{FeedRoute}">
                 <label>Saved source <select name="source">{string.Concat(rows.Select(r=>Option(r[0],SourceLabel(r[0]),r[0]==source)))}</select></label>
@@ -352,7 +352,7 @@ sealed partial class Classic
                 <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
             if(local!="" && attempts>0)html.Append($"<p>Local XMLTV file · {H(local)}</p>");
-            else if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in Configuration to enable it.</p>");
+            else if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in EPG Sources to enable it.</p>");
             else
             {
                 if(broadcast)html.Append(Form("scan")).Append(Button("Scan broadcast guide"));
@@ -438,7 +438,7 @@ sealed partial class Classic
                 }
                 html.Append("</section>");
             }
-            return Html(Screen("SafeXMLTV sources",html.ToString(),"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}</style>"));
+            return Html(Screen("EPG source preview",html.ToString(),"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}</style>"));
         }
         finally { FeedLock.Release(); }
     }

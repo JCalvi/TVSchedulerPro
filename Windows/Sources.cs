@@ -4,100 +4,62 @@ using System.Text.RegularExpressions;
 
 sealed partial class Classic
 {
-    static readonly (string field,string key)[] SourceFields=[("fileDIR","guide.source.file"),("httpURL","guide.source.http"),
-        ("httpUser","guide.source.http.usr"),("httpProxyServer","proxy.server"),("httpProxyPort","proxy.port"),("proxyUser","proxy.server.usr"),("searchURL","guide.search.url")];
-    static readonly (string field,string key)[] SourceFlags=[("clipStartEnabled","guide.clip.start"),("postActionNameEnabled","guide.action.name"),("warnOverlapEnabled","guide.warn.overlap")];
-    const string XmlButtons="""
-        <button type="button" id="xmlFile">Browse File...</button>
-        <button type="button" id="xmlFolder">Browse Folder...</button>
-        </div><span id="xmlStatus" role="status"></span>
-        <script>
-        (()=>{
-          const file=document.getElementById('xmlFile'), folder=document.getElementById('xmlFolder');
-          const message=document.getElementById('xmlStatus');
-          async function browse(url){
-            file.disabled=folder.disabled=true;
-            message.textContent='Opening Windows picker...';
-            try {
-              const response=await fetch(url,{method:'POST'});
-              if(!response.ok)throw Error();
-              const result=await response.json();
-              if(!result.available)throw Error();
-              if(!result.path){message.textContent='Selection cancelled.';return}
-              document.getElementById('fileDIR').value=result.path;
-              document.querySelector('input[name=sourceType][value="0"]').checked=true;
-              message.textContent='Click Submit to save.';
-            } catch {
-              message.textContent='Start the Windows tray app or enter the path manually.';
-            } finally { file.disabled=folder.disabled=false }
-          }
-          file.onclick=()=>browse('/xmltv-file');
-          folder.onclick=()=>browse('/xmltv-folder');
-        })();
-        </script>
-        """;
-    string SourceForm()
-    {
-        var s=S;
-        var parts=s.Get("guide.source.schedule","0:00:00").Split(':');
-        var args=SourceFields.Select(p=>(p.field,(object?)H(s.Get(p.key,p.field=="fileDIR"?Path.Combine(Store.Root,"guide.xml"):"")))).ToList();
-        args.AddRange(SourceFlags.Select(p=>(p.field,(object?)Checked(s.On(p.key)))));
-        args.AddRange([("FileSelected",Checked(!s.On("guide.source.type"))),("HttpSelected",Checked(s.On("guide.source.type"))),
-            ("scheduleImportEnabled",Checked(s.On("guide.enabled"))),("scheduleHour",H(parts.ElementAtOrDefault(1)??"00")),("scheduleMin",H(parts.ElementAtOrDefault(2)??"00")),
-            ("preLoadEpgTaskSelect",TaskSelect("guide.source.schedule.pretask")),("usingCAPTCHA","false"),("TITLE","$TITLE"),("SUB","$SUB"),("CAT","$CAT")]);
-        var html=Template("epg-sourceSettings",args.ToArray())
-            .Replace(">Directory </td>",">File or folder </td>")
-            .Replace("Password' type='text'","Password' type='password' placeholder='Unchanged'");
-        // Keep the shared Java template intact. The Windows recorder configures web feeds in SafeXMLTV.
-        var web=html.IndexOf(" Http Web Source",StringComparison.Ordinal);
-        var schedule=html.IndexOf("Schedule Data Load",web,StringComparison.Ordinal);
-        var actions=html.IndexOf("Pre/Post Load Actions",schedule,StringComparison.Ordinal);
-        var view=html.IndexOf("EPG View Options",actions,StringComparison.Ordinal);
-        string legacy=s.On("guide.source.type")&&!s.On("guide.safe.sources")
-            ?"Your previous HTTP import continues until you save. Configure its public feed in SafeXMLTV before switching.":"";
-        html=html[..web]+"<strong> SafeXMLTV</strong><p>Load the enabled sources in priority order. A single web feed works on its own.</p>"+
-            $"<a href='{SafeRoute}'>Configure SafeXMLTV</a> · <a href='{FeedRoute}?action=merge'>Preview merged guide</a> {legacy}</td></tr>"+
-            html[html.LastIndexOf("<tr>",schedule,StringComparison.Ordinal)..html.LastIndexOf("<tr>",actions,StringComparison.Ordinal)]+
-            html[html.LastIndexOf("<tr>",view,StringComparison.Ordinal)..];
-        html=html.Replace(" File Source</strong>"," File or folder</strong>");
-        html=Regex.Replace(html,@"<p><strong>HTTP Web Source</strong>.*?(?=<p><strong>Schedule Data Load)",
-            "<p><strong>SafeXMLTV</strong><br>Configure downloads, channel maps, repeat history and merge options in SafeXMLTV. Processing a file uses only that file or folder.</p>",RegexOptions.Singleline);
-        html=Regex.Replace(html,@"<p><strong>Remove any epg items.*?(?=<p><strong>Search URL)","",RegexOptions.Singleline);
-        var input=html.IndexOf("id=\"fileDIR\"",StringComparison.Ordinal);
-        if(input>=0)
-        {
-            var begin=html.LastIndexOf("<input",input,StringComparison.Ordinal);
-            html=html.Insert(html.IndexOf('>',input)+1,XmlButtons+
-            $"<br><label><input type='checkbox' name='safeFile' value='1' {Checked(s.On("guide.safe.file"))}> Process this file or folder with SafeXMLTV</label>"+
-            $"<br><label><input type='checkbox' name='guide.watch' value='1' {Checked(s.On("guide.watch"))}> Automatically reload XMLTV and run Auto-Add when this file or folder changes</label>"+
-            "<br><small>Use an external file or folder. Watching replaces scheduled imports and skips the pre-load task. Enable reports in <a href='/servlet/SystemDataRes?action=41'>Email Notification</a>.</small>"+
-            $"<div role='status'>{H(guide.WatchError)}</div>");
-            html=html.Insert(begin,"<div class='xmlPicker'>");
-        }
-        return Upload(html,"guide","XMLTV");
-    }
     string Password(State s,string field,string key,params string[] scope)=>
         Q(field)!=""?State.Seal(Q(field)):scope.All(k=>s.Get(k)==S.Get(k))?s.Get(key):"";
-    void SaveSource()=>store.Update(s=>{
-        var next=s.SetOptions(("guide.source.file",Q("fileDIR").Trim()),("guide.search.url",Q("searchURL").Trim()),
-            ("guide.warn.overlap",Bit("warnOverlapEnabled")),("guide.safe.sources",Bit("sourceType")),
-            ("guide.safe.file",!Flag("sourceType") && Flag("safeFile")?"1":"0"));
-        bool watch=!Flag("sourceType") && Flag("guide.watch");
-        if(watch && Path.GetFullPath(next.Get("guide.source.file")).Equals(Path.Combine(Store.Root,"guide.xml"),StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Choose the downloader's external XMLTV file instead of the internal guide.xml cache.");
+    string ScheduleFields()
+    {
+        var state=S;
+        var parts=state.Get("guide.source.schedule","0:00:00").Split(':');
+        return $"""
+            <section id="scheduleFields">{Band("reload","Updates")}
+            <div class="pad">
+            <div class="flex">
+            <label><input type="checkbox" name="scheduleImportEnabled" value="1" {Checked(state.On("guide.enabled"))}> Daily at</label>
+            <input type="number" aria-label="Hour" min="0" max="23" name="scheduleHour" value="{H(parts.ElementAtOrDefault(1)??"00")}" required> :
+            <input type="number" aria-label="Minute" min="0" max="59" name="scheduleMin" value="{H(parts.ElementAtOrDefault(2)??"00")}" required>
+            <label>Before loading {TaskSelect("guide.source.schedule.pretask")}</label>
+            </div>
+            <p id="watchOption"><label><input type="checkbox" name="guide.watch" value="1" {Checked(state.On("guide.watch"))}> Reload and run Auto-Add when local files change</label>
+            <br><small>Watching replaces daily updates and skips the pre-load task.</small></p>
+            <div role="status">{H(guide.WatchError)}</div>
+            </div></section>
+            """;
+    }
+
+    (string,string)[] SourceOptions(XElement profile)
+    {
+        var rows=SafeCheck(profile.Element("safexmltv_config")!);
+        var paths=rows.Where(r=>int.Parse(r[2])>0).Select(r=>LocalFeed(profile,r[0])).Where(p=>p!="").ToArray();
+        bool watch=paths.Length>0 && Flag("guide.watch");
+        if(watch && profile.Elements("output").Any(o=>paths.Any(p=>p.Equals(o.Value,StringComparison.OrdinalIgnoreCase) ||
+            Directory.Exists(p) && Path.TrimEndingDirectorySeparator(p).Equals(Path.GetDirectoryName(o.Value),StringComparison.OrdinalIgnoreCase))))
+            throw new InvalidDataException("Choose destinations outside the watched files and folders.");
+        bool direct=rows.Length==1 && paths.Length==1 && !profile.Elements("output").Any() &&
+            !profile.Elements("map").Any() && Flag("directFile");
         string scheduled=watch?"0":Bit("scheduleImportEnabled");
         var time=$"{scheduled}:{Number("scheduleHour",0,23):00}:{Number("scheduleMin",0,59):00}";
-        if(Flag("sourceType") || Flag("safeFile"))
-        {
-            if(!File.Exists(Path.Combine(store.DataDirectory,"safexmltv.xml")))
-                throw new InvalidDataException("Save a SafeXMLTV configuration before enabling processing.");
-            if(!Flag("sourceType") && Path.GetFullPath(next.Get("guide.source.file")).Equals(Path.Combine(store.DataDirectory,"guide.xml"),StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Choose an external XMLTV file or folder for SafeXMLTV.");
-        }
-        if(!Flag("sourceType") && !State.Local(next.Get("guide.source.file"))) throw new InvalidDataException("Enter a local XMLTV file or folder.");
-        return next.SetOptions(("guide.source.type",Bit("sourceType")),("guide.enabled",scheduled),("guide.watch",watch?"1":"0"),("guide.source.schedule",time),
-            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask")));
-    });
+        return [("guide.source.file",paths.FirstOrDefault()??""),("guide.search.url",Q("searchURL").Trim()),
+            ("guide.warn.overlap",Bit("warnOverlapEnabled")),("guide.safe.sources",direct?"0":"1"),
+            ("guide.safe.file","0"),("guide.source.type",direct?"0":"1"),("guide.enabled",scheduled),
+            ("guide.watch",watch?"1":"0"),("guide.source.schedule",time),("guide.sources.revision",(string)profile.Attribute("revision")!),
+            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask"))];
+    }
+
+    // Surface the existing Windows source during upgrade without changing the saved list until Save.
+    static string[][] UpgradeSource(State state,XElement profile,string[][] rows)
+    {
+        if(state.Get("guide.sources.revision")!="" || state.On("guide.safe.sources"))return rows;
+        bool web=state.On("guide.source.type");
+        string value=state.Get(web?"guide.source.http":"guide.source.file").Trim();
+        if(value=="" || (!web && (!State.Local(value) ||
+            Path.GetFullPath(value).Equals(Path.Combine(Store.Root,"guide.xml"),StringComparison.OrdinalIgnoreCase))))return rows;
+        if(rows.Any(r=>web?FeedAddress(profile,r[0],"")==value:LocalFeed(profile,r[0]).Equals(value,StringComparison.OrdinalIgnoreCase)))return rows;
+        string label=web?"Web guide":"Local guide";
+        while(rows.Any(r=>r[0].Equals(label,StringComparison.OrdinalIgnoreCase)))label+=" 2";
+        profile.Add(new XElement("feed",new XAttribute("for",label),web?null:new XAttribute("file",value),web?value:""));
+        string[] first=[label,"180","1","+All","SubTitle","Full","+0000","TTC"];
+        return profile.Element("safexmltv_config")==null?[first]:[first,..rows];
+    }
 }
 partial class Listings
 {

@@ -9,7 +9,14 @@ partial class Listings
     bool checkedCandidate;
     public string WatchError {get;private set;}="";
 
-    SourceFile[] Snapshot(string source)
+    SourceFile[] Snapshot(string source)=>Snapshot(source,path);
+    internal static MemoryStream FolderXml(string directory)
+    {
+        var result=new MemoryStream();
+        MergeLocal(Snapshot(directory,Path.Combine(Store.Root,"guide.xml")),result);
+        return result;
+    }
+    static SourceFile[] Snapshot(string source,string path)
     {
         if(!State.Local(source))throw new InvalidDataException("Choose a local XMLTV file or folder.");
         string[] files=Directory.Exists(source)?Directory.EnumerateFiles(source)
@@ -89,16 +96,49 @@ partial class Listings
         }
     }
 
+    string watchedRevision="";
+    async Task CheckInputs(CancellationToken ct)
+    {
+        var state=store.Current;
+        if(!state.On("guide.watch") || !state.On("guide.safe.sources")){CheckExternal();return;}
+        var revision=state.Get("guide.sources.revision");
+        var paths=Classic.LocalInputs(store.DataDirectory);
+        SourceFile[] Files()=>paths.SelectMany(p=>Snapshot(p)).ToArray();
+        var files=Files();
+        if(revision!=watchedRevision || !candidate.SequenceEqual(files))
+        {
+            candidate=files;
+            watchedRevision=revision;
+            checkedCandidate=false;
+            return;
+        }
+        if(checkedCandidate || files.Length==0)return;
+        using var buffer=await Classic.SafeDownload(store.DataDirectory,state,ct,broadcastRecorder);
+        if(store.Current.Get("guide.sources.revision")!=revision || !files.SequenceEqual(Files()))return;
+        lock(gate)
+        {
+            bool same=false;
+            if(File.Exists(path) && new FileInfo(path).Length==buffer.Length)
+            {
+                using var cached=File.OpenRead(path);
+                same=SHA256.HashData(cached).AsSpan().SequenceEqual(SHA256.HashData(buffer));
+                buffer.Position=0;
+            }
+            if(!same)Replace(buffer,new ScanReport(),watched:true);
+            WatchError="";
+            checkedCandidate=true;
+        }
+    }
     async Task PollExternal(CancellationToken ct)
     {
         try
         {
-            CheckExternal();
+            await CheckInputs(ct);
             // Only a changed source needs the extra stability check.
             if(candidate.Length!=0 && !checkedCandidate)
             {
                 await Task.Delay(TimeSpan.FromSeconds(5),ct);
-                CheckExternal();
+                await CheckInputs(ct);
             }
         }
         catch(OperationCanceledException) when(ct.IsCancellationRequested) { throw; }
