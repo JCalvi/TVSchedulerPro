@@ -479,3 +479,66 @@ main .taskStatusTable td:nth-child(3){overflow-wrap:anywhere}
 .legacy>.legacyBar.pageHeading{padding:18px 20px;margin-top:25px}
 .compact.legacy>.legacyBar.pageHeading{padding:13px 20px;margin-top:15px}
 @media(max-width:700px){.legacy>.legacyBar.pageHeading{margin-top:16px}}
+
+
+/* Frosted blue glass surfaces */
+body{
+  --glass-panel:rgba(231,242,255,.72);
+  --glass-panel-hover:rgba(242,248,255,.84);
+  --glass-border:rgba(255,255,255,.86);
+  --glass-border-hover:rgba(151,190,255,.96);
+  --glass-shadow:0 8px 24px rgba(35,70,145,.12),inset 0 1px 0 rgba(255,255,255,.76);
+  --glass-shadow-hover:0 12px 28px rgba(35,70,145,.18),inset 0 1px 0 rgba(255,255,255,.94)
+}
+body.blue{
+  --glass-panel:rgba(39,73,158,.58);
+  --glass-panel-hover:rgba(56,91,178,.70);
+  --glass-border:rgba(226,240,255,.36);
+  --glass-border-hover:rgba(226,240,255,.68);
+  --glass-shadow:0 8px 24px rgba(16,46,122,.24),inset 0 1px 0 rgba(255,255,255,.13);
+  --glass-shadow-hover:0 12px 28px rgba(16,46,122,.34),inset 0 1px 0 rgba(255,255,255,.23)
+}
+body.dark{
+  --glass-panel:rgba(25,44,81,.82);
+  --glass-panel-hover:rgba(35,57,99,.92);
+  --glass-border:rgba(171,198,245,.24);
+  --glass-border-hover:rgba(171,198,245,.48);
+  --glass-shadow:0 8px 24px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.06);
+  --glass-shadow-hover:0 12px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.1)
+}
+nav,.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
+.signin #login,.helpPage>center,.toolsPage section{
+  background:var(--glass-panel);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:blur(16px) saturate(145%);
+  backdrop-filter:blur(16px) saturate(145%);
+  transition:background-color .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s ease
+}
+nav{border-color:var(--glass-border)}
+.pageHeading{border-radius:12px}
+button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+@media(hover:hover){
+  .pageHeading:hover,section:hover{
+    background:var(--glass-panel-hover);
+    border-color:var(--glass-border-hover);
+    box-shadow:var(--glass-shadow-hover);
+    transform:translateY(-1px)
+  }
+  nav:hover,.legacy>center:hover,.legacy>form:hover,.legacy>table:hover,
+  .signin #login:hover,.helpPage>center:hover,.toolsPage section:hover{
+    background:var(--glass-panel-hover);
+    border-color:var(--glass-border-hover);
+    box-shadow:var(--glass-shadow-hover)
+  }
+  button:not(.primary):hover,.tool:not(.primary):hover,.icon:hover{
+    border-color:var(--glass-border-hover);
+    box-shadow:0 3px 10px rgba(35,70,145,.12)
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  nav,.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
+  .signin #login,.helpPage>center,.toolsPage section,
+  button,.tool,nav>a,.icon,input,select{transition:none}
+  .pageHeading:hover,section:hover{transform:none}
+}
