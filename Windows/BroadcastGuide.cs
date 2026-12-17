@@ -115,11 +115,21 @@ partial class Recorder
             else decoder.Push(buffer.AsSpan(0,count));
         }
     }
+    // Each mapping key is the EPG data channel. The value selects the physical service.
+    internal static IEnumerable<KeyValuePair<string,Channel>> MappedServices(State state)
+    {
+        foreach(var (guide,tuned) in state.Mapping)
+            if(state.Channels.TryGetValue(tuned,out var channel) && channel.ProgramId>0)
+                yield return new(guide,channel);
+    }
+
     internal async Task<byte[]> ScanGuide(State state,CancellationToken ct)
     {
         var tv=new XElement("tv");
         var programmes=new List<XElement>();
-        foreach(var mux in state.Channels.Where(x=>x.Value.ProgramId>0).GroupBy(x=>x.Value.Mux))
+        var services=MappedServices(state).ToArray();
+        if(services.Length==0)throw new InvalidDataException("Map TVSP channels to EPG data channels before scanning.");
+        foreach(var mux in services.GroupBy(x=>x.Value.Mux))
         {
             var decoder=new BroadcastGuide(mux);
             using var cancel=CancellationTokenSource.CreateLinkedTokenSource(ct);

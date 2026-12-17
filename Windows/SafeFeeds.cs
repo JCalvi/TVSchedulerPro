@@ -181,10 +181,16 @@ sealed partial class Classic
         var target=state.Mapping.GetValueOrDefault(guideName)??guideName;
         return state.Channels.ContainsKey(target)?target:"";
     }
+    static string EpgIdentity(State state,string name)
+    {
+        if(state.Mapping.ContainsKey(name))return name;
+        var aliases=state.Mapping.Where(m=>m.Value==name).Select(m=>m.Key).Take(2).ToArray();
+        return aliases.Length==1?aliases[0]:name;
+    }
     static string ServiceSuggestion(State state,string source,string id)
     {
         if(BroadcastFeed(source) && id.StartsWith("dvb:",StringComparison.Ordinal))
-            return state.Channels.ContainsKey(id[4..])?id[4..]:"";
+            return state.Mapping.ContainsKey(id[4..]) && TunedChannel(state,id[4..])!=""?id[4..]:"";
         if(!BroadcastFeed(source) ||
            !int.TryParse(id,out int service) || service<1)return "";
         // Service IDs can repeat on different multiplexes. Never pick the first match.
@@ -351,19 +357,20 @@ sealed partial class Classic
             {
                 if(broadcast)html.Append(Form("scan")).Append(Button("Scan broadcast guide"));
                 if(canDownload)html.Append(Form("download")).Append($"<strong>{H(FeedUri(address).Host)}</strong>").Append(Button("Download XMLTV"));
-                else html.Append(broadcast?"<p>Scan TVSP channels using a free tuner, or load existing broadcast XMLTV files together.</p>":"<p>Load a file or set a URL under source options.</p>");
+                else html.Append(broadcast?"<p>Scan mapped TVSP channels using a free tuner. Listings use the EPG data channel name from Channel Mapping.</p>":"<p>Load a file or set a URL under source options.</p>");
                 html.Append(Form("file")).Append($"<label>XMLTV file <input type='file' {(broadcast?"multiple":"")} required name='file' accept='.xml,.xmltv,.gz'></label>").Append(Button("Load file"));
             }
             html.Append($"<p role='status'>{H(message)}</p>");
-            if(local!="")html.Append("<p>With no saved map, local files use TVSP channel IDs and display names. Saving a map uses only the selected channels.</p>");
+            if(local!="")html.Append("<p>With no saved map, feeds use TVSP channel IDs and display names. Saving a map uses only the selected channels.</p>");
             else if(days==0)html.Append("<p>Caching disabled. Reload the feed after saving mappings.</p>");
             else if(File.Exists(cache))html.Append(Form("clear")).Append($"<span>Last good copy · {File.GetLastWriteTime(cache):dd MMM yyyy HH:mm} · {days} day cache</span>").Append(Button("Clear cache"));
             html.Append("</div></section>");
             var names=data?.Names??new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            if(local!="" && links.Count==0)
+            if(!broadcast && links.Count==0)
                 foreach(var (id,label) in names)
                 {
-                    string name=state.Mapping.ContainsKey(id)?id:state.Channels.ContainsKey(label)?label:id;
+                    string name=EpgIdentity(state,state.Mapping.ContainsKey(id)?id:
+                        state.Mapping.ContainsKey(label)||state.Channels.ContainsKey(label)?label:id);
                     if(TunedChannel(state,name)!="")links[id]=new(name,0);
                 }
             var all=names.Keys.Union(links.Keys,StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();

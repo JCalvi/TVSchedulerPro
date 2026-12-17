@@ -275,7 +275,7 @@ sealed partial class Classic
             var method=broadcast?"broadcastMethod":$"s{id}_4";
             var open=!preview && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name)
                 ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
-            var mapping=broadcast?"TVSP channels":$"""
+            var mapping=broadcast?"TVSP channel mapping":$"""
                 <details><summary>Channel mapping</summary>
                 {open}
                 <label>Import channelmap.xml <input type="file" name="map{id}" accept=".xml"></label>
@@ -323,7 +323,8 @@ sealed partial class Classic
             <input name="revision" type="hidden" value="{revision}">
             <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
-            <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div>
+            <div class="flex"><button type="button" id="restoreBroadcast" hidden>+ EPG from Broadcast</button>
+            <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
             <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.
@@ -333,6 +334,7 @@ sealed partial class Classic
             <b>Match</b> requires an exclusive match.<br>
             <b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p>
             <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
+            <template id="broadcastTemplate">{Row("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],Settings("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"]))}</template>
             <template id="safeTemplate">{template}</template>
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">
@@ -486,6 +488,7 @@ sealed partial class Classic
           let index=rows.querySelectorAll('[name=row]').length
           function refresh(){
             const count=rows.children.length
+            document.getElementById('restoreBroadcast').hidden=count>=64||!!rows.querySelector('[name=broadcastMethod]')
             rows.closest('section').querySelector('h2').lastChild.textContent='Sources · '+count
             document.getElementById('safeAdd').disabled=rows.querySelectorAll('[name=row]').length>=64
             for(const [i,row] of Array.from(rows.children).entries()){
@@ -493,6 +496,12 @@ sealed partial class Classic
               row.querySelector('[data-do=up]').disabled=i===0
               row.querySelector('[data-do=down]').disabled=i===count-1
             }
+          }
+          document.getElementById('restoreBroadcast').onclick=()=>{
+            const row=document.getElementById('broadcastTemplate').content.firstElementChild.cloneNode(true)
+            for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
+            row.querySelector('[name=row]').value=index++
+            rows.append(row);refresh()
           }
           document.getElementById('safeAdd').onclick=()=>{
             const row=template.content.firstElementChild.cloneNode(true)

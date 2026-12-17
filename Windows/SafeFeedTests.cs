@@ -21,7 +21,11 @@ sealed partial class Classic
             0,1,(byte)(mjd>>8),(byte)mjd,0x12,0,0,1,0,0,0x80,14,
             0x4d,12,101,110,103,4,78,101,119,115,3,65,66,67,0,0,0,0];
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(eit.AsSpan(eit.Length-4),LiveProgramme.Crc(eit.AsSpan(0,eit.Length-4)));
-        var decoder=new BroadcastGuide(sample.Channels);
+        const string epg="ABC High Def Melbourne";
+        var abc=sample with {Channels=new(){["ABC HD"]=sample.Channels["One"] with {Name="ABC HD"}},Mapping=new(){[epg]="ABC HD"}};
+        var services=Recorder.MappedServices(abc).ToArray();
+        if(services.Single().Value.Name!="ABC HD" || services.Single().Key!=epg)throw new Exception("Broadcast mapping direction");
+        var decoder=new BroadcastGuide(services);
         using var ts=new MemoryStream();
         int cc=0;
         LiveProgramme.WriteSection(ts,18,eit,ref cc);
@@ -30,9 +34,27 @@ sealed partial class Classic
         decoder.Push(packets.AsSpan(0,85));
         decoder.Push(packets.AsSpan(85));
         var broadcast=decoder.Events.Single();
-        if(broadcast.Key.Name!="One" || (string?)broadcast.Value.Element("title")!="News" ||
-            (string?)broadcast.Value.Element("desc")!="ABC" || (string?)broadcast.Value.Attribute("channel")!="dvb:One")
+        if(broadcast.Key.Name!=epg || (string?)broadcast.Value.Element("title")!="News" ||
+            (string?)broadcast.Value.Element("desc")!="ABC" || (string?)broadcast.Value.Attribute("channel")!="dvb:"+epg)
             throw new Exception("DVB EIT scan");
+        var testGuide=new XElement("tv",broadcast.Value);
+        var dvbData=ReadFeed(Encoding.UTF8.GetBytes(testGuide.ToString()),1,DateTimeOffset.Now,true);
+        var provider=new XElement("profile",new XElement("map",new XAttribute("for","IceTV"),
+            new XElement("channelmap",new XElement("abc",new XElement("source","ice-id"),new XElement("name",epg)))));
+        var mappingEngine=new MergeGuide(new XElement("config"),provider,abc,DateTimeOffset.Now);
+        mappingEngine.Add([BroadcastName,"30","1","+All","SubTitle","Full","+0000","TTC"],0,dvbData,CancellationToken.None);
+        var iceXml=new XElement(broadcast.Value);
+        iceXml.SetAttributeValue("channel","ice-id");
+        iceXml.SetElementValue("desc","Extended IceTV description");
+        var iceData=ReadFeed(Encoding.UTF8.GetBytes(new XElement("tv",iceXml).ToString()),1,DateTimeOffset.Now,true);
+        mappingEngine.Add(["IceTV","30","1","+All","Description","Full","+0000","TTC"],1,iceData,CancellationToken.None);
+        var joined=mappingEngine.Finish(CancellationToken.None);
+        using var exported=WriteMerged(joined);
+        var document=Import.Xml(exported);
+        if(mappingEngine.Replaced!=1 || joined.Single().Source!="IceTV" || (string?)document.Element("channel")?.Attribute("id")!=epg ||
+            (string?)document.Element("programme")?.Attribute("channel")!=epg || Import.Guide(document,abc).Single().Channel!="ABC HD")
+            throw new Exception("Broadcast and provider EPG identity round trip");
+        Console.WriteLine("ABC HD -> ABC High Def Melbourne -> merged IceTV -> ABC HD passed");
         Console.WriteLine("Broadcast EIT packet assembly, service lookup and duplicate filtering passed");
         var feed=Encoding.UTF8.GetBytes("""
             <?xml version="1.0" encoding="UTF-8"?>

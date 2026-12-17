@@ -83,12 +83,13 @@ sealed partial class Classic
         public void Add(string[] row,int priority,FeedData feed,CancellationToken ct)
         {
             var links=FeedLinks(profile,row[0]);
-            if(row[0]=="" || (LocalFeed(profile,row[0])!="" && links.Count==0))
+            if(!BroadcastFeed(row[0]) && links.Count==0)
             {
                 foreach(var (id,label) in feed.Names)
                 {
-                    string target=state.Mapping.GetValueOrDefault(id)??(state.Channels.ContainsKey(label)?label:id);
-                    if(state.Channels.ContainsKey(target))links[id]=new(target,0);
+                    string target=state.Mapping.ContainsKey(id)?id:
+                        state.Mapping.ContainsKey(label)||state.Channels.ContainsKey(label)?label:id;
+                    if(TunedChannel(state,target)!="")links[id]=new(target,0);
                 }
             }
             if(BroadcastFeed(row[0]))
@@ -112,8 +113,9 @@ sealed partial class Classic
                 ct.ThrowIfCancellationRequested();
                 Filtered++;
                 if(!links.TryGetValue(raw.Id,out var link))continue;
-                string channel=row[0]==""?link.Target:TunedChannel(state,link.Target);
-                if(channel=="")continue;
+                string channel=EpgIdentity(state,link.Target);
+                string tuned=TunedChannel(state,channel);
+                if(tuned=="")continue;
                 int offset=FeedShift(link,shift,global);
                 var start=raw.Start.AddMinutes(offset);
                 var end=raw.End.AddMinutes(offset);
@@ -123,7 +125,7 @@ sealed partial class Classic
                 string title=GuideTitle(xml.Element("title")!.Value.Trim());
                 if(title=="" || exclude?.IsMatch(title)==true)continue;
                 var item=new Show(channel,title,start,end,(string?)xml.Element("desc")??"",(string?)xml.Element("category")??"",(string?)xml.Element("sub-title")??"");
-                bool match=matches.Any(name=>state.MatchesShow(name,item));
+                bool match=matches.Any(name=>state.MatchesShow(name,item with {Channel=tuned}));
                 var entry=new Listing(item,xml,SourceLabel(row[0]),match,priority);
                 var key=(channel,interval==0?start.UtcTicks:(start.UtcTicks+interval/2)/interval);
                 slots.TryGetValue(key,out var old);
