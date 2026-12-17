@@ -49,6 +49,27 @@ sealed partial class Classic
         if(ServiceSuggestion(duplicate,@"epgscan\abc","1")!="")throw new Exception("Ambiguous service assigned");
         if(PublicFeedIp(System.Net.IPAddress.Loopback)||PublicFeedIp(System.Net.IPAddress.IPv6Loopback))
             throw new Exception("Unexpected loopback feed");
+        var now=DateTimeOffset.UtcNow;
+        var old=new Listing(new Show("One","News",now,now.AddHours(1),"Long description","","Short"),new XElement("programme"),"First",false,0);
+        var other=old with {Item=old.Item with {Subtitle="Longer subtitle",Description="Short"},Priority=1};
+        if(!PreferListing("SubTitle",old,other) || PreferListing("Description",old,other) ||
+            !PreferListing("Description",other,old) || PreferListing("Empty",old,other) ||
+            !PreferListing("Empty",null,other) || PreferListing("Match",null,other) ||
+            !PreferListing("Match",old,other with {Match=true}) || PreferListing("SubTitle",old with {Match=true},other) ||
+            PreferListing("SubTitle",old,old))throw new Exception("SafeXMLTV method or priority");
+        var cfg=XElement.Parse("<config><prereplace>News::Late News</prereplace><postreplace>Bulletin::Report</postreplace><exclude>Placeholder</exclude></config>");
+        var engine=new MergeGuide(cfg,new XElement("profile"),sample,now);
+        var start=now.AddHours(1);
+        FeedShow Fixture(string title,int mins)=>new("1",title,start.AddMinutes(mins),start.AddMinutes(mins+58),
+            new XElement("programme",new XElement("title",title),new XElement("sub-title","Bulletin")));
+        engine.Add([BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],0,
+            new FeedData(new(){["1"]="One"},[Fixture("News",0),Fixture("News",60),Fixture("Placeholder",120)]),CancellationToken.None);
+        var merged=engine.Finish(CancellationToken.None);
+        if(merged.Count!=2 || merged[0].Item.End!=merged[1].Item.Start || merged[0].Item.Title!="Late News" ||
+           merged[0].Xml.Element("sub-title")?.Value!="Report" || merged[1].Xml.Element("previously-shown")==null ||
+           Import.Guide(new XElement("tv",merged.Select(x=>x.Xml)),sample).Count!=2)
+            throw new Exception("SafeXMLTV replacements, timing or repeat flags");
+        Console.WriteLine("SafeXMLTV merge methods, replacements, gap repair and XMLTV round trip passed");
         Console.WriteLine("SafeXMLTV HTTP fixture, gzip, cache, source maps, service IDs and adjustment precedence passed");
     }
 }

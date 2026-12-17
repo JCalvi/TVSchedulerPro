@@ -65,7 +65,13 @@ sealed partial class Classic
         foreach(var (key,title,_) in SafeNumbers.Where(n=>!SafeIgnored.Contains(n.key)))
             if(config.Element(key) is XElement el && (!int.TryParse(el.Value,out int number)||number<0||(key.EndsWith("pct") && number>100)))
                 throw new InvalidDataException($"Invalid value for {title}.");
-        return rows;
+        // All legacy EPGScan directories belong to a single broadcast source.
+        var broadcast=rows.Where(r=>BroadcastFeed(r[0])).ToArray();
+        if(broadcast.Length==0)return rows;
+        var shared=(string[])(broadcast.FirstOrDefault(r=>int.Parse(r[2])>0)??broadcast[0]).Clone();
+        shared[0]=BroadcastName;
+        return rows.Where(r=>!BroadcastFeed(r[0])||ReferenceEquals(r,broadcast[0]))
+            .Select(r=>BroadcastFeed(r[0])?shared:r).ToArray();
     }
 
     static XElement SafeMap(IFormFile file,string source)
@@ -121,6 +127,8 @@ sealed partial class Classic
         XElement Read()=>File.Exists(path)?XElement.Load(path):new XElement("profile");
         XElement profile;
         lock(SafeGate)profile=Read();
+        if(!post && Action=="history")
+            return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(profile.Element("history")?.Value??"")).ToArray(),"text/plain; charset=utf-8","repeatlist.txt");
         var revision=(string?)profile.Attribute("revision")??"";
         var config=profile.Element("safexmltv_config")??new XElement("safexmltv_config");
         if(post && Action=="preview")
@@ -153,7 +161,14 @@ sealed partial class Classic
                 if(id==null||!int.TryParse(id,out _))throw new InvalidDataException("Invalid source row.");
                 var values=Enumerable.Range(0,8).Select(i=>Q($"s{id}_{i}").Trim()).ToArray();
                 values[3]="+All"; // The old per-machine filter is not used by the recorder.
-                if(BroadcastFeed(values[0]))values[4]=Q("broadcastMethod");
+                values[5]="Full";
+                if(BroadcastFeed(values[0]))
+                {
+                    if(values[0]!=BroadcastName || !form.ContainsKey("broadcastMethod"))
+                        throw new InvalidDataException("Use EPG from Broadcast for broadcast listings.");
+                    values[4]=Q("broadcastMethod");
+                    values[2]=form.ContainsKey("broadcastEnabled")?"1":"0";
+                }
                 values[6]=SafeOffset(values[6]);
                 values[7]="TTC";
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
@@ -172,8 +187,17 @@ sealed partial class Classic
             updated.Add(config);
             XElement? savedHistory=form.ContainsKey("clearHistory")?null:profile.Element("history");
             if(form.Files.GetFile("history") is {Length:>0} history)savedHistory=SafeHistory(history);
+            if(form.Files.GetFile("folderHistory") is {Length:>0} folder)
+            {
+                var added=SafeHistory(folder);
+                var entries=string.Join("\n",savedHistory?.Value,added.Value).Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                savedHistory=new XElement("history",new XAttribute("count",entries.Length),string.Join("\n",entries));
+            }
             var captures=form.Files.GetFiles("captureXml");
             if(captures.Count>0)savedHistory=SafeCaptures(savedHistory,captures);
+            if(savedHistory!=null && Encoding.UTF8.GetByteCount(savedHistory.Value)>4194301)
+                throw new InvalidDataException("Combined repeat history exceeds 4 MB.");
             updated.Add(savedHistory);
             lock(SafeGate)
             {
@@ -191,6 +215,7 @@ sealed partial class Classic
         return Html(SafeScreen(config,profile,revision,post));
     }
 
+    const string BroadcastName=@"epgscan\broadcast";
     static bool BroadcastFeed(string name)=>name.Replace('/','\\').StartsWith("epgscan\\",StringComparison.OrdinalIgnoreCase);
     static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast":
         name.Equals("xmltv.net",StringComparison.OrdinalIgnoreCase)?"XMLTV.net":name;
@@ -205,19 +230,24 @@ sealed partial class Classic
         {
             string Input(int i,string label,string type="text")=>
                 $"<input aria-label='{label}' name='s{id}_{i}' type='{type}' {(type=="number"?"min='0'":"")} required maxlength='200' value='{H(f[i])}'>";
-            string Pick(int i,string label,params string[] choices)=>
-                $"<select aria-label='{label}' name='s{id}_{i}'>"+string.Concat(choices.Select(v=>Option(v,v,v.Equals(f[i],StringComparison.OrdinalIgnoreCase))))+"</select>";
+            if(BroadcastFeed(f[0]))return $"""
+                <input type="hidden" name="row" value="{id}">
+                <input type="hidden" name="s{id}_0" value="{BroadcastName}">
+                <input type="hidden" name="s{id}_1" value="{H(f[1])}">
+                <input type="hidden" name="s{id}_2" value="{H(f[2])}">
+                <input type="hidden" name="s{id}_6" value="{SafeMinutes(f[6])}">
+                <label><input type="checkbox" name="broadcastEnabled" {Checked(int.Parse(f[2])>0)}> Enabled</label>
+                """;
             var map=profile.Elements("map").FirstOrDefault(m=>(string?)m.Attribute("for")==f[0])?.Element("channelmap");
             var count=map?.Elements().Count()??0;
             return $"""
                 <input type="hidden" name="row" value="{id}">
-                <details><summary>{(BroadcastFeed(f[0])?H(f[0].Split('/','\\').Last().ToUpperInvariant()):"Options")} · {count} channel{(count==1?"":"s")} mapped</summary>
-                {(BroadcastFeed(f[0])?$"<input type='hidden' name='s{id}_0' value='{H(f[0])}'>":$"<label>Source name {Input(0,"Source name")}</label>")}
+                <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
+                <label>Source name {Input(0,"Source name")}</label>
                 <div class="flex"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
                 <label>Attempts {Input(2,"Attempts","number")}</label>
                 </div>
                 <label>Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
-                <label>Mode {Pick(5,"Mode","Full","Process")}</label>
                 {(SafeMinutes(f[6])==0?$"<input type='hidden' name='s{id}_6' value='0'>":$"<label>Imported correction (minutes)<input type='number' min='-1439' max='1439' required name='s{id}_6' value='{SafeMinutes(f[6])}'></label>")}
                 </details>
                 """;
@@ -238,7 +268,7 @@ sealed partial class Classic
                 """;
             return $"""
                 <tr><td><span class="position"></span></td>
-                <td><strong class="sourceLabel">{H(name==""?"New source":SourceLabel(name))}</strong>{(BroadcastFeed(name)?$"<details><summary>Broadcast options</summary>{settings}</details>":settings)}</td>
+                <td><strong class="sourceLabel">{H(name==""?"New source":SourceLabel(name))}</strong>{settings}</td>
                 <td><select aria-label="Merge method" name="{method}">{string.Concat(new[]{"SubTitle","Description","Match","Empty"}.Select(v=>Option(v,v,v.Equals(first[4],StringComparison.OrdinalIgnoreCase))))}</select></td>
                 <td>{mapping}</td>
                 <td><button type="button" data-do="up" aria-label="Move up">↑</button>
@@ -246,9 +276,7 @@ sealed partial class Classic
                 <button type="button" data-do="remove">Remove</button></td></tr>
                 """;
         }
-        var groups=rows.Select((f,i)=>(f,i)).GroupBy(x=>BroadcastFeed(x.f[0])?-1:x.i).ToArray();
-        var items=string.Concat(groups.Select(group=>Row(group.First().i.ToString(),group.First().f,
-            string.Concat(group.Select(x=>Settings(x.i.ToString(),x.f))))));
+        var items=string.Concat(rows.Select((f,i)=>Row(i.ToString(),f,Settings(i.ToString(),f))));
         string[] blank=["","600","1","+All","SubTitle","Full","+0000","TTC"];
         var template=Row("INDEX",blank,Settings("INDEX",blank));
         string Numbers(params string[] keys)=>string.Concat(keys.Select(key=>{
@@ -265,19 +293,19 @@ sealed partial class Classic
         string Rule(string key,string label)=>$"<label>{label}<textarea rows='4' name='cfg_{key}'>{H(Value(key))}</textarea></label>";
         var repeats=(int?)profile.Element("history")?.Attribute("count")??0;
         var status=preview?"Import preview · Check the sources and rules before saving.":Q("saved")=="1"?"SafeXMLTV settings saved.":revision==""?"No configuration saved.":"Saved configuration";
-        var previewLink=revision!="" && !preview?Tool(FeedRoute,"epg","Downloads and mapping","primary"):"";
+        var previewLink=revision!="" && !preview?Tool(FeedRoute,"epg","Downloads and mapping","primary")+Tool(FeedRoute+"?action=merge","epg","Preview merged guide"):"";
         var body=$"""
             <div class="bar pageHeading"><h1>SafeXMLTV</h1><div class="flex">{previewLink}{Tool(Epg+"?action=16","source","EPG Data Source Settings")}</div></div>
             <div id="safeSetup">
             <section>{Band("settings","Configuration")}
             <div class="pad"><strong role="status">{status}</strong>
-            <p>Save your configuration, then open Downloads and mapping to test each source. The live guide and recording schedules stay unchanged.</p>
+            <p>Save your configuration, then open Downloads and mapping to load sources and preview the merged guide. The live guide and recording schedules stay unchanged.</p>
             <form method="post" action="{SafeRoute}?action=preview" enctype="multipart/form-data" class="flex">
             <label>SafeXMLTV 11.5 config.xml <input name="file" type="file" accept=".xml" required></label>
             <button type="submit">Preview import</button></form></div></section>
             <form method="post" action="{SafeRoute}?action=save" enctype="multipart/form-data" id="safeEdit">
             <input name="revision" type="hidden" value="{revision}">
-            <section class="dataList">{Band("source",$"Sources · {groups.Length}")}
+            <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
             <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
@@ -288,7 +316,7 @@ sealed partial class Classic
             <b>Description</b> prefers the longest description.<br>
             <b>Match</b> requires an exclusive match.<br>
             <b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p>
-            <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. This preview saves priority and method for the merge stage.</p></details></div></section>
+            <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
             <template id="safeTemplate">{template}</template>
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">
@@ -313,7 +341,11 @@ sealed partial class Classic
             {Rule("prereplace","Replacements before merging")}{Rule("postreplace","Replacements after merging")}
             {Rule("overrunners","Programmes that often overrun")}{Rule("channelpairs","Fill empty channels from another channel")}</div></details></section>
             <section class="pad"><details><summary>Repeat history · {repeats} saved entries</summary>
-            <p>Choose repeatlist.txt to replace history. Selected recording XML files add unique episodes to the resulting list. Files without an episode subtitle are skipped.</p>
+            <p>Recorded titles and episode subtitles mark repeats in the merged guide. Select a folder to scan XML files in it and its subfolders. Only episode keys are submitted when you save.</p>
+            <label>Recording XML folder <input type="file" id="recordingFolder" webkitdirectory multiple></label>
+            <p id="folderStatus" role="status"></p>
+            {(repeats>0?$"<a href='{SafeRoute}?action=history' download>Export repeatlist.txt</a>":"")}
+            <p>Importing repeatlist.txt replaces saved history. Folder and file selections add unique episodes.</p>
             <div class="safeGrid"><label>Replace from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
             <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label></div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
@@ -358,6 +390,39 @@ sealed partial class Classic
         </style>
         <script>
         document.addEventListener('DOMContentLoaded',()=>{
+          const edit=document.getElementById('safeEdit'), folder=document.getElementById('recordingFolder')
+          const status=document.getElementById('folderStatus'), save=edit.querySelector('button[type=submit]')
+          let historyFile=null
+          edit.addEventListener('formdata',e=>{if(historyFile)e.formData.set('folderHistory',historyFile)})
+          folder.onchange=async()=>{
+            const files=Array.from(folder.files).filter(f=>/\.xml$/i.test(f.name))
+            historyFile=null
+            const keys=new Set()
+            let skipped=0,done=0
+            save.disabled=folder.disabled=true
+            try{
+              for(const f of files){
+                if(done++%25===0)status.textContent='Scanning '+done+' of '+files.length+' XML files…'
+                try{
+                  if(f.size>1048576)throw Error()
+                  const bytes=await f.arrayBuffer()
+                  const enc=new TextDecoder().decode(bytes.slice(0,180)).match(/encoding\s*=\s*["']([^"']+)/i)
+                  const xml=new TextDecoder(enc?enc[1]:'utf-8').decode(bytes)
+                  if(/<!DOCTYPE/i.test(xml))throw Error()
+                  const doc=new DOMParser().parseFromString(xml,'application/xml')
+                  if(doc.documentElement.localName!=='capture'||doc.querySelector('parsererror'))throw Error()
+                  const field=n=>(doc.querySelector(n)?.textContent||'').toLowerCase()
+                  const title=field('epg_title').replace(/[^a-z0-9&+]/g,'')
+                  const parts=field('epg_subtitle').replace(/[^a-z0-9&+/]/g,'').split('/').filter(Boolean)
+                  if(!title||!parts.length||parts.length>100||title.length+parts.join('').length>4095)throw Error()
+                  keys.add(title+'#'+parts.join(''))
+                  if(parts.length>1&&!parts.some(x=>/^\d+$/.test(x)))for(const part of parts)keys.add(title+'#'+part)
+                }catch{skipped++}
+              }
+              if(keys.size)historyFile=new File(['\uFEFF',Array.from(keys).join('\n')],'folder.txt',{type:'text/plain'})
+              status.textContent=files.length+' XML files · '+keys.size+' unique episode keys · '+skipped+' skipped. Save configuration to add these entries.'
+            }finally{save.disabled=folder.disabled=false}
+          }
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
           let index=rows.querySelectorAll('[name=row]').length
           function refresh(){

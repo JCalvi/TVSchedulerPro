@@ -11,7 +11,7 @@ sealed partial class Classic
     const string FeedRoute="/servlet/SafeFeeds";
     const int FeedLimit=64*1024*1024;
     static readonly SemaphoreSlim FeedLock=new(1,1);
-    sealed record FeedShow(string Id,string Title,DateTimeOffset Start,DateTimeOffset End);
+    sealed record FeedShow(string Id,string Title,DateTimeOffset Start,DateTimeOffset End,XElement? Programme=null);
     sealed record FeedData(Dictionary<string,string> Names,List<FeedShow> Shows);
     sealed record FeedLink(string Target,int Minutes);
     static string FeedAddress(XElement profile,string name,string location)
@@ -94,7 +94,7 @@ sealed partial class Classic
         throw new InvalidDataException("Too many feed redirects.");
     }
 
-    static FeedData ReadFeed(byte[] bytes,int minimum,DateTimeOffset now)
+    static FeedData ReadFeed(byte[] bytes,int minimum,DateTimeOffset now,bool metadata=false)
     {
         var names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var shows=new List<FeedShow>();
@@ -124,7 +124,7 @@ sealed partial class Classic
                     var end=Import.Time(b);
                     if(end<=start || start.Year<=1 || end.Year>=9999)continue;
                     names.TryAdd(id,id);
-                    shows.Add(new(id,title,start,end));
+                    shows.Add(new(id,title,start,end,metadata?e:null));
                 }
                 catch(Exception ex) when(ex is FormatException or ArgumentException or OverflowException){ continue; }
             }
@@ -153,13 +153,13 @@ sealed partial class Classic
         finally { File.Delete(temp); }
         return feed;
     }
-    static FeedData? CachedFeed(string path,int days,int minimum)
+    static FeedData? CachedFeed(string path,int days,int minimum,bool metadata=false)
     {
         if(!File.Exists(path))return null;
         if(days<=0 || DateTime.UtcNow-File.GetLastWriteTimeUtc(path)>TimeSpan.FromDays(Math.Min(days,36500)))
             throw new InvalidDataException("The cached guide is outside the selected cache window.");
         if(new FileInfo(path).Length>FeedLimit)throw new InvalidDataException("Cache file too large.");
-        return ReadFeed(File.ReadAllBytes(path),minimum,DateTimeOffset.UtcNow);
+        return ReadFeed(File.ReadAllBytes(path),minimum,DateTimeOffset.UtcNow,metadata);
     }
 
     static Dictionary<string,FeedLink> FeedLinks(XElement profile,string name)
@@ -250,6 +250,7 @@ sealed partial class Classic
             }
             var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Save a SafeXMLTV configuration first.");
             var rows=SafeCheck(config);
+            if(!post && Action is "merge" or "export")return MergedGuide(profile,config,rows,ct);
             var row=rows.FirstOrDefault(r=>r[0]==Q("source"))??rows[0];
             string source=row[0],location=(string)config.Element("location")!;
             string revision=(string)profile.Attribute("revision")!;
@@ -258,7 +259,7 @@ sealed partial class Classic
             string cache=FeedCache(store.DataDirectory,location,source,address);
             int days=(int?)config.Element("xmldays")??7, minimum=(int?)config.Element("minprog")??10;
             int attempts=int.Parse(row[2]);
-            bool canDownload=attempts>0 && row[5].Equals("Full",StringComparison.OrdinalIgnoreCase) && address!="";
+            bool canDownload=attempts>0 && !BroadcastFeed(source) && address!="";
             string message=Q("mapped")=="1"?"Channel map saved.":"";
             bool broadcast=BroadcastFeed(source);
             var links=broadcast?new Dictionary<string,FeedLink>(StringComparer.OrdinalIgnoreCase):FeedLinks(profile,source);
@@ -296,8 +297,9 @@ sealed partial class Classic
                         bytes=await DownloadFeed(FeedUri(address),attempts,int.Parse(row[1]),ct);
                     else if(Action=="file" && upload is {Length:>0 and <=FeedLimit})
                     {
-                        using var input=upload.OpenReadStream();
-                        bytes=await FeedBytes(input,ct);
+                        var files=req.Form.Files.GetFiles("file");
+                        if(files.Count>1 && !broadcast)throw new InvalidDataException("Select one file for this source.");
+                        bytes=await SourceFiles(files,ct);
                     }
                     else throw new InvalidDataException("Choose an XMLTV file up to 64 MB or configure a download URL.");
                     data=days>0?StoreFeed(cache,bytes,minimum):ReadFeed(bytes,minimum,DateTimeOffset.UtcNow);
@@ -330,10 +332,10 @@ sealed partial class Classic
             string Form(string op)=>$"<form class='flex' method='post' action='{FeedRoute}?action={op}&amp;page={page}' enctype='multipart/form-data'>{hidden}";
             string Button(string label)=>CheckFeed()+$"<button class='primary' type='submit'>{H(label)}</button></form>";
             var html=new StringBuilder($"""
-                <div class="bar pageHeading"><h1>SafeXMLTV sources</h1><div class="flex">{Tool(SafeRoute,"settings","Configuration")}{Tool(Epg+"?action=04","epg","TVSP channel mapping")}</div></div>
+                <div class="bar pageHeading"><h1>SafeXMLTV sources</h1><div class="flex">{Tool(FeedRoute+"?action=merge","epg","Preview merged guide","primary")}{Tool(SafeRoute,"settings","Configuration")}{Tool(Epg+"?action=04","epg","TVSP channel mapping")}</div></div>
                 <section>{Band("source","Source preview")}
                 <div class="pad"><form class="flex" method="get" action="{FeedRoute}">
-                <label>Saved source <select name="source">{string.Concat(rows.Select(r=>Option(r[0],SourceLabel(r[0])+(BroadcastFeed(r[0])?" · "+r[0].Split('/','\\').Last().ToUpperInvariant():""),r[0]==source)))}</select></label>
+                <label>Saved source <select name="source">{string.Concat(rows.Select(r=>Option(r[0],SourceLabel(r[0]),r[0]==source)))}</select></label>
                 <button type="submit">Open source</button></form>
                 <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
@@ -341,8 +343,8 @@ sealed partial class Classic
             else
             {
                 if(canDownload)html.Append(Form("download")).Append($"<strong>{H(FeedUri(address).Host)}</strong>").Append(Button("Download XMLTV"));
-                else html.Append("<p>Upload an existing guide below. For internet downloads, set a URL and Full mode under source options.</p>");
-                html.Append(Form("file")).Append("<label>XMLTV file <input type='file' required name='file' accept='.xml,.xmltv,.gz'></label>").Append(Button("Load file"));
+                else html.Append(broadcast?"<p>Select all broadcast XMLTV files together. Loading replaces the previous broadcast collection.</p>":"<p>Load a file or set a URL under source options.</p>");
+                html.Append(Form("file")).Append($"<label>XMLTV file <input type='file' {(broadcast?"multiple":"")} required name='file' accept='.xml,.xmltv,.gz'></label>").Append(Button("Load file"));
             }
             html.Append($"<p role='status'>{H(message)}</p>");
             if(days==0)html.Append("<p>Caching disabled. Reload the feed after saving mappings.</p>");
