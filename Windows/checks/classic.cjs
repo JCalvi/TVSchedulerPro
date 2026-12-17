@@ -242,6 +242,41 @@ async function verify(){
       await preview(xml.replace('::600::','::bad::'))
       assert.match(await page.innerText('body'),/Invalid SafeXMLTV source/)
       assert.deepEqual(fs.readFileSync(profile),saved)
+      await page.goto(safeUrl)
+      assert.equal(await page.inputValue('[name=url5]'),'http://xmltv.net/xml_files/Melbourne.xml')
+      await page.click('a[href="/servlet/SafeFeeds"]')
+      const pickFeed=async source=>{
+        await page.selectOption('select[name=source]',source)
+        await Promise.all([page.waitForNavigation(),page.getByText('Open source',{exact:true}).click()])
+      }
+      assert.match(await page.innerText('body'),/Source disabled/)
+      await pickFeed('epgscan\\c31')
+      const uploadFeed=async content=>{
+        await page.setInputFiles('input[name=file]',file('source.xml',content))
+        await Promise.all([page.waitForNavigation(),page.getByText('Load file',{exact:true}).click()])
+      }
+      const sampleFeed='<tv><channel id="1"><display-name>ABC TV</display-name></channel>'+
+        '<channel id="xyz"><display-name>Unknown station</display-name></channel>'+
+        Array.from({length:12},(_,i)=>'<programme channel="1" start="'+stamp(now+(i+1)*3600000)+'" stop="'+stamp(now+(i+2)*3600000)+'"><title>Test programme '+i+'</title></programme>').join('')+'</tv>'
+      await uploadFeed(sampleFeed)
+      assert.equal(await page.locator('.serviceMatch').count(),1,(await page.innerText('body')).slice(0,500))
+      await page.click('.serviceMatch')
+      assert.ok(await page.inputValue('[name=target0]'))
+      await page.fill('[name=minutes0]','-15')
+      await Promise.all([page.waitForNavigation(),page.click('#feedMap button[type=submit]')])
+      assert.match(await page.innerText('#feedPreview'),/12 current or future programmes matched/)
+      assert.equal(await page.inputValue('[name=minutes0]'),'-15')
+      assert.match(await page.innerText('#feedMap'),/ABC TV/)
+      assert.match(await page.innerText('#feedMap'),/Skipped/)
+      await page.screenshot({path:path.join(out,'SafeXMLTVSources.png'),fullPage:true})
+      await uploadFeed('<tv/>')
+      assert.match(await page.innerText('body'),/Showing cached listings/)
+      assert.match(await page.innerText('#feedPreview'),/Test programme 0/)
+      await pickFeed('xmltv.net')
+      assert.ok(await page.getByText('Download XMLTV',{exact:true}).isVisible())
+      assert.equal(await page.locator('#feedPreview').count(),0)
+      assert.deepEqual(fs.existsSync(guidePath)?fs.readFileSync(guidePath):null,before)
+      console.log('SafeXMLTV service suggestion, manual mapping, preview and per-source cache fallback passed')
       assert.deepEqual(fs.existsSync(guidePath)?fs.readFileSync(guidePath):null,before)
       await page.goto(base+'/servlet/EpgDataRes?action=16')
       assert.ok(await page.locator('.pageHeading a[href="/servlet/SafeXMLTV"]').isVisible())

@@ -19,6 +19,7 @@ sealed partial class Classic
             }
             Check(Producers([new Recorder.ProducerInfo(123,"Test & tuner",226500,7,"Running",["News <live>","Quiz"])]),"News &lt;live&gt;","PID 123","Quiz");
             var sample=new State {Mapping=new() {["a"]="One",["b"]="Two"},Channels=new() {["One"]=new Channel("One",226500,7,1,512,650,1,2)}};
+            CheckSafeFeeds(temp.FullName,sample).GetAwaiter().GetResult();
             var changed=SaveMapping(sample,["a","b","c"],"a","One","c","One");
             if(!changed.Keys.SequenceEqual(["c","b"]))throw new Exception("Mapping edit reordered channels");
             Check(ui.Status(),"TV Scheduler Pro System Status","Wake timer","No running captures","No pending schedules");

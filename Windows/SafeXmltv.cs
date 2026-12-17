@@ -157,6 +157,9 @@ sealed partial class Classic
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
                 lines.Add(string.Join("::",values));
                 var name=values[0];
+                var address=Q("url"+id).Trim();
+                if(address!="")FeedUri(address);
+                updated.Add(new XElement("feed",new XAttribute("for",name),address));
                 var mapUpload=form.Files.GetFile("map"+id);
                 if(mapUpload is {Length:>0})updated.Add(SafeMap(mapUpload,name));
                 else if(!form.ContainsKey("clear"+id))
@@ -203,6 +206,7 @@ sealed partial class Classic
                 <td><input type="hidden" name="row" value="{id}"><span class="position"></span></td>
                 <td>{Input(0,"Source name")}
                 <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
+                <label>Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
                 <label>Mode {Pick(5,"Mode","Full","Process")}</label>
                 <label>Source adjustment (min) <input type="number" min="-1439" max="1439" name="s{id}_6" required value="{SafeMinutes(f[6])}"></label>
                 <label>Title format <select name="s{id}_7">{string.Concat(new[]{("NC","Original"),("TUC","Upper case"),("TLC","Lower case"),("TTC","Title case")}.Select(pair=>Option(pair.Item1,pair.Item2,pair.Item1.Equals(f[7],StringComparison.OrdinalIgnoreCase))))}</select></label>
@@ -232,12 +236,13 @@ sealed partial class Classic
         string Rule(string key,string label)=>$"<label>{label}<textarea rows='4' name='cfg_{key}'>{H(Value(key))}</textarea></label>";
         var repeats=(int?)profile.Element("history")?.Attribute("count")??0;
         var status=preview?"Import preview · Check the sources and rules before saving.":Q("saved")=="1"?"SafeXMLTV settings saved.":revision==""?"No configuration saved.":"Saved configuration";
+        var previewLink=revision!="" && !preview?Tool(FeedRoute,"epg","Downloads and mapping","primary"):"";
         var body=$"""
-            <div class="bar pageHeading"><h1>SafeXMLTV</h1>{Tool(Epg+"?action=16","source","EPG Data Source Settings")}</div>
+            <div class="bar pageHeading"><h1>SafeXMLTV</h1><div class="flex">{previewLink}{Tool(Epg+"?action=16","source","EPG Data Source Settings")}</div></div>
             <div id="safeSetup">
             <section>{Band("settings","Configuration")}
             <div class="pad"><strong role="status">{status}</strong>
-            <p>Setup only. Your current EPG source stays active. Saving does not download listings, run scans or change schedules.</p>
+            <p>Save your configuration, then open Downloads and mapping to test each source. The live guide and recording schedules stay unchanged.</p>
             <form method="post" action="{SafeRoute}?action=preview" enctype="multipart/form-data" class="flex">
             <label>SafeXMLTV 11.5 config.xml <input name="file" type="file" accept=".xml" required></label>
             <button type="submit">Preview import</button></form></div></section>
@@ -248,7 +253,7 @@ sealed partial class Classic
             <button type="button" id="safeAdd">Add source</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Order</th><th>Source</th><th>Timeout (s)</th><th>Attempts</th><th>Merge by</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
-            <div class="pad">Set attempts to 0 to disable a source. A timeout of 0 means no limit. Import each channelmap.xml under its source. Removing or renaming a source drops its saved map.</div></section>
+            <div class="pad">Set attempts to 0 to disable a source. Downloads allow up to 5 attempts. A timeout of 0 means no limit. Import each channelmap.xml under its source. Removing or renaming a source drops its saved map.</div></section>
             <template id="safeTemplate">{template}</template>
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">

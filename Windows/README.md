@@ -100,9 +100,9 @@ In **Email Notification**, select **Email on XMLTV update** for the Auto-Add sum
 
 The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) for setup and validation of the experimental live streaming feature. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.
 
-## SafeXMLTV setup preview
+## SafeXMLTV source preview
 
-Open Settings → EPG Data Source Options → SafeXMLTV on the recorder. The optional setup page stages a profile separately from the live guide. File, folder and URL imports, Auto-Add and scheduled recordings keep their current settings. This preview does not run grabbers, scan tuners, evaluate replacement rules or publish a guide.
+Open Settings → EPG Data Source Options → SafeXMLTV on the recorder. The optional setup page stages a profile separately from the live guide. File, folder and URL imports, Auto-Add and scheduled recordings keep their current settings. Use manual downloads and uploads to preview one source at a time. This preview does not run external programs, scan tuners, merge feeds, evaluate replacement rules or publish a guide.
 
 1. Select a SafeXMLTV 11.5 config.xml and choose **Preview import**, or add sources manually. Preview replaces the unsaved form only.
 2. Check source order and merge settings. Use the arrows to reorder sources. Set attempts to zero to disable a source. Expand each source to attach its channelmap.xml. A renamed or removed source loses its saved map on save.
@@ -111,3 +111,11 @@ Open Settings → EPG Data Source Options → SafeXMLTV on the recorder. The opt
 4. Choose **Save configuration**. Discard changes returns to the last saved profile. The recorder saves safexmltv.xml in its data directory. Back up this file separately. No imported paths are opened and no scripts are executed.
 
 The preview accepts up to 64 sources, 1 MB per XML upload and 4 MB for history. Source names link maps to sources. The profile is local to the recorder and should be treated as private.
+
+### Downloads and mapping
+
+Under each source's options enter a public HTTP or HTTPS XMLTV address without credentials. The Melbourne xmltv.net entry defaults to the provider's Melbourne URL. Save configuration and open **Downloads and mapping**. Choose a source and click **Open source**. In Full mode click **Download XMLTV**, or choose **Load file** for an existing XMLTV or gzip file, including EPGScan output. Process mode is file-only. Zero attempts disables refresh. Downloads use up to five attempts and the source timeout (zero disables the timeout, otherwise at most 24 hours per attempt). Use public feeds only. Addresses are stored in the local profile.
+
+Each source has its own ID-to-EPG-name map. Import channelmap.xml in configuration or enter shared EPG names here. For example, Melbourne ABC service 565 and XMLTV.net 431738auepg.com.au can both map to ABC HD. EPGScan sources named epgscan\… offer suggestions when a service ID identifies exactly one tuned channel and the reverse mapping is unambiguous. Accept the suggestion or type a name and click **Save channel map**. A blank entry skips that ID. Existing TVSP channel mappings resolve EPG names to tuned channels, with an exact tuned name as fallback. Unmatched entries are shown for correction. This page never edits the live mappings.
+
+Times use the first non-zero adjustment in channel, source, then global order. The preview shows the next 25 matched listings. Files are limited to 64 MB before and after gzip decompression. The last valid file for each location, source and address is retained in SafeXMLTV-cache. A failed refresh can reuse it within the configured cache days if it still meets the minimum programme count and has current or future listings. Zero cache days disables caching. Use **Clear cache** to delete the current copy. Save changes on each mapping page before navigating away.
