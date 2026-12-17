@@ -147,7 +147,7 @@ sealed partial class Classic
                 <tr>
                 <td><input type="hidden" name="row" value="{id}"><span class="position"></span></td>
                 <td>{Input(0,"Source name")}
-                <details><summary>Options and mapping · {count} channels</summary>
+                <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
                 <label>Computer {Input(3,"Computer")}</label>
                 <label>Mode {Pick(5,"Mode","Full","Process")}</label>
                 <label>Offset {Input(6,"Offset")}</label>
@@ -209,8 +209,16 @@ sealed partial class Classic
         #safeSetup td details label:has([type=checkbox]){display:block}
         #safeSetup td{vertical-align:top}
         #safeSetup summary{cursor:pointer;color:var(--accent);font-weight:600}
-        #safeSetup td summary{margin-top:6px;font-size:13px}
-        #safeSetup td:nth-child(2){min-width:240px}
+        #safeSetup td summary{font-size:13px}
+        #safeSetup .standardTable th{white-space:nowrap;overflow-wrap:normal}
+        #safeSetup .standardTable th:first-child{width:76px}
+        #safeSetup .standardTable th:nth-child(2){width:36%}
+        #safeSetup .standardTable th:last-child{width:202px}
+        #safeSetup td:nth-child(2){min-width:265px}
+        #safeSetup td summary{margin-top:3px}
+        #safeSetup .standardTable td{padding-block:8px}
+        #safeSetup .standardTable td details{margin:0;padding:0}
+        #safeSetup td select{max-width:100%}
         #safeSetup td input[type=number]{width:92px}
         #safeSetup input,#safeSetup textarea{min-width:0;max-width:100%}
         #safeSetup td input[type=text],#safeSetup textarea{width:100%}
