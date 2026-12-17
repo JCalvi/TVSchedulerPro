@@ -294,14 +294,16 @@ sealed partial class Classic
         switch(Action)
         {
             case "01":case "02":case "03":return Html(Locations());
-            case "04":case "07":case "08":
+            case "08":return await ScanPids();
+            case "applyPids":return Change(Chan,()=>store.Update(s=>ApplyPids(s,
+                fields.Where(k=>k.Key.StartsWith("pid",StringComparison.Ordinal)).Select(k=>k.Value))));
+            case "04":case "07":
                 if(!post) return Html(Page("Channel Scan","<form method='post'><input type='submit' value='Scan'></form>"));
                 var prefix=$"station.{N("country")}.{N("region")}.";
                 var targets=Action switch {
                     "04"=>new[]{(N("freq"),N("band"))},
-                    "07"=>Stations.Value.Where(p=>p.Key.StartsWith(prefix) && p.Key.EndsWith(".freq"))
-                        .Select(p=>(int.Parse(p.Value),int.Parse(Stations.Value[p.Key[..^4]+"band"]))).Distinct().ToArray(),
-                    _=>channels.Values.Select(c=>c.Mux).Distinct().ToArray()
+                    _=>Stations.Value.Where(p=>p.Key.StartsWith(prefix) && p.Key.EndsWith(".freq"))
+                        .Select(p=>(int.Parse(p.Value),int.Parse(Stations.Value[p.Key[..^4]+"band"]))).Distinct().ToArray()
                 };
                 var result=new StringBuilder("<form method='post'><input type='hidden' name='action' value='05'><table>");
                 int index=0;
@@ -353,7 +355,7 @@ sealed partial class Classic
                     $"<td class='channelInfo'>{c.Video}</td><td class='channelInfo'>{c.Audio}-{(c.AudioType==2?"AC3":"MPG")}</td>"+
                     $"<td class='channelInfo'>{Modes.ElementAtOrDefault(c.Mode)??"AutoSelect"}</td><td class='channelInfo'> "+
                     Icon(Chan+"?action=06&ID="+U(c.Name),"delete","Delete Channel")+" "+Icon(Chan+"?action=09&ID="+U(c.Name),"edit","Edit Channel")+"</td></tr>"));
-                return Html(Template("channels",("channels",rows)));
+                return Html(Template("channels",("channels",rows)).Replace("</body>",PidPanel(channels.Values)+"</body>",StringComparison.OrdinalIgnoreCase));
         }
     }
 }

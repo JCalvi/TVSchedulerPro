@@ -35,6 +35,21 @@ static class Tests
             <stream><id>650</id><type>1</type></stream></item>
             """),226500,7);
         Check(scan==channel && channel.Mode==-1,"legacy XML and scan agree");
+        var gem=new Channel("9 Gem",191625,7,1076,521,740,2,-1);
+        var broadcast=gem with {Name="9GemHD Melbourne",Video=512,Audio=710,Mode=2};
+        var otherGem=broadcast with {ProgramId=1078,Video=600};
+        var updatedGem=Classic.PidMatch(gem,[otherGem,broadcast]);
+        Check(updatedGem==(gem with {Video=512,Audio=710}),"PID rescan matches tuning and service, preserves name and mode");
+        Check(Classic.PidMatch(gem,[otherGem])==null&&Classic.PidMatch(gem,[broadcast,broadcast])==null&&
+            Classic.PidMatch(gem,[broadcast with {Audio=-1}])==null&&Classic.PidMatch(gem,[broadcast with {Frequency=177500}])==null,
+            "PID rescan skips missing, ambiguous, incomplete and wrong-frequency results");
+        var gemState=new State {Channels={{gem.Name,gem}},Mapping={{"guide",gem.Name}}};
+        var updates=new[]{Classic.PidChange(gem,updatedGem!)};
+        var applied=Classic.ApplyPids(gemState,updates);
+        Check(applied.Channels.Count==1&&applied.Channels[gem.Name]==updatedGem&&applied.Mapping["guide"]==gem.Name,"PID update preserves mapping");
+        bool staleRejected=false;
+        try {Classic.ApplyPids(applied,updates);} catch(InvalidDataException){staleRejected=true;}
+        Check(staleRejected,"stale PID changes rejected");
         var now=DateTimeOffset.Parse("2026-12-15T07:00:00Z");
         var state=new State {Channels={{"ABC",channel}}, Rules=[new("ABC","News",2,10)]};
         var guide=Import.Guide(XElement.Parse("""
@@ -84,19 +99,36 @@ static class Tests
         byte[] packet=new byte[188]; packet[0]=0x47;
         foreach(int cc in new[]{15,0,1,3}) { packet[3]=(byte)(16+cc); ts.Packet(packet); }
         Check(ts.Errors==1 && ts.Packets==4,"TS continuity wrap and loss");
+        // Synthetic PAT/PMT: configured service id differs from actual service
+        // but AV PIDs identify the selected programme. Include unrelated TS.
+        var liveChannel=new Channel("Test",219500,7,1585,514,672,1,2);
+        var liveFilter=new LiveProgramme(liveChannel);
+        byte[] livePat=LiveProgramme.MakePat(1,0,1591,262);
+        Check(LiveProgramme.Crc(livePat)==0,"live PAT CRC");
+        byte[] livePmt=[2,0xb0,23,0x06,0x37,0xc1,0,0,0xe2,2,0xf0,0,0x1b,0xe2,2,0xf0,0,4,0xe2,0xa0,0xf0,0,0,0,0,0];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(livePmt.AsSpan(livePmt.Length-4),LiveProgramme.Crc(livePmt.AsSpan(0,livePmt.Length-4)));
+        using var mux=new MemoryStream();
+        int patCount=0,pmtCount=0;
+        LiveProgramme.WriteSection(mux,0,livePat,ref patCount);
+        LiveProgramme.WriteSection(mux,262,livePmt,ref pmtCount);
+        byte[] av=new byte[188];av[0]=0x47;av[1]=2;av[2]=2;av[3]=0x10;
+        mux.Write(av);av[2]=3;mux.Write(av);
+        var raw=mux.ToArray();
+        var firstLive=liveFilter.Filter(raw.AsSpan(0,137));
+        var restLive=liveFilter.Filter(raw.AsSpan(137));
+        Check(firstLive.Length==0&&restLive.Length==3*188&&liveFilter.SelectedService==1591,"live split read, alias PID selection, unrelated PID omitted");
+        var retune=new LiveProgramme(liveChannel,1);
+        Check(retune.Filter(raw).Length==0&&!retune.Payload,"discard previous transport even with identical PIDs");
+        using var nextMux=new MemoryStream();
+        LiveProgramme.WriteSection(nextMux,0,LiveProgramme.MakePat(2,0,1591,262),ref patCount);
+        LiveProgramme.WriteSection(nextMux,262,livePmt,ref pmtCount);
+        nextMux.Write(raw.AsSpan(2*188));
+        Check(retune.Filter(nextMux.ToArray()).Length==3*188&&retune.Payload&&retune.Transport==2,"accept fresh transport after retune");
+        var invalid=new LiveProgramme(liveChannel with {Video=515});
+        Check(invalid.Filter(raw).Length==0,"live rejects wrong programme PIDs");
         var temp=Directory.CreateTempSubdirectory();
         try
         {
-            var liveFile=Path.Combine(temp.FullName,"live.ts");
-            File.WriteAllBytes(liveFile,new byte[4096]);
-            Check(Recorder.LiveOffset(liveFile,4096)==0,"PVR live missing sidecar is not readable");
-            var pointer=new byte[8];
-            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(pointer,188);
-            File.WriteAllBytes(liveFile+".info",pointer);
-            Check(Recorder.LiveOffset(liveFile,4096)==188,"PVR live reads only committed bytes");
-            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(pointer,8192);
-            File.WriteAllBytes(liveFile+".info",pointer);
-            Check(Recorder.LiveOffset(liveFile,4096)==0,"PVR live rejects invalid offset");
             var db=new Store(temp.FullName);
             var sample=job with {Before=5,Pattern="default",Show=job.Show with {
                 Title="Muster Dogs: Where Are They Now?",Start=new DateTimeOffset(new DateTime(2026,12,16,13,5,0,DateTimeKind.Local))}};
