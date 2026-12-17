@@ -244,7 +244,11 @@ async function verify(){
       assert.equal(await h.count(),1,page.url())
       assert.equal(await h.locator(':scope > h1').count(),1,page.url())
       assert.ok(await h.isVisible(),page.url())
-      return h.evaluate(e=>{
+      // Compare resting headings. Previous clicks may leave the pointer over a banner.
+      await page.mouse.move(0,0)
+      return h.evaluate(async e=>{
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        await Promise.allSettled(e.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished))
         const c=getComputedStyle(e), t=getComputedStyle(e.querySelector('h1'))
         const rect=e.getBoundingClientRect(), nav=document.querySelector('nav').getBoundingClientRect()
         return {background:c.backgroundColor,padding:c.padding,radius:c.borderRadius,shadow:c.boxShadow,
