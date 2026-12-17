@@ -153,7 +153,9 @@ sealed partial class Classic
                 if(id==null||!int.TryParse(id,out _))throw new InvalidDataException("Invalid source row.");
                 var values=Enumerable.Range(0,8).Select(i=>Q($"s{id}_{i}").Trim()).ToArray();
                 values[3]="+All"; // The old per-machine filter is not used by the recorder.
+                if(BroadcastFeed(values[0]))values[4]=Q("broadcastMethod");
                 values[6]=SafeOffset(values[6]);
+                values[7]="TTC";
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
                 lines.Add(string.Join("::",values));
                 var name=values[0];
@@ -210,30 +212,45 @@ sealed partial class Classic
             return $"""
                 <input type="hidden" name="row" value="{id}">
                 <details><summary>{(BroadcastFeed(f[0])?H(f[0].Split('/','\\').Last().ToUpperInvariant()):"Options")} · {count} channel{(count==1?"":"s")} mapped</summary>
-                <label>Source name {Input(0,"Source name")}</label>
+                {(BroadcastFeed(f[0])?$"<input type='hidden' name='s{id}_0' value='{H(f[0])}'>":$"<label>Source name {Input(0,"Source name")}</label>")}
                 <div class="flex"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
                 <label>Attempts {Input(2,"Attempts","number")}</label>
-                <label>Merge by {Pick(4,"Merge method","SubTitle","Description","Match","Empty")}</label></div>
+                </div>
                 <label>Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
                 <label>Mode {Pick(5,"Mode","Full","Process")}</label>
-                <label>Source adjustment (min) <input type="number" min="-1439" max="1439" name="s{id}_6" required value="{SafeMinutes(f[6])}"></label>
-                <label>Title format <select name="s{id}_7">{string.Concat(new[]{("NC","Original"),("TUC","Upper case"),("TLC","Lower case"),("TTC","Title case")}.Select(pair=>Option(pair.Item1,pair.Item2,pair.Item1.Equals(f[7],StringComparison.OrdinalIgnoreCase))))}</select></label>
-                <label>Channel map <input type="file" name="map{id}" accept=".xml"></label>
-                <label><input type="checkbox" name="clear{id}"> Clear saved map</label>
+                {(SafeMinutes(f[6])==0?$"<input type='hidden' name='s{id}_6' value='0'>":$"<label>Imported correction (minutes)<input type='number' min='-1439' max='1439' required name='s{id}_6' value='{SafeMinutes(f[6])}'></label>")}
                 </details>
                 """;
         }
-        string Row(string name,string settings)=>$"""
+        string Row(string id,string[] first,string settings)
+        {
+            var name=first[0];
+            var broadcast=BroadcastFeed(name);
+            var method=broadcast?"broadcastMethod":$"s{id}_4";
+            var open=!preview && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name)
+                ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
+            var mapping=broadcast?"Automatic via TVSP":$"""
+                <details><summary>Channel mapping</summary>
+                {open}
+                <label>Import channelmap.xml <input type="file" name="map{id}" accept=".xml"></label>
+                <label><input type="checkbox" name="clear{id}"> Clear saved map</label>
+                </details>
+                """;
+            return $"""
                 <tr><td><span class="position"></span></td>
-                <td><strong class="sourceLabel">{H(SourceLabel(name))}</strong>{(BroadcastFeed(name)?$"<details><summary>Broadcast options</summary>{settings}</details>":settings)}</td>
+                <td><strong class="sourceLabel">{H(name==""?"New source":SourceLabel(name))}</strong>{(BroadcastFeed(name)?$"<details><summary>Broadcast options</summary>{settings}</details>":settings)}</td>
+                <td><select aria-label="Merge method" name="{method}">{string.Concat(new[]{"SubTitle","Description","Match","Empty"}.Select(v=>Option(v,v,v.Equals(first[4],StringComparison.OrdinalIgnoreCase))))}</select></td>
+                <td>{mapping}</td>
                 <td><button type="button" data-do="up" aria-label="Move up">↑</button>
                 <button type="button" data-do="down" aria-label="Move down">↓</button>
                 <button type="button" data-do="remove">Remove</button></td></tr>
                 """;
+        }
         var groups=rows.Select((f,i)=>(f,i)).GroupBy(x=>BroadcastFeed(x.f[0])?-1:x.i).ToArray();
-        var items=string.Concat(groups.Select(group=>Row(group.First().f[0][0],
+        var items=string.Concat(groups.Select(group=>Row(group.First().i.ToString(),group.First().f,
             string.Concat(group.Select(x=>Settings(x.i.ToString(),x.f))))));
-        var template=Row("New source",Settings("INDEX",["","600","1","+All","SubTitle","Full","+0000","NC"]));
+        string[] blank=["","600","1","+All","SubTitle","Full","+0000","TTC"];
+        var template=Row("INDEX",blank,Settings("INDEX",blank));
         string Numbers(params string[] keys)=>string.Concat(keys.Select(key=>{
             var n=SafeNumbers.Single(entry=>entry.key==key);
             string limit=key.EndsWith("pct")?"max='100'":"";
@@ -263,9 +280,15 @@ sealed partial class Classic
             <section class="dataList">{Band("source",$"Sources · {groups.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
             <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div>
-            <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Actions</th></tr></thead>
+            <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
-            <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.</div></section>
+            <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.
+            <details><summary>How merge methods work</summary>
+            <p><b>SubTitle</b> prefers the longest subtitle, then the longest description.<br>
+            <b>Description</b> prefers the longest description.<br>
+            <b>Match</b> requires an exclusive match.<br>
+            <b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p>
+            <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. This preview saves priority and method for the merge stage.</p></details></div></section>
             <template id="safeTemplate">{template}</template>
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">
@@ -318,7 +341,9 @@ sealed partial class Classic
         #safeSetup .standardTable th:first-child{width:76px}
         #safeSetup .standardTable th:nth-child(2){width:auto}
         #safeSetup .standardTable th:last-child{width:202px}
-        #safeSetup td:nth-child(2){min-width:265px}
+        #safeSetup td:nth-child(2){min-width:245px}
+        #safeSetup td:nth-child(4){width:23%}
+        #safeSetup td:nth-child(3){width:165px}
         #safeSetup td summary{margin-top:3px}
         #safeSetup .standardTable td{padding-block:8px}
         #safeSetup .standardTable td details{margin:0;padding:0}

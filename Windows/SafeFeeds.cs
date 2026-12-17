@@ -260,12 +260,14 @@ sealed partial class Classic
             int attempts=int.Parse(row[2]);
             bool canDownload=attempts>0 && row[5].Equals("Full",StringComparison.OrdinalIgnoreCase) && address!="";
             string message=Q("mapped")=="1"?"Channel map saved.":"";
-            var links=FeedLinks(profile,source);
+            bool broadcast=BroadcastFeed(source);
+            var links=broadcast?new Dictionary<string,FeedLink>(StringComparer.OrdinalIgnoreCase):FeedLinks(profile,source);
             FeedData? data=null;
             string PageUrl(int page)=>FeedRoute+"?source="+U(source)+"&page="+page;
             int page=Math.Clamp(N("page"),0,999);
             if(post && Action=="map")
             {
+                if(broadcast)throw new InvalidDataException("Broadcast channels are matched automatically.");
                 int count=N("count");
                 if(count is <1 or >75)throw new InvalidDataException("Invalid mapping page.");
                 for(int i=0;i<count;i++)
@@ -333,7 +335,7 @@ sealed partial class Classic
                 <div class="pad"><form class="flex" method="get" action="{FeedRoute}">
                 <label>Saved source <select name="source">{string.Concat(rows.Select(r=>Option(r[0],SourceLabel(r[0])+(BroadcastFeed(r[0])?" · "+r[0].Split('/','\\').Last().ToUpperInvariant():""),r[0]==source)))}</select></label>
                 <button type="submit">Open source</button></form>
-                <p>These listings stay separate from the live guide and Auto-Add. Save your mappings before changing sources.</p>
+                <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
             if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in Configuration to enable it.</p>");
             else
@@ -350,7 +352,20 @@ sealed partial class Classic
             var all=names.Keys.Union(links.Keys,StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
             var totals=data?.Shows.GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.OrdinalIgnoreCase);
             var current=all.Skip(page*75).Take(75).ToArray();
-            if(current.Length!=0)
+            if(broadcast && data!=null)
+            {
+                var skipped=new List<string>();
+                foreach(var id in names.Keys.Union(data.Shows.Select(show=>show.Id),StringComparer.OrdinalIgnoreCase))
+                {
+                    var target=ServiceSuggestion(state,source,id);
+                    if(target!="")links[id]=new FeedLink(target,0);
+                    else skipped.Add(id);
+                }
+                html.Append($"<section class='pad'>TVSP matched {links.Count} broadcast services automatically.");
+                if(skipped.Count>0)html.Append($" Skipped unknown or ambiguous service IDs: {H(string.Join(", ",skipped))}.");
+                html.Append("</section>");
+            }
+            if(!broadcast && current.Length!=0)
             {
                 var known=state.Mapping.Keys.Concat(state.Channels.Keys).Concat(links.Values.Select(l=>l.Target)).Distinct().Order();
                 html.Append($"<section class='dataList'>{Band("epg","Channel mapping")}<div class='pad'>Enter a shared EPG name for each source ID. TVSP matches that name to a tuned channel. Leave it blank to skip the ID.</div>")
@@ -362,12 +377,10 @@ sealed partial class Classic
                     var id=current[i];
                     var link=links.GetValueOrDefault(id)??new FeedLink("",0);
                     var tuned=TunedChannel(state,link.Target);
-                    string suggestion=link.Target==""?ServiceSuggestion(state,source,id):"";
-                    string match=suggestion==""?"":$"<button type='button' class='serviceMatch' data-match='{H(suggestion)}'>Use {H(suggestion)}</button>";
                     html.Append($"""
                         <tr><td>{H(names.GetValueOrDefault(id)??"Absent from feed")}<br><small>{H(id)}</small><input name="id{i}" type="hidden" value="{H(id)}"></td>
                         <td>{totals?.GetValueOrDefault(id)??0}</td>
-                        <td><input aria-label="EPG name for {H(id)}" name="target{i}" value="{H(link.Target)}" list="guideNames" maxlength="256">{match}</td>
+                        <td><input aria-label="EPG name for {H(id)}" name="target{i}" value="{H(link.Target)}" list="guideNames" maxlength="256"></td>
                         <td>{H(link.Target==""?"Skipped":tuned==""?"Unmatched":tuned)}</td>
                         <td><input aria-label="Offset for {H(id)}" name="minutes{i}" type="number" min="-1439" max="1439" required value="{link.Minutes}"></td></tr>
                         """);
@@ -389,7 +402,7 @@ sealed partial class Classic
                     if(tuned=="")continue;
                     int offset=FeedShift(link,sourceMinutes,global);
                     if(show.End.AddMinutes(offset)<=now)continue;
-                    upcoming.Add((show.Start.AddMinutes(offset),show.End.AddMinutes(offset),link.Target,tuned,show.Title));
+                    upcoming.Add((show.Start.AddMinutes(offset),show.End.AddMinutes(offset),link.Target,tuned,System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(show.Title.ToLowerInvariant())));
                 }
                 html.Append($"<section class='dataList' id='feedPreview'>{Band("epg","Programme preview")}<div class='pad'>{data.Shows.Count} valid programmes · {names.Count} source channels · {upcoming.Count} current or future programmes matched. Times use the first non-zero adjustment from channel, source or global settings.</div>");
                 if(upcoming.Count>0)
@@ -401,7 +414,7 @@ sealed partial class Classic
                 }
                 html.Append("</section>");
             }
-            return Html(Screen("SafeXMLTV sources",html.ToString(),"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}#feedMap .serviceMatch{display:block;margin-top:4px;color:var(--accent)}</style><script>document.addEventListener('click',e=>{if(e.target.matches('.serviceMatch')){e.target.previousElementSibling.value=e.target.dataset.match;e.target.hidden=true}})</script>"));
+            return Html(Screen("SafeXMLTV sources",html.ToString(),"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}</style>"));
         }
         finally { FeedLock.Release(); }
     }
