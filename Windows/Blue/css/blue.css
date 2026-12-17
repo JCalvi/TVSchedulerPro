@@ -593,3 +593,33 @@ body:not(.blue):not(.dark) .pair:not(.labels):hover{
   background-color:#bfe1ff;
   box-shadow:inset 3px 0 #2459c5
 }
+
+/* Channel scan location picker */
+main section.locationPicker,main section.locationPicker:hover{
+  background:var(--paper);transform:none
+}
+.locationTop,.locationRow{display:flex;align-items:center;gap:16px}
+.locationTop{padding:19px 24px;justify-content:space-between;flex-wrap:wrap}
+.locationTop small{font-weight:600;display:block;margin-bottom:3px}
+.locationTop input{width:min(100%,320px);background:var(--paper)}
+.locationPicker .locationRow{
+  width:100%;padding:calc(var(--pad) + 4px) 24px;border:0;border-top:1px solid var(--line);
+  border-radius:0;color:var(--ink);background:var(--paper);font-weight:600;
+  text-align:left;transition:none;transform:none
+}
+.locationRow[hidden]{display:none}
+.locationRow span{flex:1;overflow-wrap:anywhere}
+.locationRow small{font-weight:400;font-size:14px;font-variant-numeric:tabular-nums}
+.locationRow i{width:9px;height:9px;border:solid var(--accent);border-width:2px 2px 0 0;transform:rotate(45deg);margin-inline:4px}
+.locationRow strong{font-weight:600;color:var(--accent)}
+.locationPicker .locationRow:is(:hover,:focus-visible){
+  background:var(--hover);box-shadow:inset 3px 0 var(--accent);text-decoration:none
+}
+body:not(.blue):not(.dark) .locationPicker .locationRow:is(:hover,:focus-visible){background:#bfe1ff}
+.locationPicker .locationRow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.locationPicker form[aria-busy] button{pointer-events:none;opacity:.7}
+@media(max-width:600px){
+  .locationTop,.locationPicker .locationRow{padding-inline:14px;gap:10px}
+  .locationTop input{width:100%}
+  .locationRow small{font-size:12px}
+}

@@ -269,21 +269,81 @@ sealed partial class Classic
     string Locations()
     {
         var data=Stations.Value;
-        var prefix=Action=="01"?"country.":Action=="02"?$"region.{N("country")}.":$"station.{N("country")}.{N("region")}.";
-        var list=new StringBuilder("<table><tr><td><ul>");
+        int country=N("country"),region=N("region");
+        var title=Action switch {"01"=>"Select country","02"=>"Select region",_=>"Select station"};
+        var prefix=Action switch {"01"=>"country.","02"=>$"region.{country}.",_=>$"station.{country}.{region}."};
+        var back=Action switch {"01"=>Chan,"02"=>Chan+"?action=01",_=>$"{Chan}?action=02&country={country}"};
+        var backLabel=Action switch {"01"=>"Channel setup","02"=>"Select country",_=>"Select region"};
+        var countryName=data.GetValueOrDefault($"country.{country}","");
+        var regionName=data.GetValueOrDefault($"region.{country}.{region}","");
+        var context=Action switch {"01"=>"Channel scan","02"=>countryName,_=>countryName+" / "+regionName};
+        var rows=new StringBuilder();
+        var counts=Action=="01"?data.Keys.Where(k=>k.StartsWith("region.")).GroupBy(k=>k.Split('.')[1]).ToDictionary(g=>g.Key,g=>g.Count()):null;
         foreach(var (key,name) in data.Where(k=>k.Key.StartsWith(prefix) && (Action!="03"||k.Key.EndsWith(".name"))))
         {
-            if(!int.TryParse(key[prefix.Length..].Split('.')[0],out var i)) continue;
-            var url=Action switch {
-                "01"=>$"?action=02&country={i}",
-                "02"=>$"?action=03&country={N("country")}&region={i}",
-                _=>$"?action=04&freq={data.GetValueOrDefault(prefix+i+".freq")}&band={data.GetValueOrDefault(prefix+i+".band")}"
-            };
-            list.Append($"<li><a class='noUnder' href='{H(url)}'>{H(name)}</a></li>");
+            if(!int.TryParse(key[prefix.Length..].Split('.')[0],out var i))continue;
+            if(Action=="03")
+            {
+                if(!int.TryParse(data.GetValueOrDefault(prefix+i+".freq"),out var freq)||
+                   !int.TryParse(data.GetValueOrDefault(prefix+i+".band"),out var band))continue;
+                rows.Append($"<button class='locationRow' type='submit' formaction='{Chan}?action=04&amp;freq={freq}&amp;band={band}'><span>{H(name)}</span><small>{freq} kHz · {band} MHz</small><strong>Scan</strong></button>");
+                continue;
+            }
+            var url=Action=="01"?$"?action=02&country={i}":$"?action=03&country={country}&region={i}";
+            int count=counts?.GetValueOrDefault(i.ToString())??0;
+            var detail=counts==null?"":$"<small>{count} {(count==1?"region":"regions")}</small>";
+            rows.Append($"<a class='locationRow' href='{H(url)}'><span>{H(name)}</span>{detail}<i aria-hidden='true'></i></a>");
         }
-        if(Action=="03") list.Append($"<li><a class='noUnder' href='?action=07&country={N("country")}&region={N("region")}'>SCAN ALL</a></li>");
-        list.Append("</ul></td></tr></table>");
-        return Action switch {"01"=>Template("channel-countrylist",("countries",list)),"02"=>Template("channel-regionlist",("regions",list)),_=>Template("channel-stationlist",("stations",list))};
+        string tools=Action switch {
+            "02"=>"<input id='locationSearch' type='search' placeholder='Find a region' aria-label='Find a region'>",
+            "03" when rows.Length>0=>$"<button class='primary' type='submit' formaction='{Chan}?action=07&amp;country={country}&amp;region={region}'>Scan all stations</button>",
+            _=>""
+        };
+        return Screen(title,$$"""
+            <a hidden href="{{H(back)}}"><img src="/images/back.png" alt="">{{backLabel}}</a>
+            <section class="locationPicker" aria-labelledby="locationTitle">
+              <form method="post" id="locationForm">
+                <div class="locationTop">
+                  <div><small>{{H(context)}} · Step {{N("action")}} of 3</small><h1 id="locationTitle">{{title}}</h1></div>
+                  {{tools}}
+                </div>
+                <div class="locationRows">{{rows}}</div>
+                <p class="pad" role="status" id="locationNote" {{(rows.Length>0?"hidden":"")}}>No locations available.</p>
+              </form>
+            </section>
+            <script>
+              (()=>{
+                const search=document.getElementById('locationSearch');
+                const note=document.getElementById('locationNote');
+                const rows=document.querySelectorAll('.locationRow');
+                function filter(){
+                  const q=search.value.trim().toLowerCase();
+                  let count=0;
+                  for(const row of rows){
+                    row.hidden=!row.textContent.toLowerCase().includes(q);
+                    if(!row.hidden)count++;
+                  }
+                  note.textContent='No regions match your search.';
+                  note.hidden=count>0;
+                }
+                if(search){
+                  search.addEventListener('input',filter);
+                  window.addEventListener('pageshow',filter);
+                }
+                const form=document.getElementById('locationForm');
+                form.onsubmit=e=>{
+                  if(!e.submitter||form.hasAttribute('aria-busy')){e.preventDefault();return}
+                  form.setAttribute('aria-busy','true');
+                  note.hidden=false;
+                  note.textContent='Scanning…';
+                  e.submitter.textContent='Scanning…';
+                };
+                window.addEventListener('pageshow',()=>{
+                  if(form.hasAttribute('aria-busy'))location.reload();
+                });
+              })();
+            </script>
+            """);
     }
     static XElement ChannelXml(Channel c)=>new("channel",A("name",c.Name),new XElement("frequency",c.Frequency),
         new XElement("bandwidth",c.Bandwidth),new XElement("program_id",c.ProgramId),new XElement("video_id",c.Video),

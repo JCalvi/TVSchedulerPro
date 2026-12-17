@@ -190,6 +190,29 @@ async function verify(){
       assert.ok(await rightAligned(footer),url+' transfer links must be right aligned')
       assert.ok(await footer.locator('a').first().evaluate(e=>getComputedStyle(e).borderTopWidth==='0px'))
     }
+    {
+      const channelSetup=base+'/servlet/ChannelDataRes'
+      await page.goto(channelSetup+'?action=01')
+      await page.mouse.move(1,1)
+      const picker=page.locator('.locationPicker')
+      assert.equal(await picker.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)')
+      const australia=picker.locator('a.locationRow').filter({hasText:'Australia'})
+      await capture('ChannelCountries')
+      await australia.hover()
+      assert.equal(await australia.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(191, 225, 255)')
+      await australia.click()
+      await page.locator('#locationSearch').fill('Melbourne')
+      const melbourne=picker.getByRole('link',{name:'Melbourne',exact:true})
+      await melbourne.focus()
+      await melbourne.press('Enter')
+      await page.locator('.locationPicker button.locationRow').first().waitFor()
+      assert.equal(await page.locator('.pageBack').getAttribute('href').then(h=>new URL(h,base).searchParams.get('action')),'02')
+      const nine=picker.locator('button.locationRow').filter({hasText:'191625 kHz'})
+      assert.match(await nine.getAttribute('formaction'),/action=04&freq=191625&band=7/)
+      await capture('ChannelStations')
+      await page.locator('.pageBack').click()
+      await page.locator('#locationSearch').waitFor()
+    }
     // A shared multiplex is scanned once. No physical tuner is required here.
     await page.goto(base+'/servlet/ChannelDataRes')
     {
