@@ -189,11 +189,17 @@ sealed partial class Classic
         return Html(SafeScreen(config,profile,revision,post));
     }
 
+    static bool BroadcastFeed(string name)=>name.Replace('/','\\').StartsWith("epgscan\\",StringComparison.OrdinalIgnoreCase);
+    static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast":
+        name.Equals("xmltv.net",StringComparison.OrdinalIgnoreCase)?"XMLTV.net":name;
+
     string SafeScreen(XElement config,XElement profile,string revision,bool preview)
     {
         string Value(string key,string fallback="")=>config.Element(key)?.Value.Trim()??fallback;
-        var rows=config.HasElements?SafeCheck(config):Array.Empty<string[]>();
-        string Row(string id,string[] f)
+        string[][] rows=config.HasElements?SafeCheck(config):
+            [ [@"epgscan\broadcast","600","1","+All","SubTitle","Full","+0000","NC"],
+              ["xmltv.net","180","1","+All","SubTitle","Full","+0000","NC"] ];
+        string Settings(string id,string[] f)
         {
             string Input(int i,string label,string type="text")=>
                 $"<input aria-label='{label}' name='s{id}_{i}' type='{type}' {(type=="number"?"min='0'":"")} required maxlength='200' value='{H(f[i])}'>";
@@ -202,26 +208,33 @@ sealed partial class Classic
             var map=profile.Elements("map").FirstOrDefault(m=>(string?)m.Attribute("for")==f[0])?.Element("channelmap");
             var count=map?.Elements().Count()??0;
             return $"""
-                <tr>
-                <td><input type="hidden" name="row" value="{id}"><span class="position"></span></td>
-                <td>{Input(0,"Source name")}
-                <details><summary>Options · {count} channel{(count==1?"":"s")} mapped</summary>
+                <input type="hidden" name="row" value="{id}">
+                <details><summary>{(BroadcastFeed(f[0])?H(f[0].Split('/','\\').Last().ToUpperInvariant()):"Options")} · {count} channel{(count==1?"":"s")} mapped</summary>
+                <label>Source name {Input(0,"Source name")}</label>
+                <div class="flex"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
+                <label>Attempts {Input(2,"Attempts","number")}</label>
+                <label>Merge by {Pick(4,"Merge method","SubTitle","Description","Match","Empty")}</label></div>
                 <label>Public XMLTV URL<input type="url" maxlength="2048" placeholder="Optional" name="url{id}" value="{H(FeedAddress(profile,f[0],Value("location")))}"></label>
                 <label>Mode {Pick(5,"Mode","Full","Process")}</label>
                 <label>Source adjustment (min) <input type="number" min="-1439" max="1439" name="s{id}_6" required value="{SafeMinutes(f[6])}"></label>
                 <label>Title format <select name="s{id}_7">{string.Concat(new[]{("NC","Original"),("TUC","Upper case"),("TLC","Lower case"),("TTC","Title case")}.Select(pair=>Option(pair.Item1,pair.Item2,pair.Item1.Equals(f[7],StringComparison.OrdinalIgnoreCase))))}</select></label>
                 <label>Channel map <input type="file" name="map{id}" accept=".xml"></label>
                 <label><input type="checkbox" name="clear{id}"> Clear saved map</label>
-                </details></td>
-                <td>{Input(1,"Timeout","number")}</td><td>{Input(2,"Attempts","number")}</td>
-                <td>{Pick(4,"Merge method","SubTitle","Description","Match","Empty")}</td>
+                </details>
+                """;
+        }
+        string Row(string name,string settings)=>$"""
+                <tr><td><span class="position"></span></td>
+                <td><strong class="sourceLabel">{H(SourceLabel(name))}</strong>{(BroadcastFeed(name)?$"<details><summary>Broadcast options</summary>{settings}</details>":settings)}</td>
                 <td><button type="button" data-do="up" aria-label="Move up">↑</button>
                 <button type="button" data-do="down" aria-label="Move down">↓</button>
                 <button type="button" data-do="remove">Remove</button></td></tr>
                 """;
         }
-        var items=string.Concat(rows.Select((row,i)=>Row(i.ToString(),row)));
-        var template=Row("INDEX",["","600","1","+All","SubTitle","Full","+0000","NC"]);
+        var groups=rows.Select((f,i)=>(f,i)).GroupBy(x=>BroadcastFeed(x.f[0])?-1:x.i).ToArray();
+        var items=string.Concat(groups.Select(group=>Row(group.First().f[0][0],
+            string.Concat(group.Select(x=>Settings(x.i.ToString(),x.f))))));
+        var template=Row("New source",Settings("INDEX",["","600","1","+All","SubTitle","Full","+0000","NC"]));
         string Numbers(params string[] keys)=>string.Concat(keys.Select(key=>{
             var n=SafeNumbers.Single(entry=>entry.key==key);
             string limit=key.EndsWith("pct")?"max='100'":"";
@@ -248,12 +261,12 @@ sealed partial class Classic
             <button type="submit">Preview import</button></form></div></section>
             <form method="post" action="{SafeRoute}?action=save" enctype="multipart/form-data" id="safeEdit">
             <input name="revision" type="hidden" value="{revision}">
-            <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
+            <section class="dataList">{Band("source",$"Sources · {groups.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
-            <button type="button" id="safeAdd">Add source</button></div>
-            <div class="scroll"><table class="standardTable"><thead><tr><th>Order</th><th>Source</th><th>Timeout (s)</th><th>Attempts</th><th>Merge by</th><th>Actions</th></tr></thead>
+            <button type="button" id="safeAdd" aria-label="Add source">+ Add source</button></div>
+            <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
-            <div class="pad">Set attempts to 0 to disable a source. Downloads allow up to 5 attempts. A timeout of 0 means no limit. Import each channelmap.xml under its source. Removing or renaming a source drops its saved map.</div></section>
+            <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.</div></section>
             <template id="safeTemplate">{template}</template>
             <section id="safeProcessing">{Band("epg","Guide processing")}
             <div class="pad">
@@ -304,7 +317,7 @@ sealed partial class Classic
         #safeSetup td summary{font-size:13px}
         #safeSetup .standardTable th{white-space:nowrap;overflow-wrap:normal}
         #safeSetup .standardTable th:first-child{width:76px}
-        #safeSetup .standardTable th:nth-child(2){width:36%}
+        #safeSetup .standardTable th:nth-child(2){width:auto}
         #safeSetup .standardTable th:last-child{width:202px}
         #safeSetup td:nth-child(2){min-width:265px}
         #safeSetup td summary{margin-top:3px}
@@ -322,11 +335,11 @@ sealed partial class Classic
         <script>
         document.addEventListener('DOMContentLoaded',()=>{
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
-          let index=rows.children.length
+          let index=rows.querySelectorAll('[name=row]').length
           function refresh(){
             const count=rows.children.length
             rows.closest('section').querySelector('h2').lastChild.textContent='Sources · '+count
-            document.getElementById('safeAdd').disabled=count>=64
+            document.getElementById('safeAdd').disabled=rows.querySelectorAll('[name=row]').length>=64
             for(const [i,row] of Array.from(rows.children).entries()){
               row.querySelector('.position').textContent=i+1
               row.querySelector('[data-do=up]').disabled=i===0
@@ -337,7 +350,12 @@ sealed partial class Classic
             const row=template.content.firstElementChild.cloneNode(true)
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
             row.querySelector('[name=row]').value=index++
+            row.querySelector('details').open=true
             rows.append(row);refresh();row.querySelector('input[type=text]').focus()
+          }
+          rows.oninput=e=>{
+            if(e.target.getAttribute('aria-label')==='Source name' && !e.target.closest('details').parentElement.closest('details'))
+              e.target.closest('tr').querySelector('.sourceLabel').textContent=e.target.value||'New source'
           }
           rows.onclick=e=>{
             const op=e.target.dataset.do,row=e.target.closest('tr')

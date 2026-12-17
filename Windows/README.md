@@ -114,6 +114,8 @@ The preview accepts up to 64 sources, 1 MB per XML upload and 4 MB for history. 
 
 ### Downloads and mapping
 
+New configurations start with **EPG from Broadcast** and **XMLTV.net**. Imported EPGScan feeds share one priority row and retain separate settings and maps under Broadcast options. Use **+ Add source** and the arrows to set priority, highest first. Save to persist this order. Preview still handles one feed at a time and does not merge listings.
+
 Under each source's options enter a public HTTP or HTTPS XMLTV address without credentials. The Melbourne xmltv.net entry defaults to the provider's Melbourne URL. Save configuration and open **Downloads and mapping**. Choose a source and click **Open source**. In Full mode click **Download XMLTV**, or choose **Load file** for an existing XMLTV or gzip file, including EPGScan output. Process mode is file-only. Zero attempts disables refresh. Downloads use up to five attempts and the source timeout (zero disables the timeout, otherwise at most 24 hours per attempt). Use public feeds only. Addresses are stored in the local profile.
 
 Each source has its own ID-to-EPG-name map. Import channelmap.xml in configuration or enter shared EPG names here. For example, Melbourne ABC service 565 and XMLTV.net 431738auepg.com.au can both map to ABC HD. EPGScan sources named epgscan\… offer suggestions when a service ID identifies exactly one tuned channel and the reverse mapping is unambiguous. Accept the suggestion or type a name and click **Save channel map**. A blank entry skips that ID. Existing TVSP channel mappings resolve EPG names to tuned channels, with an exact tuned name as fallback. Unmatched entries are shown for correction. This page never edits the live mappings.

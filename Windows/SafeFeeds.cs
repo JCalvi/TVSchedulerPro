@@ -183,7 +183,7 @@ sealed partial class Classic
     }
     static string ServiceSuggestion(State state,string source,string id)
     {
-        if(!source.Replace('/','\\').StartsWith("epgscan\\",StringComparison.OrdinalIgnoreCase) ||
+        if(!BroadcastFeed(source) ||
            !int.TryParse(id,out int service) || service<1)return "";
         // Service IDs can repeat on different multiplexes. Never pick the first match.
         var candidates=state.Channels.Where(pair=>pair.Value.ProgramId==service).Take(2).ToArray();
@@ -331,7 +331,7 @@ sealed partial class Classic
                 <div class="bar pageHeading"><h1>SafeXMLTV sources</h1><div class="flex">{Tool(SafeRoute,"settings","Configuration")}{Tool(Epg+"?action=04","epg","TVSP channel mapping")}</div></div>
                 <section>{Band("source","Source preview")}
                 <div class="pad"><form class="flex" method="get" action="{FeedRoute}">
-                <label>Saved source <select name="source">{Options(rows.Select(r=>r[0]),source)}</select></label>
+                <label>Saved source <select name="source">{string.Concat(rows.Select(r=>Option(r[0],SourceLabel(r[0])+(BroadcastFeed(r[0])?" · "+r[0].Split('/','\\').Last().ToUpperInvariant():""),r[0]==source)))}</select></label>
                 <button type="submit">Open source</button></form>
                 <p>These listings stay separate from the live guide and Auto-Add. Save your mappings before changing sources.</p>
                 """);
