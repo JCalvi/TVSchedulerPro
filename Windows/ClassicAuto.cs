@@ -162,15 +162,15 @@ sealed partial class Classic
                 Icon(Link("up"),"up01","Up",7)+Icon(Link("down"),"down01","Down",7);
             var positions=string.Concat(Enumerable.Range(0,rules.Count).Select(j=>Option(j.ToString(),j.ToString(),j==i)));
             return $"""
-                <tr><td align="center">{toggle}</td>
-                <td nowrap width="250"><a class="noUnder" title="Test rule" href="?action=test&amp;index={i}">{H(names)}</a></td>
+                <tr class="autoRule"><td align="center">{toggle}</td>
+                <td><a class="noUnder" title="Test rule" href="?action=test&amp;index={i}">{H(names)}</a></td>
                 <td nowrap align="center">{actions}
                 <form method="post" action="{H(Link("20"))}" style="display:inline;margin:0">
                 <select name="move" aria-label="Move rule {i}" onchange="this.form.submit()" style="background:white;color:black;border:1px solid white;font-size:10px">{positions}</select></form></td></tr>
                 """;
         }
         var rows=rules.Count==0?"<tr><td colspan='3' align='center'>No Auto-Add Items</td></tr>":string.Concat(rules.Select(RowFor));
-        return Template("epg-auto-add",("list","<tr><td nowrap class='itemheading'><strong>Enabled</strong></td>"+
+        return Template("epg-auto-add",("list","<tr class='autoRule'><td nowrap class='itemheading'><strong>Enabled</strong></td>"+
             "<td nowrap class='itemheading'><strong>Match Lists</strong></td><td nowrap class='itemheading' align='center'><strong>Action</strong></td></tr>"+rows));
     }
 }

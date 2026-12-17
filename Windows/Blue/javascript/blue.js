@@ -292,12 +292,61 @@
   if(scheme) scheme.onchange=()=>{localStorage.setItem('tvsp-colour',scheme.value);preferences()}
   if(density) density.onclick=()=>{localStorage.setItem('tvsp-compact',body.classList.contains('compact')?'0':'1');preferences()}
 
+  // All three guide themes, search results and Now & Next share a named window.
+  // A reused window ignores window.open's size hints, so also fit on arrival.
+  function openProgramme(url){
+    const width=Math.min(680,screen.availWidth-32)
+    const height=Math.min(580,screen.availHeight-110)
+    const left=Math.round((screen.availLeft||0)+(screen.availWidth-width)/2)
+    const top=Math.round((screen.availTop||0)+(screen.availHeight-height-80)/2)
+    const win=window.open(url,'popup','popup=yes,scrollbars=yes,resizable=yes,width='+width+',height='+height+',left='+left+',top='+top)
+    if(win)win.focus()
+    return win
+  }
+  if(typeof window.showTitle==='function')window.showTitle=openProgramme
+  if(typeof window.openDetails==='function')window.openDetails=openProgramme
+
+  if(popup && path.endsWith('/EpgDataRes') && action==='06'){
+    const panel=find('body > table')
+    if(panel){
+      body.classList.add('programmeDetails')
+      document.title='Programme details'
+      // Measure the panel, not a document stretched to 100vh. Edge reports
+      // inner dimensions for open(), but resizeTo() takes the outer frame.
+      async function fitProgramme(){
+        await document.fonts.ready
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+        await frame()
+        const maxW=screen.availWidth-24,maxH=screen.availHeight-24
+        if(maxW<320||maxH<240)return
+        for(let pass=0;pass<3;pass++){
+          const chromeW=Math.max(0,outerWidth-innerWidth)
+          const chromeH=Math.max(0,outerHeight-innerHeight)
+          const w=Math.min(maxW,680+chromeW)
+          const h=Math.min(maxH,Math.ceil(panel.getBoundingClientRect().height)+28+chromeH)
+          if(Math.abs(w-outerWidth)<3&&Math.abs(h-outerHeight)<3)break
+          const before=[outerWidth,outerHeight]
+          try{window.resizeTo(w,h)}catch{return}
+          await frame();await frame()
+          if(outerWidth===before[0]&&outerHeight===before[1])break
+        }
+        const x=screen.availLeft||0,y=screen.availTop||0
+        const left=Math.max(x,Math.min(screenX,x+screen.availWidth-outerWidth))
+        const top=Math.max(y,Math.min(screenY,y+screen.availHeight-outerHeight))
+        if(left!==screenX||top!==screenY){
+          try{window.moveTo(left,top)}catch{}
+        }
+      }
+      window.addEventListener('pageshow',fitProgramme)
+    }
+  }
+
   const listing=find('#nowNext')
   if(listing){
     listing.onclick=e=>{
       const a=e.target.closest('a.programme')
       if(!a || e.ctrlKey || e.metaKey || e.shiftKey) return
-      if(window.open(a.href,'popup','width=560,height=540,scrollbars=yes,resizable=yes')) e.preventDefault()
+      if(openProgramme(a.href)) e.preventDefault()
     }
     let busy=false
     async function update(){

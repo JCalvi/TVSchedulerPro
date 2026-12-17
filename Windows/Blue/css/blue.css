@@ -623,3 +623,30 @@ body:not(.blue):not(.dark) .locationPicker .locationRow:is(:hover,:focus-visible
   .locationTop input{width:100%}
   .locationRow small{font-size:12px}
 }
+
+/* The guide popup uses the available width even at high display scaling. */
+body.popup.programmeDetails{min-height:0;padding:12px;background:var(--paper)}
+body.popup.programmeDetails>table,body.popup.programmeDetails>table:hover{
+  width:100%;margin:0;padding:0;border:0;border-spacing:0;border-collapse:collapse;
+  background:var(--paper);transform:none;box-shadow:none;backdrop-filter:none
+}
+body.popup.programmeDetails>table td{
+  padding:6px 10px;white-space:normal;overflow-wrap:anywhere;
+  border:0!important;border-bottom:1px solid var(--line)!important
+}
+body.popup.programmeDetails>table tr:first-child td{padding-top:0}
+body.popup.programmeDetails>table tr:last-child td{padding:12px 10px 4px;border-bottom:0!important}
+body.popup.programmeDetails>table td:first-child:not([colspan]){
+  width:20%;min-width:88px;text-align:left;color:var(--soft)
+}
+
+/* Let the match list take the space between the toggle and rule controls. */
+.desktopList .leafTable>tbody>tr.autoRule>td:first-child{
+  width:96px;text-align:center;white-space:nowrap
+}
+.desktopList .leafTable>tbody>tr.autoRule>td:nth-child(2){
+  overflow-wrap:anywhere;text-align:left
+}
+.desktopList .leafTable>tbody>tr.autoRule>td:last-child{
+  width:230px;text-align:center;white-space:nowrap
+}
