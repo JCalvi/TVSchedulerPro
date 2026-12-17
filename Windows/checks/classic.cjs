@@ -202,7 +202,7 @@ async function verify(){
       for(const index of [0,1]){
         const row=dataRows.nth(index)
         await row.hover()
-        assert.equal(await colour(row),'rgb(255, 232, 163)')
+        assert.equal(await colour(row),'rgb(191, 225, 255)')
         await page.mouse.move(1,1)
         assert.equal(await colour(row),initial[index])
       }

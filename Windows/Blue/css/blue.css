@@ -590,5 +590,6 @@ body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submi
 /* A single highlight over both Daylight stripes, separate from control hover. */
 body:not(.blue):not(.dark) :is(main table, .leafTable, #pidScan table) > tbody > tr:hover:not(:has(> th, > .itemheading, > .systemheading, > .groupLabel, table)):not(.formFields > tbody > tr, .taskOptionsTable > tbody > tr, .themeSettingsTable > tbody > tr, table.epgSearchResults > tbody > tr:first-child),
 body:not(.blue):not(.dark) .pair:not(.labels):hover{
-  background-color:#ffe8a3
+  background-color:#bfe1ff;
+  box-shadow:inset 3px 0 #2459c5
 }
