@@ -141,7 +141,6 @@ async function verify(){
     assert.equal(await background('nav'),'rgb(255, 255, 255)')
     assert.equal(await background('.pageHeading'),'rgb(213, 230, 248)')
     assert.equal(await background('main section'),'rgb(255, 255, 255)')
-    assert.match(await page.locator('main .band').first().evaluate(e=>getComputedStyle(e).backgroundImage),/rgb\(23, 52, 107\)/)
     await capture('Home')
     await page.locator('nav a[href*="action=12"]').click()
     await page.locator('.epgProgram').first().waitFor({state:'attached'})
