@@ -1,6 +1,6 @@
 
 *{box-sizing:border-box}
-body{margin:0;--page:#e5edff;--ink:#142f61;--soft:#47628c;--line:#d1def6;--paper:#fff;--alt:#f3f7ff;--head:#e6eeff;--hover:#e2eeff;--accent:#1b52bb;--pad:10px;--slot:86px;background:linear-gradient(#99b5fb,transparent 370px),var(--page);background-repeat:no-repeat;min-height:100vh;font:15px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+body{margin:0;--page:#eaf2fd;--ink:#142f61;--soft:#47628c;--line:#d1def6;--paper:#fff;--alt:#f3f7ff;--head:#e6eeff;--hover:#e2eeff;--accent:#1b52bb;--pad:10px;--slot:86px;background:linear-gradient(115deg,#f7faff,transparent 85%),var(--page);background-repeat:no-repeat;min-height:100vh;font:15px/1.4 "Segoe UI",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
 
 body.blue{--page:#7194f6;--ink:white;--soft:#f2f6ff;--line:#ffffff47;--paper:#4069d1;--alt:#4a73da;--head:#325dc5;--hover:#3057b5;--accent:white;background:linear-gradient(#5076d6,#7194f6 360px),var(--page)}
 
@@ -199,7 +199,7 @@ a:hover img,button[data-play]:hover img{filter:brightness(1.12)}
 .legacy tr:has(>.itemdata,>.separator):hover{background:var(--hover)}
 .legacy :is(.areaTitle,.systemkey,.tableheading,.programName,.programTitle,.calendarTitle){color:inherit;font-weight:600}
 .legacy :is(.infoNav,.noUnder,.programName,.programTitle){color:var(--accent)}
-.legacy td:is(.systemheading,.itemheading,.groupLabel,.calendarweek),.legacy .calendarToday{background:linear-gradient(110deg,#2456bf,#376ce1);color:white;font-weight:600;padding:9px 12px;border-radius:5px}
+.legacy td:is(.systemheading,.itemheading,.groupLabel,.calendarweek),.legacy .calendarToday{background:var(--section-heading,linear-gradient(110deg,#2456bf,#376ce1));color:white;font-weight:600;padding:9px 12px;border-radius:5px}
 .legacy :is(.itemheading,.groupLabel,.calendarToday) a{color:white}
 .legacy .calendarday{background:var(--alt);color:var(--accent)}
 .legacy .calendarday:hover{background:var(--hover)}
@@ -353,7 +353,7 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 .desktopList table.desktopTable>tbody>tr>td{vertical-align:middle}
 .desktopList table.desktopTable:not(.leafTable)>tbody>tr>td{padding:0;border:0;background:transparent}
 .desktopList .leafTable>tbody>tr>td{padding:var(--pad) 14px;border-bottom:1px solid var(--line);white-space:normal}
-.desktopList .leafTable>tbody>tr>td:is(.itemheading,.groupLabel,.systemheading){background:linear-gradient(105deg,#1e51bd,#386ce1);color:white;border-radius:0;text-align:left;font-weight:600;padding:9px 14px}
+.desktopList .leafTable>tbody>tr>td:is(.itemheading,.groupLabel,.systemheading){background:var(--section-heading,linear-gradient(105deg,#1e51bd,#386ce1));color:white;border-radius:0;text-align:left;font-weight:600;padding:9px 14px}
 .desktopList .leafTable>tbody>tr:nth-child(even){background:var(--alt)}
 .desktopList .leafTable>tbody>tr>td.alignedActions{white-space:nowrap;text-align:right}
 .desktopList .leafTable>tbody>tr>td.itemheading:last-child:has(+td){text-align:right}
@@ -368,7 +368,7 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 main .standardTable{min-width:0;table-layout:auto;width:100%;text-align:left}
 main .standardTable :is(th,td){text-align:left;white-space:normal;overflow-wrap:anywhere}
 main .standardTable :is(th,td):last-child{text-align:right}
-main .standardTable thead th{background:linear-gradient(105deg,#1e51bd,#386ce1);color:white}
+main .standardTable thead th{background:var(--section-heading,linear-gradient(105deg,#1e51bd,#386ce1));color:white}
 main .standardTable .rowActions{white-space:nowrap}
 main .matchTable td:last-child,main .deviceTable td:last-child{width:150px}
 main .reportTable td:nth-child(3),main .reportTable td:nth-child(4){white-space:nowrap}
@@ -399,7 +399,7 @@ nav>a img,.band img,.tool img,.icon img{object-fit:contain}
 .desktopList .sourceHelp{padding:16px 14px;text-align:left}
 .desktopList .sourceHelp p{margin:0 0 12px}
 .desktopList .sourceHelp summary{padding:0 0 8px;color:var(--accent)}
-.desktopList .sourcePageHeading{display:block;background:linear-gradient(105deg,#1e51bd,#386ce1);color:white;padding:9px 14px;margin:0}
+.desktopList .sourcePageHeading{display:block;background:var(--section-heading,linear-gradient(105deg,#1e51bd,#386ce1));color:white;padding:9px 14px;margin:0}
 .desktopList.sourcePage table.desktopTable:not(.leafTable)>tbody>tr>td{padding:0}
 .desktopList.sourcePage .formFields input:is([size="1"],[size="2"],[maxlength="2"]),.desktopList.searchPage .formFields input:is([size="1"],[size="2"]){width:48px;min-width:44px;max-width:48px}
 .desktopList.sourcePage .formFields input[name=httpProxyPort]{width:120px}
@@ -541,6 +541,23 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
   button,.tool,nav>a,.icon,input,select{transition:none}
   .pageHeading:hover,section:hover{transform:none}
 }
+
+/* Daylight: navy masthead, solid white navigation and blue title panels. */
+body:not(.blue):not(.dark){
+  --section-heading:linear-gradient(105deg,#17346b,#2452b2);
+  --glass-shadow:0 7px 18px rgba(29,55,90,.10);
+  --glass-shadow-hover:0 9px 20px rgba(29,55,90,.13)
+}
+body:not(.blue):not(.dark) header{background:linear-gradient(110deg,#152f60,#204687)}
+body:not(.blue):not(.dark) header svg{opacity:.63}
+body:not(.blue):not(.dark) nav{
+  background:#fff;border-color:#d9e1ed;backdrop-filter:none
+}
+body:not(.blue):not(.dark) .pageHeading{
+  background:#d5e6f8;border-color:#bfd4e9;box-shadow:0 1px 3px #18385808;
+  backdrop-filter:none;transform:none
+}
+body:not(.blue):not(.dark) .band{background:var(--section-heading)}
 
 /* Daylight data rows start white. Legacy tables can put their heading in tbody. */
 body:not(.blue):not(.dark){
