@@ -13,7 +13,7 @@ async function verify(){
   assert.equal(process.env.GITHUB_ACTIONS,'true')
   assert.equal(fs.existsSync(data),false,'Refusing to overwrite existing data')
   fs.mkdirSync(out,{recursive:true})
-  const service = spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
+  let service = spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
   let browser
   try {
     for(let i=0;i<60;i++){
@@ -345,6 +345,10 @@ async function verify(){
       assert.ok(!fs.existsSync(file))
       await page.check('#lan')
       assert.ok(await page.locator('#lanFields').isVisible())
+      assert.equal(await page.inputValue('#certificate'),'auto')
+      await page.check('#allAddresses')
+      assert.ok(await page.locator('input[name=address]:checked').count()>0)
+      assert.equal(await page.locator('input[name=address]:not(:checked)').count(),0)
       await page.fill('#clients','192.168.')
       await capture('NetworkAccess')
       await page.uncheck('#lan')
@@ -911,6 +915,42 @@ async function verify(){
     await page.selectOption('select[name="security.captcha"]','0')
     await submit('input[type=submit]')
     assert.equal(await page.inputValue('select[name="security.captcha"]'),'0')
+    // Use the runner's own address as the only permitted client. No trust store edits.
+    await page.goto(sys+'network')
+    await page.check('#lan')
+    const localIp=await page.locator('input[name=address]').first().inputValue()
+    await page.locator('input[name=address]').first().check()
+    await page.fill('#clients',localIp)
+    await page.fill('#httpsPort','18443')
+    await submit('.networkAccess button[type=submit]')
+    await page.locator('.certInfo').waitFor()
+    const publicUrl=sys+'network&download=certificate'
+    const der=await (await page.request.get(publicUrl)).body()
+    const cert=new (require('node:crypto').X509Certificate)(der)
+    assert.deepEqual(der,cert.raw)
+    assert.equal(cert.checkIP(localIp),localIp)
+    assert.equal(cert.ca,false)
+    await submit('.networkAccess button[type=submit]')
+    assert.deepEqual(await (await page.request.get(publicUrl)).body(),der)
+    await capture('AutomaticCertificate')
+    const exited=new Promise(resolve=>service.once('exit',resolve))
+    service.kill()
+    await exited
+    service=spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
+    for(let i=0;i<60;i++){
+      if(service.exitCode!==null)throw Error('HTTPS service failed to start')
+      if(await fetch(base).then(r=>r.ok).catch(()=>false))break
+      await wait(500)
+    }
+    const secure=route=>new Promise((resolve,reject)=>{
+      require('node:https').get('https://'+localIp+':18443'+route,{ca:cert.toString(),agent:false},res=>{
+        res.resume()
+        resolve(res.statusCode)
+      }).on('error',reject)
+    })
+    assert.equal(await secure('/'),200)
+    assert.equal(await secure('/servlet/SystemDataRes?action=network'),403)
+    console.log('Automatic certificate download, reuse and verified HTTPS after restart passed')
     assert.deepEqual(errors,[])
     console.log('Classic UI smoke test passed')
   } finally {

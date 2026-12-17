@@ -276,6 +276,20 @@
     window.open('/docs/popup/'+encodeURIComponent(name)+'.html','help_popup',
       `width=${width},height=${height},scrollbars=yes,resizable=yes`)?.focus()
   }
+  const allIPs=find('#allAddresses')
+  if(allIPs){
+    const choices=Array.from(document.querySelectorAll('.addressChoices input[name=address]'))
+    function syncIPs(){
+      const count=choices.filter(ip=>ip.checked).length
+      allIPs.checked=count>0 && count===choices.length
+      allIPs.indeterminate=count>0 && count<choices.length
+      allIPs.disabled=choices.length===0
+    }
+    allIPs.onchange=()=>choices.forEach(ip=>ip.checked=allIPs.checked)
+    choices.forEach(ip=>ip.onchange=syncIPs)
+    window.addEventListener('pageshow',syncIPs)
+    syncIPs()
+  }
   const density=nav.querySelector('button'), scheme=nav.querySelector('select')
   function preferences(){
     let colour='',compact=false
