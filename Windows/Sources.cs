@@ -58,7 +58,7 @@ sealed partial class Classic
             $"<div role='status'>{H(guide.WatchError)}</div>");
             html=html.Insert(begin,"<div class='xmlPicker'>");
         }
-        return Upload(html,"guide","XMLTV").Replace("</center>","<p><a href='"+SafeRoute+"'>SafeXMLTV configuration</a></p></center>",StringComparison.OrdinalIgnoreCase);
+        return Upload(html,"guide","XMLTV");
     }
     string Password(State s,string field,string key,params string[] scope)=>
         Q(field)!=""?State.Seal(Q(field)):scope.All(k=>s.Get(k)==S.Get(k))?s.Get(key):"";

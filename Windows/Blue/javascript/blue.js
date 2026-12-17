@@ -175,6 +175,13 @@
           }
           tools.append(a)
         }
+        if(!remote && epg && action==='16'){
+          const safe=document.createElement('a')
+          safe.href='/servlet/SafeXMLTV'
+          safe.className='tool'
+          safe.innerHTML='<img alt="" src="/images/epg.png">SafeXMLTV'
+          tools.append(safe)
+        }
         heading.append(tools);center.before(heading);center.classList.add('desktopList')
         const names=new Set([name,sys&&action==='06'?'System Auto Deletable Files':'',sys&&action==='04'?'Device Selection':''])
         for(const label of center.querySelectorAll('h1,.areaTitle,strong,b')){

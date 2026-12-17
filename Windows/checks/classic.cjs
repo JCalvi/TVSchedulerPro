@@ -137,7 +137,12 @@ async function verify(){
     await capture('Schedules')
     await page.goto(base)
     assert.ok(await page.getByText('TV Scheduler Pro 1.0.'+process.env.GITHUB_RUN_NUMBER+' · Windows x64',{exact:true}).isVisible(),'Home version must match CI build')
-    const background=selector=>page.locator(selector).first().evaluate(e=>getComputedStyle(e).backgroundColor)
+    // Read final theme colours after CSS transitions triggered by restored preferences.
+    const background=selector=>page.locator(selector).first().evaluate(async e=>{
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      await Promise.allSettled(e.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished))
+      return getComputedStyle(e).backgroundColor
+    })
     assert.equal(await background('nav'),'rgb(255, 255, 255)')
     assert.equal(await background('.pageHeading'),'rgb(213, 230, 248)')
     assert.equal(await background('main section'),'rgb(255, 255, 255)')
@@ -212,6 +217,9 @@ async function verify(){
       assert.match(await page.innerText('body'),/Invalid SafeXMLTV source/)
       assert.deepEqual(fs.readFileSync(profile),saved)
       assert.deepEqual(fs.existsSync(guidePath)?fs.readFileSync(guidePath):null,before)
+      await page.goto(base+'/servlet/EpgDataRes?action=16')
+      assert.ok(await page.locator('.pageHeading a[href="/servlet/SafeXMLTV"]').isVisible())
+      assert.ok(await page.locator('input[name=fileDIR]').isEnabled())
       await page.goto(base+'/settings.html')
       console.log('SafeXMLTV preview, edits, maps, history, persistence and invalid config isolation passed')
     }
