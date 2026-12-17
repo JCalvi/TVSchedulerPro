@@ -83,6 +83,14 @@ sealed partial class Classic
         public void Add(string[] row,int priority,FeedData feed,CancellationToken ct)
         {
             var links=FeedLinks(profile,row[0]);
+            if(row[0]=="")
+            {
+                foreach(var (id,label) in feed.Names)
+                {
+                    string target=state.Mapping.GetValueOrDefault(id)??(state.Channels.ContainsKey(label)?label:id);
+                    if(state.Channels.ContainsKey(target))links[id]=new(target,0);
+                }
+            }
             if(BroadcastFeed(row[0]))
             {
                 links.Clear();
@@ -104,7 +112,7 @@ sealed partial class Classic
                 ct.ThrowIfCancellationRequested();
                 Filtered++;
                 if(!links.TryGetValue(raw.Id,out var link))continue;
-                string channel=TunedChannel(state,link.Target);
+                string channel=row[0]==""?link.Target:TunedChannel(state,link.Target);
                 if(channel=="")continue;
                 int offset=FeedShift(link,shift,global);
                 var start=raw.Start.AddMinutes(offset);
@@ -167,6 +175,22 @@ sealed partial class Classic
                 }
                 result.AddRange(line);
             }
+            if((string?)config.Element("clipstart")=="True")result.RemoveAll(e=>e.Item.Start<now);
+            if((string?)config.Element("mergedoubles")=="True")
+            {
+                for(int i=result.Count-1;i>0;i--)
+                {
+                    var a=result[i-1];
+                    var b=result[i];
+                    if(a.Item.Channel!=b.Item.Channel || a.Item.End!=b.Item.Start || a.Item.Title!=b.Item.Title)continue;
+                    var combined=a.Item with {End=b.Item.End,Subtitle=string.Join(" / ",new[]{a.Item.Subtitle,b.Item.Subtitle}.Where(t=>t!="")),
+                        Description=(a.Item.Description+" "+b.Item.Description).Trim()};
+                    if(combined.Subtitle!="")a.Xml.SetElementValue("sub-title",combined.Subtitle);
+                    if(combined.Description!="")a.Xml.SetElementValue("desc",combined.Description);
+                    result[i-1]=a with { Item=combined };
+                    result.RemoveAt(i);
+                }
+            }
             result.Sort((a,b)=>a.Item.Start!=b.Item.Start?a.Item.Start.CompareTo(b.Item.Start):string.CompareOrdinal(a.Item.Channel,b.Item.Channel));
             foreach(var entry in result)
             {
@@ -195,6 +219,105 @@ sealed partial class Classic
             }
             return result;
         }
+    }
+
+    static MemoryStream WriteMerged(List<Listing> entries)
+    {
+        var channels=entries.Select(e=>e.Item.Channel).Distinct().Order().ToArray();
+        var output=new MemoryStream();
+        using(var writer=XmlWriter.Create(output,new XmlWriterSettings{Encoding=new UTF8Encoding(false)}))
+        {
+            writer.WriteStartElement("tv");
+            writer.WriteAttributeString("generator-info-name","TV Scheduler Pro SafeXMLTV");
+            foreach(var channel in channels)
+                new XElement("channel",new XAttribute("id",channel),new XElement("display-name",channel)).WriteTo(writer);
+            foreach(var entry in entries)entry.Xml.WriteTo(writer);
+            writer.WriteEndElement();
+        }
+        output.Position=0;
+        return output;
+    }
+
+    static XElement ReadSafeProfile(string directory)
+    {
+        lock(SafeGate)
+        {
+            var path=Path.Combine(directory,"safexmltv.xml");
+            if(!File.Exists(path))throw new InvalidDataException("Save SafeXMLTV settings before importing.");
+            return XElement.Load(path);
+        }
+    }
+
+    static MemoryStream ReadyGuide(MergeGuide engine,CancellationToken ct)
+    {
+        var entries=engine.Finish(ct);
+        if(!entries.Any(e=>e.Item.End>DateTimeOffset.Now))
+            throw new InvalidDataException("SafeXMLTV found no current or future programmes. Kept the previous guide.");
+        return WriteMerged(entries);
+    }
+
+    internal static void SafeProcessFile(string directory,State state,MemoryStream buffer,CancellationToken ct)
+    {
+        var profile=ReadSafeProfile(directory);
+        var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing SafeXMLTV settings.");
+        var now=DateTimeOffset.Now;
+        var engine=new MergeGuide(config,profile,state,now);
+        var data=ReadFeed(buffer.ToArray(),1,now,true);
+        engine.Add(["","0","1","+All","SubTitle","Full","+0000","TTC"],0,data,ct);
+        using var result=ReadyGuide(engine,ct);
+        buffer.SetLength(0);
+        result.CopyTo(buffer);
+        buffer.Position=0;
+    }
+
+    internal static async Task<MemoryStream> SafeDownload(string directory,State state,CancellationToken ct)
+    {
+        await FeedLock.WaitAsync(ct);
+        try
+        {
+            var profile=ReadSafeProfile(directory);
+            var config=profile.Element("safexmltv_config")??throw new InvalidDataException("Missing SafeXMLTV settings.");
+            var rows=SafeCheck(config);
+            string location=(string)config.Element("location")!;
+            int days=(int?)config.Element("xmldays")??7,minimum=(int?)config.Element("minprog")??10;
+            var engine=new MergeGuide(config,profile,state,DateTimeOffset.Now);
+            long total=0;
+            for(int i=0;i<rows.Length;i++)
+            {
+                var row=rows[i];
+                int attempts=int.Parse(row[2]);
+                if(attempts==0)continue;
+                string name=row[0],url=FeedAddress(profile,name,location),path=FeedCache(directory,location,name,url);
+                FeedData? data=null;
+                if(!BroadcastFeed(name) && url!="")
+                {
+                    try
+                    {
+                        var bytes=await DownloadFeed(FeedUri(url),attempts,int.Parse(row[1]),ct);
+                        data=ReadFeed(bytes,minimum,DateTimeOffset.UtcNow,true);
+                        if(days>0)StoreFeed(path,bytes,minimum);
+                        total+=bytes.Length;
+                    }
+                    catch(Exception ex) when(!ct.IsCancellationRequested && ex is HttpRequestException or IOException or InvalidDataException or XmlException or OperationCanceledException)
+                    {
+                        if(days==0 || !File.Exists(path))throw new InvalidDataException($"Refresh failed for {name}. Kept the previous guide.",ex);
+                    }
+                }
+                if(data==null && days>0 && File.Exists(path))
+                {
+                    total+=new FileInfo(path).Length;
+                    data=CachedFeed(path,days,minimum,true);
+                }
+                if(data==null)continue;
+                if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
+                engine.Add(row,i,data,ct);
+            }
+            if((string?)ReadSafeProfile(directory).Attribute("revision")!=(string?)profile.Attribute("revision"))
+                throw new InvalidDataException("SafeXMLTV settings changed during refresh. Try again.");
+            return ReadyGuide(engine,ct);
+        }
+        catch(RegexMatchTimeoutException){throw new InvalidDataException("A SafeXMLTV rule timed out.");}
+        finally { FeedLock.Release(); }
     }
 
     IResult MergedGuide(XElement profile,XElement config,string[][] rows,CancellationToken ct)
@@ -236,16 +359,7 @@ sealed partial class Classic
             var channels=entries.Select(e=>e.Item.Channel).Distinct().Order().ToArray();
             if(Action=="export" && entries.Count>0)
             {
-                using var output=new MemoryStream();
-                using(var writer=XmlWriter.Create(output,new XmlWriterSettings{Encoding=new UTF8Encoding(false)}))
-                {
-                    writer.WriteStartElement("tv");
-                    writer.WriteAttributeString("generator-info-name","TV Scheduler Pro SafeXMLTV");
-                    foreach(var channel in channels)
-                        new XElement("channel",new XAttribute("id",channel),new XElement("display-name",channel)).WriteTo(writer);
-                    foreach(var entry in entries)entry.Xml.WriteTo(writer);
-                    writer.WriteEndElement();
-                }
+                using var output=WriteMerged(entries);
                 return Results.File(output.ToArray(),"application/xml","SafeXMLTV.xml");
             }
             var html=new StringBuilder($"""

@@ -9,7 +9,7 @@ sealed partial class Classic
     const string SafeRoute="/servlet/SafeXMLTV";
     static readonly object SafeGate=new();
     static readonly string[] SafeRules="exclude prereplace postreplace repeatexclude repeattag tzdetect overrunners channelpairs".Split(' ');
-    static readonly string[] SafeOther="charset repeatpruneml dcredits resolvex validate timezone tzoffset xmlfile mapfile matchfile repeatfile captures".Split(' ');
+    static readonly string[] SafeOther="clipstart mergedoubles charset repeatpruneml dcredits resolvex validate timezone tzoffset xmlfile mapfile matchfile repeatfile captures".Split(' ');
     static readonly (string key,string title,int initial)[] SafeNumbers=[
         ("maxdays","Days ahead",7),("mindays","Days to keep including today",1),("xmldays","Cache days",7),("minprog","Minimum programmes",10),
         ("repmaxgapmin","Gap repair (min)",30),("repmaxgappct","Gap repair (%)",50),("repmaxolapmin","Overlap repair (min)",10),("repmaxolappct","Overlap repair (%)",50),
@@ -149,7 +149,7 @@ sealed partial class Classic
                 string field="cfg_"+key;
                 if(SafeIgnored.Contains(key))continue;
                 var value=key switch {
-                    "repeatpruneml" or "dcredits"=>form.ContainsKey(field)?"True":"False",
+                    "clipstart" or "mergedoubles" or "repeatpruneml" or "dcredits"=>form.ContainsKey(field)?"True":"False",
                     "tzoffset"=>SafeOffset(Q(field)),
                     _=>Q(field).ReplaceLineEndings("\n").Trim()
                 };
@@ -324,6 +324,8 @@ sealed partial class Classic
             <p>Set days to keep to 0 to start at the current time, or 1 to start at midnight today.</p>
             <div class="safeChecks">
             {Toggle("repeatpruneml","Remove repeat history for inactive match lists",false)}
+            {Toggle("clipstart","Remove programmes starting before the current time",S.On("guide.clip.start"))}
+            {Toggle("mergedoubles","Merge double episodes",S.On("guide.action.name"))}
             {Toggle("dcredits","Append missing credits to programme descriptions",true)}
             </div></div></section>
             <section class="pad"><details id="safeAdvanced"><summary>Advanced settings</summary>

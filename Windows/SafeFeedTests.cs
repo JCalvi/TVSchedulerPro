@@ -69,6 +69,22 @@ sealed partial class Classic
            merged[0].Xml.Element("sub-title")?.Value!="Report" || merged[1].Xml.Element("previously-shown")==null ||
            Import.Guide(new XElement("tv",merged.Select(x=>x.Xml)),sample).Count!=2)
             throw new Exception("SafeXMLTV replacements, timing or repeat flags");
+        var fixture=Path.Combine(directory,"safe-fixture");
+        Directory.CreateDirectory(fixture);
+        cfg.Add(new XElement("location","test"),new XElement("minprog","1"),
+            new XElement("sources",BroadcastName+"::60::1::+All::SubTitle::Full::+0000::TTC"));
+        new XElement("profile",new XElement("safexmltv_config",cfg.Elements())).Save(Path.Combine(fixture,"safexmltv.xml"));
+        StoreFeed(FeedCache(fixture,"test",BroadcastName,""),Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(feed)
+            .Replace("20991201180000 +1100",GuideDate(start)).Replace("20991201190000 +1100",GuideDate(start.AddHours(1)))),1);
+        using var live=await SafeDownload(fixture,sample,CancellationToken.None);
+        // A standalone file is processed independently of the broadcast cache.
+        using var standalone=new MemoryStream();
+        standalone.Write(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(feed).Replace("20991201180000 +1100",GuideDate(start)).Replace("20991201190000 +1100",GuideDate(start.AddHours(1))).Replace("Station","One").Replace("News","standalone show")));
+        SafeProcessFile(fixture,sample,standalone,CancellationToken.None);
+        if(Import.Guide(Import.Xml(standalone),sample).Single().Title!="Standalone Show" ||
+            Import.Guide(Import.Xml(live),sample).Single().Title!="Late News")
+            throw new Exception("SafeXMLTV source isolation");
+        Console.WriteLine("SafeXMLTV live source and standalone file processing passed");
         Console.WriteLine("SafeXMLTV merge methods, replacements, gap repair and XMLTV round trip passed");
         Console.WriteLine("SafeXMLTV HTTP fixture, gzip, cache, source maps, service IDs and adjustment precedence passed");
     }

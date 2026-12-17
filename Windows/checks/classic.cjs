@@ -325,6 +325,10 @@ async function verify(){
       await page.goto(base+'/servlet/EpgDataRes?action=16')
       assert.ok(await page.locator('.pageHeading a[href="/servlet/SafeXMLTV"]').isVisible())
       assert.ok(await page.locator('input[name=fileDIR]').isEnabled())
+      assert.equal(await page.locator('[name=sourceType]').count(),2)
+      assert.equal(await page.locator('[name=httpURL],[name=httpProxyServer],[name=postActionNameEnabled]').count(),0)
+      assert.ok(await page.locator('[name=safeFile]').isVisible())
+      await capture('GuideSourceChoices')
       await page.goto(base+'/settings.html')
       console.log('SafeXMLTV preview, edits, maps, history, persistence and invalid config isolation passed')
     }

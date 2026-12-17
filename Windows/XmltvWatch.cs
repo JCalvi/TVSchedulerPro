@@ -62,11 +62,12 @@ partial class Listings
         if(checkedCandidate)return false;
         using var buffer=new MemoryStream();
         MergeLocal(next,buffer);
+        if(state.On("guide.safe.file"))Classic.SafeProcessFile(store.DataDirectory,state,buffer,CancellationToken.None);
         if(!next.SequenceEqual(Snapshot(file)))return false;
         lock(gate)
         {
             var current=store.Current;
-            if(!current.On("guide.watch") || current.On("guide.source.type") || current.Get("guide.source.file")!=file)
+            if(!current.On("guide.watch") || current.On("guide.source.type") || current.Get("guide.source.file")!=file || current.On("guide.safe.file")!=state.On("guide.safe.file"))
                 return false;
             // Compare the merged XML with the cache, including after a restart,
             // a manual import or an unchanged download with a new timestamp.

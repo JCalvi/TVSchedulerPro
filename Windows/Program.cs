@@ -240,13 +240,13 @@ partial class Listings(Store store,ILogger<Listings> logger) : BackgroundService
     public List<Show> Shows {get;private set;}=[];
     public string[] Ids {get;private set;}=[];
     public string Error {get;private set;}="";
-    public void Replace(MemoryStream data,ScanReport? report=null,bool watched=false)
+    public void Replace(MemoryStream data,ScanReport? report=null,bool watched=false,bool requireCurrent=false)
     {
         lock(gate)
         {
             var tv=Import.Xml(data);
             var shows=Parse(tv);
-            if(watched && !shows.Any(p=>p.End>DateTimeOffset.Now))
+            if((watched || requireCurrent) && !shows.Any(p=>p.End>DateTimeOffset.Now))
                 throw new InvalidDataException("No current or future programmes matched your channels. Kept the previous guide.");
             File.WriteAllBytes(path+".tmp",data.ToArray());
             File.Move(path+".tmp",path,true);

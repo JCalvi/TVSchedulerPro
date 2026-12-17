@@ -48,11 +48,27 @@ sealed partial class Classic
         var html=Template("epg-sourceSettings",args.ToArray())
             .Replace(">Directory </td>",">File or folder </td>")
             .Replace("Password' type='text'","Password' type='password' placeholder='Unchanged'");
+        // Keep the shared Java template intact. The Windows recorder configures web feeds in SafeXMLTV.
+        var web=html.IndexOf(" Http Web Source",StringComparison.Ordinal);
+        var schedule=html.IndexOf("Schedule Data Load",web,StringComparison.Ordinal);
+        var actions=html.IndexOf("Pre/Post Load Actions",schedule,StringComparison.Ordinal);
+        var view=html.IndexOf("EPG View Options",actions,StringComparison.Ordinal);
+        string legacy=s.On("guide.source.type")&&!s.On("guide.safe.sources")
+            ?"Your previous HTTP import continues until you save. Configure its public feed in SafeXMLTV before switching.":"";
+        html=html[..web]+"<strong> SafeXMLTV</strong><p>Load the enabled sources in priority order. A single web feed works on its own.</p>"+
+            $"<a href='{SafeRoute}'>Configure SafeXMLTV</a> · <a href='{FeedRoute}?action=merge'>Preview merged guide</a> {legacy}</td></tr>"+
+            html[html.LastIndexOf("<tr>",schedule,StringComparison.Ordinal)..html.LastIndexOf("<tr>",actions,StringComparison.Ordinal)]+
+            html[html.LastIndexOf("<tr>",view,StringComparison.Ordinal)..];
+        html=html.Replace(" File Source</strong>"," File or folder</strong>");
+        html=Regex.Replace(html,@"<p><strong>HTTP Web Source</strong>.*?(?=<p><strong>Schedule Data Load)",
+            "<p><strong>SafeXMLTV</strong><br>Configure downloads, channel maps, repeat history and merge options in SafeXMLTV. Processing a file uses only that file or folder.</p>",RegexOptions.Singleline);
+        html=Regex.Replace(html,@"<p><strong>Remove any epg items.*?(?=<p><strong>Search URL)","",RegexOptions.Singleline);
         var input=html.IndexOf("id=\"fileDIR\"",StringComparison.Ordinal);
         if(input>=0)
         {
             var begin=html.LastIndexOf("<input",input,StringComparison.Ordinal);
             html=html.Insert(html.IndexOf('>',input)+1,XmlButtons+
+            $"<br><label><input type='checkbox' name='safeFile' value='1' {Checked(s.On("guide.safe.file"))}> Process this file or folder with SafeXMLTV</label>"+
             $"<br><label><input type='checkbox' name='guide.watch' value='1' {Checked(s.On("guide.watch"))}> Automatically reload XMLTV and run Auto-Add when this file or folder changes</label>"+
             "<br><small>Use an external file or folder. Watching replaces scheduled imports and skips the pre-load task. Enable reports in <a href='/servlet/SystemDataRes?action=41'>Email Notification</a>.</small>"+
             $"<div role='status'>{H(guide.WatchError)}</div>");
@@ -63,18 +79,24 @@ sealed partial class Classic
     string Password(State s,string field,string key,params string[] scope)=>
         Q(field)!=""?State.Seal(Q(field)):scope.All(k=>s.Get(k)==S.Get(k))?s.Get(key):"";
     void SaveSource()=>store.Update(s=>{
-        var next=s.SetOptions(SourceFields.Select(p=>(p.key,Q(p.field).Trim())).Concat(SourceFlags.Select(p=>(p.key,Bit(p.field)))).ToArray());
+        var next=s.SetOptions(("guide.source.file",Q("fileDIR").Trim()),("guide.search.url",Q("searchURL").Trim()),
+            ("guide.warn.overlap",Bit("warnOverlapEnabled")),("guide.safe.sources",Bit("sourceType")),
+            ("guide.safe.file",!Flag("sourceType") && Flag("safeFile")?"1":"0"));
         bool watch=!Flag("sourceType") && Flag("guide.watch");
         if(watch && Path.GetFullPath(next.Get("guide.source.file")).Equals(Path.Combine(Store.Root,"guide.xml"),StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose the downloader's external XMLTV file instead of the internal guide.xml cache.");
         string scheduled=watch?"0":Bit("scheduleImportEnabled");
         var time=$"{scheduled}:{Number("scheduleHour",0,23):00}:{Number("scheduleMin",0,59):00}";
-        if(Flag("sourceType")) Listings.Remote(next);
-        else if(!State.Local(next.Get("guide.source.file"))) throw new InvalidDataException("Enter a local XMLTV file or folder.");
+        if(Flag("sourceType") || Flag("safeFile"))
+        {
+            if(!File.Exists(Path.Combine(store.DataDirectory,"safexmltv.xml")))
+                throw new InvalidDataException("Save a SafeXMLTV configuration before enabling processing.");
+            if(!Flag("sourceType") && Path.GetFullPath(next.Get("guide.source.file")).Equals(Path.Combine(store.DataDirectory,"guide.xml"),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Choose an external XMLTV file or folder for SafeXMLTV.");
+        }
+        if(!Flag("sourceType") && !State.Local(next.Get("guide.source.file"))) throw new InvalidDataException("Enter a local XMLTV file or folder.");
         return next.SetOptions(("guide.source.type",Bit("sourceType")),("guide.enabled",scheduled),("guide.watch",watch?"1":"0"),("guide.source.schedule",time),
-            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask")),
-            ("guide.source.http.pwd",Password(next,"httpPassword","guide.source.http.pwd","guide.source.http","guide.source.http.usr","proxy.server","proxy.port")),
-            ("proxy.server.pwd",Password(next,"proxyPassword","proxy.server.pwd","proxy.server","proxy.port","proxy.server.usr")));
+            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask")));
     });
 }
 partial class Listings
@@ -106,6 +128,13 @@ partial class Listings
         var s=store.Current;
         await TaskQueue.Start(store,s.Get("guide.source.schedule.pretask")).WaitAsync(TimeSpan.FromMinutes(10),ct);
         using var buffer=new MemoryStream();
+        if(s.On("guide.source.type") && s.On("guide.safe.sources"))
+        {
+            using var merged=await Classic.SafeDownload(store.DataDirectory,s,ct);
+            if(!store.Current.On("guide.safe.sources"))throw new InvalidDataException("Guide source changed during refresh.");
+            Replace(merged,report,requireCurrent:true);
+            return;
+        }
         if(s.On("guide.source.type"))
         {
             var uri=Remote(s);
@@ -131,9 +160,10 @@ partial class Listings
             if(!State.Local(file)) throw new InvalidDataException("Choose a local file or folder.");
             if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(report:report); return; }
             MergeLocal(Snapshot(file),buffer);
+            if(s.On("guide.safe.file"))Classic.SafeProcessFile(store.DataDirectory,s,buffer,ct);
         }
         buffer.Position=0;
-        Replace(buffer,report);
+        Replace(buffer,report,requireCurrent:s.On("guide.safe.file"));
     }
     List<Show> ProcessShows(List<Show> shows)
     {
