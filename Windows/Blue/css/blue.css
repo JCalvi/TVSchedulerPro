@@ -543,7 +543,19 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
   .pageHeading:hover,section:hover{transform:none}
 }
 
-/* Daylight text panels stay white on hover. Keep the glass behind striped lists. */
-body:not(.blue):not(.dark) section:not(.pageHeading):not(:has(table, .pair)){
+/* Daylight panels. Keep the glass behind populated lists and the guide. */
+body:not(.blue):not(.dark) section:not(.pageHeading):not(:has(table, .pair)),
+body:not(.blue):not(.dark) :is(.dataList > .pad, .dataList > form, .pathHelp, .pageNote, .sourceHelp, .matchChoices),
+body.legacy:not(.blue):not(.dark) > center.formPage{
+  background-color:var(--paper)
+}
+
+/* Form layouts also use tables. Paint their rows, leaving column headings,
+   search results and data tables with their own colours. */
+body:not(.blue):not(.dark) :is(.taskOptionsTable, .themeSettingsTable, .pathHelp table,
+  .formPage .desktopTable:not(.epgSearchResults), .desktopList .formFields:not(.epgSearchResults),
+  .desktopList .leafTable:has(input[type=text], textarea):not(.epgSearchResults)) > tbody > tr,
+body:not(.blue):not(.dark) main td.emptyState,
+body:not(.blue):not(.dark) main .deviceTable > tbody > tr > td[colspan]:only-child{
   background-color:var(--paper)
 }
