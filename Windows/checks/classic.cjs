@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { setTimeout: wait } = require('node:timers/promises')
-const base = 'http://127.0.0.1:8421'
+const base = 'http://localhost:8420'
 const data = path.join(process.env.ProgramData, 'TV Scheduler Pro Windows')
 const out = path.resolve('classic-previews')
 const stamp = ms => new Date(ms).toISOString().slice(0,19).replace(/[-T:]/g,'')+' +0000'
@@ -21,6 +21,13 @@ async function verify(){
       if(await fetch(base).then(r=>r.ok).catch(()=>false))break
       await wait(500)
     }
+    for(const origin of ['http://127.0.0.1:8420','http://[::1]:8420',base])
+      assert.equal((await fetch(origin)).status,200,origin)
+    const rejected=await new Promise((resolve,reject)=>require('node:http').get(base,{headers:{Host:'invalid.example:8420'}},res=>{
+      res.resume()
+      resolve(res.statusCode)
+    }).on('error',reject))
+    assert.equal(rejected,403)
     const key = fs.readFileSync(path.join(data,'access.txt'),'utf8').trim()
     const seed = async (route,body)=>{
       const r=await fetch(base+'/'+route,{method:'POST',headers:{'X-TVSP':key,...(route==='rules'?{'Content-Type':'application/json'}:{})},body})

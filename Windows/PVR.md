@@ -6,7 +6,7 @@ The native Kodi client is maintained separately at https://github.com/JCalvi/pvr
 
 Use a spare machine or test outside recording hours. Back up the application and %ProgramData%\TV Scheduler Pro Windows. Install the standard [Windows installer](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml) containing the PVR backend, or follow the manual ZIP upgrade instructions in [README.md](README.md). Keep the old binaries for rollback and verify an ordinary TVSP recording before installing Kodi.
 
-Install the client matching your Kodi major version (21 or 22) from its independent build. Configure the access key and local port (8421 by default). Do not use other clients competing for the same hardware. See the client's README and TESTING.md.
+Install the client matching your Kodi major version (21 or 22) from its independent build. Configure the access key and local port (8420 by default). Do not use other clients competing for the same hardware. See the client's README and TESTING.md.
 
 ## API and capture
 

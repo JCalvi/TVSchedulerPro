@@ -30,7 +30,7 @@ function Confirm-Recorder {
     $svc = Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'"
     if ($svc.Description -ne 'Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi.') { throw 'Incorrect TVSPWindows description' }
     if ((Get-Service TVSPWindows).Status -ne 'Running') { throw 'Service did not start' }
-    $response=Invoke-WebRequest 'http://127.0.0.1:8421/' -NoProxy -TimeoutSec 10
+    $response=Invoke-WebRequest 'http://localhost:8420/' -NoProxy -TimeoutSec 10
     if ($response.StatusCode -ne 200) { throw 'Recorder unavailable' }
     $expected = "1.0.$env:GITHUB_RUN_NUMBER.0"
     $actual = (Get-Item "$app\TVSchedulerPro.exe").VersionInfo.FileVersion

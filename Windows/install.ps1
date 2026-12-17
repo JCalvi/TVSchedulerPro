@@ -28,4 +28,4 @@ if ($RecordingFolder) {
 }
 New-Service -Name TVSPWindows -BinaryPathName ('"'+$exe+'"') -DisplayName 'TV Scheduler Pro Windows' -Description 'Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi.' -StartupType Automatic
 Start-Service TVSPWindows
-Write-Host "Open http://127.0.0.1:8421 and use the key saved to $root\access.txt"
+Write-Host "Open http://localhost:8420 and use the key saved to $root\access.txt"

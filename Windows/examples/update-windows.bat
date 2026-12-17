@@ -12,7 +12,7 @@ set "LOG=%~dp0logs\update-windows.log"
  "$file=Get-Item -LiteralPath (Join-Path $env:TVSP_DIR 'xmltv.xml'); if (!$file.Length) {throw 'Empty xmltv.xml'};" ^
  "$key=(Get-Content -Raw -LiteralPath (Join-Path $env:ProgramData 'TV Scheduler Pro Windows\access.txt')).Trim();" ^
  "$h=@{'X-TVSP'=$key}; if ($env:TVSP_USER) { $h['X-TVSP-User']=[uri]::EscapeDataString($env:TVSP_USER); $h['X-TVSP-Password']=[uri]::EscapeDataString($env:TVSP_PASSWORD) };" ^
- "$url='http://127.0.0.1:8421/servlet/EpgDataRes?action=14&reload=1&rescan=1&email='+$env:TVSP_EMAIL;" ^
+ "$url='http://localhost:8420/servlet/EpgDataRes?action=14&reload=1&rescan=1&email='+$env:TVSP_EMAIL;" ^
  "$r=Invoke-WebRequest -UseBasicParsing -Method Post -Uri $url -Headers $h -MaximumRedirection 0 -TimeoutSec 900;" ^
  "if (!$r.Content.StartsWith('EPG Reload/Rescan Results')) {throw 'Unexpected response. Check the XMLTV source and the email settings.'}; $r.Content" ^
  "} catch { Write-Output $_.Exception.Message; exit 1 }" > "%LOG%" 2>&1

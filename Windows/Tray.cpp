@@ -19,7 +19,7 @@ namespace {
 constexpr wchar_t title[]=L"TV Scheduler Pro Windows";
 constexpr wchar_t prefs[]=L"Software\\TVSPWindows\\Tray";
 constexpr UINT callback=WM_APP+10;
-std::atomic<int> port{8421},active{-1},minutes{-1},failures{0};
+std::atomic<int> port{8420},active{-1},minutes{-1},failures{0};
 NOTIFYICONDATAW icon={};
 UINT restart;
 bool disableStartup=false,installed=false,keepAwake=false,block=false;
@@ -142,7 +142,7 @@ void save(const wchar_t* key,DWORD value) {
     RegSetKeyValueW(HKEY_CURRENT_USER,prefs,key,REG_DWORD,&value,sizeof(value));
 }
 void open(const wchar_t* page) {
-    auto url=L"http://127.0.0.1:"+std::to_wstring(port.load())+page;
+    auto url=L"http://localhost:"+std::to_wstring(port.load())+page;
     ShellExecuteW(nullptr,L"open",url.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
 }
 void show(HWND window,bool balloon=false) {

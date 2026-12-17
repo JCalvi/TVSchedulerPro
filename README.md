@@ -41,7 +41,7 @@ Sign in to GitHub to download workflow artifacts. These are development builds; 
 
 1. Download and extract the Windows installer artifact.
 2. Run `TVSchedulerPro-Setup-x64.exe` as an administrator.
-3. Open TV Scheduler Pro from the Windows tray or visit [http://127.0.0.1:8421/](http://127.0.0.1:8421/).
+3. Open TV Scheduler Pro from the Windows tray or visit [http://localhost:8420/](http://localhost:8420/).
 4. If prompted, use **Copy Access Key** from the tray menu.
 5. Under **Settings**, select your capture devices, scan or import channels, configure recording paths and set up your XMLTV guide source.
 6. Make a short test recording and verify playback.
@@ -52,9 +52,11 @@ The installer creates the automatic **TVSPWindows** service. The tray is optiona
 | --- | --- |
 | Application | `C:\Program Files\TVSP Windows` |
 | Settings and service data | `%ProgramData%\TV Scheduler Pro Windows` |
-| Local web interface | `http://127.0.0.1:8421/` |
+| Local web interface | `http://localhost:8420/` |
 
 ## Upgrading and restoring settings
+
+Stop the old TV Scheduler Pro service before installation to free port 8420. For guide and scheduling access from other devices see [optional LAN access](Windows/V299.md#optional-lan-access).
 
 Back up your application folder, ProgramData and recordings before upgrading. Install outside recording hours. The installer supports upgrades of an existing Windows edition; settings and recordings are retained.
 

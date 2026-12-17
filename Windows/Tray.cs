@@ -83,7 +83,7 @@ static class Tray
 
     static async Task Monitor(CancellationToken stop)
     {
-        int port=8421;
+        int port=8420;
         var folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
         StartPickers(port,folders.Token);
         while(!stop.IsCancellationRequested)

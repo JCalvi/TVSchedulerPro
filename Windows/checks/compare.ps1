@@ -21,7 +21,7 @@ function Measure-Startup([string]$folder) {
         while (!$proc.HasExited -and $clock.Elapsed.TotalSeconds -lt 20) {
             $line = $proc.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds(20)).GetAwaiter().GetResult()
             if ($line -match 'Now listening on') {
-                $r = Invoke-WebRequest http://127.0.0.1:8421/ -TimeoutSec 5 -NoProxy
+                $r = Invoke-WebRequest http://localhost:8420/ -TimeoutSec 5 -NoProxy
                 if ($r.StatusCode -eq 200) { return $clock.ElapsedMilliseconds }
             }
         }

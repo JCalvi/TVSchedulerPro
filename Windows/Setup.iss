@@ -173,7 +173,7 @@ begin
   if not Control('description TVSPWindows "Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi."') then
     RaiseException('Cannot update the TVSPWindows service description.');
   if not Control('start TVSPWindows') or not WaitState('Running') then
-    RaiseException('Cannot start TVSPWindows. Check port 8421 and the Windows event log.');
+    RaiseException('Cannot start TVSPWindows. Check the configured port (default 8420), stop the old TV Scheduler Pro service if it is using that port, and check the Windows event log.');
   RegWriteDWordValue(HKLM64, 'Software\TVSPWindows', 'RetainedProfile', 1);
   SetupDone := True;
 end;

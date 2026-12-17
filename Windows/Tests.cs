@@ -89,6 +89,30 @@ static class Tests
             if(!pass) throw new Exception("Failed: "+name);
             Console.WriteLine("Passed: "+name);
         }
+        static bool Connect(Listener listener,string peer,string host,bool https=false)
+        {
+            var ctx=new DefaultHttpContext();
+            ctx.Connection.RemoteIpAddress=System.Net.IPAddress.Parse(peer);
+            ctx.Request.Scheme=https?"https":"http";
+            ctx.Request.Host=new HostString(host);
+            return listener.Allows(ctx);
+        }
+        var localOnly=new Listener();
+        Check(localOnly.LocalPort==8420 && Connect(localOnly,"::1","LOCALHOST:8420") &&
+            !Connect(localOnly,"192.168.1.2","localhost:8420") && !Connect(localOnly,"127.0.0.1","example.org") &&
+            !Connect(localOnly,"192.168.1.2","192.168.1.10",true),"local loopback and Host policy");
+        var lanPolicy=new Listener(Address:"192.168.1.10",Clients:["192.168.1.0/24","10.0.0.2"]);
+        Check(Connect(lanPolicy,"192.168.1.254",lanPolicy.Address,true) && Connect(lanPolicy,"10.0.0.2",lanPolicy.Address,true)
+            && !Connect(lanPolicy,"192.168.2.1",lanPolicy.Address,true) && !Connect(lanPolicy,"10.0.0.20",lanPolicy.Address,true)
+            && !Connect(lanPolicy,"192.168.1.2","localhost",true) && !Connect(lanPolicy,"192.168.1.2",lanPolicy.Address)
+            && !Listener.RemotePage("/api/pvr/v1/channels") && !Listener.RemotePage("/servlet/SystemDataRes"),"LAN subnet, address and route restrictions");
+        var homeLan=new Listener(Address:lanPolicy.Address,Clients:["192.168."]);
+        Check(Connect(homeLan,"192.168.250.3",homeLan.Address,true) && !Connect(homeLan,"192.169.0.1",homeLan.Address,true),"home subnet shorthand");
+        foreach(var invalid in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*","10.0.0.0/33"})
+        {
+            try { _=new Listener(Address:lanPolicy.Address,Clients:[invalid]); Check(false,"invalid LAN rule accepted"); }
+            catch(InvalidDataException) {}
+        }
         // Synthetic Java serialization stream with one HashMap entry and two Date blocks.
         var bytes=Convert.FromHexString("aced0005737200116a6176612e7574696c2e486173684d61700000000000000000030000787077080000001000000001740001317372000c5363686564756c654974656d000000000000000002000549000573746174654c00076368616e6e656c7400124c6a6176612f6c616e672f537472696e673b4c000866696c654e616d657400124c6a6176612f6c616e672f537472696e673b4c0009737461727454696d657400104c6a6176612f7574696c2f446174653b4c000873746f7054696d657400104c6a6176612f7574696c2f446174653b7870000000007400034142437400044e6577737372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000000f4240787372000e6a6176612e7574696c2e4461746500000000000000000300007870770800000000002ab9807878");
         var request=new DefaultHttpContext().Request;

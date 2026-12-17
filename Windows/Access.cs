@@ -3,8 +3,22 @@ using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
 
 // Only the administrator can edit network policy. It never travels in a web backup.
-sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null)
+sealed record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null)
 {
+    readonly System.Net.IPNetwork[] allowed=Address=="" ? [] : (Clients??[]).Select(ClientNetwork).ToArray();
+
+    static System.Net.IPNetwork ClientNetwork(string? value)
+    {
+        var entry=value?.Trim()??"";
+        if(entry=="192.168.") entry="192.168.0.0/16";
+        if(!entry.Contains('/')) entry+="/32";
+        if(!System.Net.IPNetwork.TryParse(entry,out var network) || network.PrefixLength==0 ||
+            network.BaseAddress.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork ||
+            entry!=$"{network.BaseAddress}/{network.PrefixLength}")
+            throw new InvalidDataException("Clients must contain individual IPv4 addresses or IPv4 network prefixes such as 192.168.1.0/24.");
+        return network;
+    }
+
     public static Listener Load()
     {
         string file=Path.Combine(Store.Root,"listener.json");
@@ -13,12 +27,12 @@ sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string
     public void Bind(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions options)
     {
         if(LocalPort is <1 or >65535) throw new InvalidDataException("Invalid local port.");
-        options.Listen(IPAddress.Loopback,LocalPort);
+        options.ListenLocalhost(LocalPort);
         if(Address=="")return;
         var ip=IPAddress.Parse(Address);
         if(ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(IPAddress.Any)||IPAddress.IsLoopback(ip)
-            ||Port is <1 or >65535||Clients==null||Clients.Length==0||Clients.Any(c=>!IPAddress.TryParse(c,out _)))
-            throw new InvalidDataException("Set a specific IPv4 address, port and client IP list.");
+            ||Port is <1 or >65535||allowed.Length==0 || Address!=ip.ToString())
+            throw new InvalidDataException("Set a specific IPv4 address, port and client IP or subnet list.");
         using var store=new X509Store(StoreName.My,StoreLocation.LocalMachine);
         store.Open(OpenFlags.ReadOnly);
         var cert=store.Certificates.Find(X509FindType.FindByThumbprint,Thumbprint,true).OfType<X509Certificate2>()
@@ -28,8 +42,14 @@ sealed record Listener(int LocalPort=8421,string Address="",int Port=8443,string
     public bool Allows(HttpContext ctx)
     {
         var req=ctx.Request;
-        if(!req.IsHttps)return req.Host.Host=="127.0.0.1";
-        return req.Host.Host==Address && Clients?.Contains(ctx.Connection.RemoteIpAddress?.ToString())==true;
+        var peer=ctx.Connection.RemoteIpAddress;
+        if(peer==null)return false;
+        if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
+        var host=req.Host.Host;
+        if(!req.IsHttps)
+            return IPAddress.IsLoopback(peer) && (host.Equals("localhost",StringComparison.OrdinalIgnoreCase)
+                || host is "127.0.0.1" or "[::1]");
+        return Address!="" && host==Address && allowed.Any(network=>network.Contains(peer));
     }
     public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
