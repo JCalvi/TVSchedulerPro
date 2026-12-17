@@ -953,6 +953,8 @@ async function verify(){
       require('node:https').get('https://'+host+':18443'+route,{
         ca:cert.toString(),agent:false,family:4,
         lookup:(_name,_options,done)=>done(null,localIp,4),
+        // Keep TLS authenticated to the recorder while testing the HTTP Host check.
+        servername:override?machine:undefined,
         headers:override?{Host:override}:{}
       },res=>{
         res.resume()
