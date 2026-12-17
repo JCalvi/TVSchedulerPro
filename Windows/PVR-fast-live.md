@@ -27,3 +27,13 @@ and Run durations with Kodi Creating InputStream to Creating Demuxer. Check for
 wrong-channel flashes, rapid changes, timeout fallback, lease expiry, signal loss
 and a test recording before relying on this preview. Restore the prior Windows
 package as a unit to roll back.
+
+## PID rescan preview (0.1.4)
+
+On Channel List, Re-Scan A/V PIDs starts immediately. The progress indicator counts
+configured frequencies and shows time spent on the current one. Stop finishes the
+current frequency. Review changed rows and choose Apply selected changes to save.
+Closing the dialog leaves the channel list unchanged. Unmatched or incomplete
+services are skipped. The scan matches frequency, bandwidth and service ID, so
+custom names, guide mappings and capture modes are preserved. Use Auto-Scan
+separately to add new services. Updated PIDs apply to future captures and live opens.

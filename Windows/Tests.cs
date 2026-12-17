@@ -35,6 +35,21 @@ static class Tests
             <stream><id>650</id><type>1</type></stream></item>
             """),226500,7);
         Check(scan==channel && channel.Mode==-1,"legacy XML and scan agree");
+        var gem=new Channel("9 Gem",191625,7,1076,521,740,2,-1);
+        var broadcast=gem with {Name="9GemHD Melbourne",Video=512,Audio=710,Mode=2};
+        var otherGem=broadcast with {ProgramId=1078,Video=600};
+        var updatedGem=Classic.PidMatch(gem,[otherGem,broadcast]);
+        Check(updatedGem==(gem with {Video=512,Audio=710}),"PID rescan matches tuning and service, preserves name and mode");
+        Check(Classic.PidMatch(gem,[otherGem])==null&&Classic.PidMatch(gem,[broadcast,broadcast])==null&&
+            Classic.PidMatch(gem,[broadcast with {Audio=-1}])==null&&Classic.PidMatch(gem,[broadcast with {Frequency=177500}])==null,
+            "PID rescan skips missing, ambiguous, incomplete and wrong-frequency results");
+        var gemState=new State {Channels={{gem.Name,gem}},Mapping={{"guide",gem.Name}}};
+        var updates=new[]{Classic.PidChange(gem,updatedGem!)};
+        var applied=Classic.ApplyPids(gemState,updates);
+        Check(applied.Channels.Count==1&&applied.Channels[gem.Name]==updatedGem&&applied.Mapping["guide"]==gem.Name,"PID update preserves mapping");
+        bool staleRejected=false;
+        try {Classic.ApplyPids(applied,updates);} catch(InvalidDataException){staleRejected=true;}
+        Check(staleRejected,"stale PID changes rejected");
         var now=DateTimeOffset.Parse("2026-12-15T07:00:00Z");
         var state=new State {Channels={{"ABC",channel}}, Rules=[new("ABC","News",2,10)]};
         var guide=Import.Guide(XElement.Parse("""

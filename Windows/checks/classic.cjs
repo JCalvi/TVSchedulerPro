@@ -190,6 +190,26 @@ async function verify(){
       assert.ok(await rightAligned(footer),url+' transfer links must be right aligned')
       assert.ok(await footer.locator('a').first().evaluate(e=>getComputedStyle(e).borderTopWidth==='0px'))
     }
+    // A shared multiplex is scanned once. No physical tuner is required here.
+    await page.goto(base+'/servlet/ChannelDataRes')
+    {
+      const scanUrl=base+'/servlet/ChannelDataRes?action=08'
+      let requests=0
+      await page.route(scanUrl,async route=>{
+        requests++
+        assert.equal(route.request().method(),'POST')
+        assert.equal(route.request().postData(),'freq=226500&band=7')
+        await route.fulfill({contentType:'application/xml',body:'<results><row name="ABC TV" service="1" before="512 / 650" after="512 / 651" change="test"/></results>'})
+      })
+      await page.locator('a[href$="ChannelDataRes?action=08"]').click()
+      await page.locator('#pidApply:enabled').waitFor()
+      assert.equal(requests,1)
+      assert.match(await page.locator('#pidStatus').innerText(),/1 of 1 frequencies/)
+      await page.locator('#pidRows input').uncheck()
+      assert.ok(await page.locator('#pidApply').isDisabled())
+      await page.locator('#pidDone').click()
+      await page.unroute(scanUrl)
+    }
     await page.goto(sys+'45')
     assert.equal(await page.getByText('Settings and Options Backup',{exact:true}).count(),0)
     for(const url of [sys+'02',epg+'16',epg+'22']){
