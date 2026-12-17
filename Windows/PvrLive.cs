@@ -199,6 +199,7 @@ partial class Recorder
             var filter=startup?.Filter??new LiveProgramme(s.Channel,s.Reject);
             var timing=new LiveTiming();
             bool reported=false;
+            string? lastOverride=null;
             var input=new byte[64*1024];
             long progress=Environment.TickCount64;
             ctx.Response.ContentType="video/mp2t";
@@ -210,6 +211,13 @@ partial class Recorder
                 {
                     var output=startup?.Bytes??filter.Filter(input.AsSpan(0,count));
                     startup=s.Startup=null;
+                    if(filter.PidOverride!=lastOverride)
+                    {
+                        lastOverride=filter.PidOverride;
+                        if(lastOverride!=null)
+                            log.LogInformation("PVR live {Channel} service {Service}: using PMT {Pids} instead of saved video {Video}, audio {Audio}",
+                                s.Channel.Name,filter.SelectedService,lastOverride,s.Channel.Video,s.Channel.Audio);
+                    }
                     if(!reported)
                     {
                         timing.Observe(filter,elapsed.ElapsedMilliseconds);

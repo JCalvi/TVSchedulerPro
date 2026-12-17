@@ -170,6 +170,8 @@ begin
       '\"" start= auto DisplayName= "{#Name}"');
     if not Created then RaiseException('Cannot install the Windows recorder service.');
   end;
+  if not Control('description TVSPWindows "Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi."') then
+    RaiseException('Cannot update the TVSPWindows service description.');
   if not Control('start TVSPWindows') or not WaitState('Running') then
     RaiseException('Cannot start TVSPWindows. Check port 8421 and the Windows event log.');
   RegWriteDWordValue(HKLM64, 'Software\TVSPWindows', 'RetainedProfile', 1);

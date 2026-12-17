@@ -2,13 +2,17 @@ using System.Buffers.Binary;
 
 // Passive PAT/PMT parsing from the full multiplex. No DirectShow consumer,
 // no serial table requests. Emit only one service, with a rebuilt PAT.
-// Programme IDs from legacy scans can be stale: verify configured AV PIDs.
+// Prefer the advertised service. Legacy PID aliases require a complete PAT without it.
 sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
 {
     const int Packet=188;
     readonly Dictionary<int,int> services=new();
     readonly Dictionary<int,Psi> tables=new(){{0,new()}};
     readonly HashSet<int> selectedPids=new();
+    readonly HashSet<int> media=new();
+    readonly HashSet<int> patSections=new();
+    int lastSection=-1;
+    public string? PidOverride {get;private set;}
     byte[] tail=[];
     byte[]? pat,pmt;
     int selected=-1,selectedPmt=-1,transport,patVersion,patCc,pmtCc;
@@ -54,8 +58,8 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         }
         if(selected>=0&&selectedPids.Contains(pid))
         {
-            if((packet[3]&0x10)!=0&&(pid==channel.Video||pid==channel.Audio||
-                (channel.Video<=0&&channel.Audio<=0)))Payload=true;
+            if(media.Contains(pid)&&(packet[3]&0x10)!=0&&
+                ((packet[3]&0x20)==0||packet[4]<183))Payload=true;
             output.Write(packet);
         }
     }
@@ -65,8 +69,18 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         int incoming=(s[3]<<8)|s[4];
         if(incoming==rejectTransport)return;
         if(Transport>=0&&Transport!=incoming)throw new IOException("Unexpected transport change");
+        if(s[6]>s[7]||(s.Length-12)%4!=0)return;
         Transport=transport=incoming;
-        patVersion=s[5]&0x3e;
+        int version=s[5]&0x3e;
+        if(version!=patVersion||lastSection!=s[7])
+        {
+            services.Clear();
+            patSections.Clear();
+            foreach(var key in tables.Keys.Where(k=>k!=0).ToArray())tables.Remove(key);
+            lastSection=s[7];
+            patVersion=version;
+        }
+        patSections.Add(s[6]);
         for(int i=8;i+4<=s.Length-4;i+=4)
         {
             int service=(s[i]<<8)|s[i+1],pid=((s[i+2]&31)<<8)|s[i+3];
@@ -76,35 +90,71 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         }
         if(selected>=0)
         {
-            if(services.TryGetValue(selected,out var pid)&&pid!=selectedPmt)
-            {selected=-1;selectedPmt=-1;selectedPids.Clear();pat=pmt=null;return;}
+            bool present=services.TryGetValue(selected,out var pid);
+            if((present&&pid!=selectedPmt)||(!present&&patSections.Count==lastSection+1)||
+                (selected!=channel.ProgramId&&services.ContainsKey(channel.ProgramId)))
+            {
+                selected=selectedPmt=-1;
+                selectedPids.Clear();media.Clear();Payload=false;PidOverride=null;pat=pmt=null;
+                return;
+            }
+            if(!present)return;
             pat=MakePat(transport,patVersion,selected,selectedPmt);
             WriteSection(output,0,pat,ref patCc);
             if(pmt!=null)WriteSection(output,selectedPmt,pmt,ref pmtCc);
         }
+    }
+    // DVB AC-3 and enhanced AC-3 commonly use private PES with an audio descriptor.
+    static bool PrivateAudio(ReadOnlySpan<byte> descriptors)
+    {
+        while(descriptors.Length>=2)
+        {
+            int size=2+descriptors[1];
+            if(size>descriptors.Length)return false;
+            if(descriptors[0] is 0x6a or 0x7a or 0x7b or 0x7c)return true;
+            descriptors=descriptors[size..];
+        }
+        return false;
     }
     void ReadPmt(int pid,byte[] s,MemoryStream output)
     {
         if(s.Length<16||s[0]!=2||!Valid(s)||(s[5]&1)==0||s[6]!=0||s[7]!=0)return;
         int service=(s[3]<<8)|s[4];
         if(!services.TryGetValue(service,out var advertised)||advertised!=pid)return;
+        if(selected>=0&&service!=selected)return;
+        bool exact=service==channel.ProgramId;
+        if(!exact&&(services.ContainsKey(channel.ProgramId)||patSections.Count!=lastSection+1))return;
+        if(pmt!=null&&selectedPmt==pid&&s.AsSpan().SequenceEqual(pmt))
+        {
+            WriteSection(output,pid,s,ref pmtCc);
+            return;
+        }
         int pcr=((s[8]&31)<<8)|s[9],info=((s[10]&15)<<8)|s[11];
         int i=12+info,end=s.Length-4;
         if(i>end)return;
         var streams=new HashSet<int>();
+        var video=new HashSet<int>();
+        var audio=new HashSet<int>();
         while(i+5<=end)
         {
             int elementary=((s[i+1]&31)<<8)|s[i+2],size=((s[i+3]&15)<<8)|s[i+4];
-            if(i+5+size>end)return;
+            if(i+5+size>end||elementary<16||elementary>=8191||tables.ContainsKey(elementary))return;
+            int type=s[i];
+            if(type is 1 or 2 or 0x10 or 0x1b or 0x24 or 0x42)video.Add(elementary);
+            else if(type is 3 or 4 or 0x0f or 0x11 or 0x81 or 0x87||
+                (type==6&&PrivateAudio(s.AsSpan(i+5,size))))audio.Add(elementary);
             streams.Add(elementary);i+=5+size;
         }
         if(i!=end||streams.Count==0)return;
         bool configured=channel.Video>0||channel.Audio>0;
-        bool av=(!configured||((channel.Video<=0||streams.Contains(channel.Video))&&(channel.Audio<=0||streams.Contains(channel.Audio))));
-        // If the configured service is an alias, the real programme can be
-        // found by its AV PIDs. Never switch to another programme mid-stream.
-        if(selected>=0&&service!=selected)return;
-        if(!av||(!configured&&service!=channel.ProgramId))return;
+        bool match=(channel.Video<=0||video.Contains(channel.Video))&&
+                   (channel.Audio<=0||audio.Contains(channel.Audio));
+        if(!exact&&(!configured||!match))return;
+        if(video.Count+audio.Count==0)return;
+        // Preserve the entire PMT and all tracks. Only media payload proves readiness.
+        media.Clear();media.UnionWith(video);media.UnionWith(audio);
+        Payload=false;
+        PidOverride=match?null:$"video [{string.Join(",",video)}], audio [{string.Join(",",audio)}]";
         bool first=selected<0;
         selected=service;selectedPmt=pid;
         selectedPids.Clear();selectedPids.UnionWith(streams);

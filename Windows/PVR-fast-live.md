@@ -37,3 +37,16 @@ Closing the dialog leaves the channel list unchanged. Unmatched or incomplete
 services are skipped. The scan matches frequency, bandwidth and service ID, so
 custom names, guide mappings and capture modes are preserved. Use Auto-Scan
 separately to add new services. Updated PIDs apply to future captures and live opens.
+
+## Live PMT selection
+
+Live TV uses the current broadcast programme map for the configured service ID.
+If saved PIDs differ, the service logs the broadcast and saved values. Retune
+readiness requires a media packet, excluding PCR-only and teletext packets.
+Kodi receives the programme's tracks, including alternate audio. If the complete
+PAT lacks the saved service ID, legacy matching by configured audio/video PIDs
+is still available. When both identifiers disagree, the advertised service ID
+takes priority. Check the service ID if a broadcaster has reassigned a channel.
+
+This does not edit the channel list or change scheduled recording selection.
+Use Re-Scan A/V PIDs and apply the reviewed changes to update recording settings.

@@ -27,6 +27,8 @@ function Invoke-SetupTest([string]$binary,[string]$step) {
     }
 }
 function Confirm-Recorder {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'"
+    if ($svc.Description -ne 'Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi.') { throw 'Incorrect TVSPWindows description' }
     if ((Get-Service TVSPWindows).Status -ne 'Running') { throw 'Service did not start' }
     $response=Invoke-WebRequest 'http://127.0.0.1:8421/' -NoProxy -TimeoutSec 10
     if ($response.StatusCode -ne 200) { throw 'Recorder unavailable' }
@@ -39,6 +41,8 @@ Invoke-SetupTest $setup 'install'
 Confirm-Recorder
 $key=(Get-FileHash "$root\access.txt").Hash
 Set-Content "$root\keep.txt" 'fixture'
+sc.exe description TVSPWindows "Old description"
+if ($LASTEXITCODE) { throw 'Cannot prepare upgrade description test' }
 Invoke-SetupTest $setup 'upgrade'
 Confirm-Recorder
 if ((Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Upgrade changed key' }

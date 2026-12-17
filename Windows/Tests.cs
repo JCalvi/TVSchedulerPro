@@ -2,6 +2,60 @@ using System.Xml.Linq;
 
 static class Tests
 {
+    static void TestLivePmt(Channel gem,Action<bool,string> check)
+    {
+        // Same service and PID changes as the Melbourne 9 Gem capture.
+        static byte[] Section(byte[] data)
+        {
+            data[2]=(byte)(data.Length-3);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(data.Length-4),LiveProgramme.Crc(data.AsSpan(0,data.Length-4)));
+            return data;
+        }
+        static byte[] Packet(int pid)
+        {
+            var data=new byte[188];
+            data[0]=0x47;data[1]=(byte)(pid>>8);data[2]=(byte)pid;data[3]=0x10;
+            return data;
+        }
+        byte[] table=Section([2,0xb0,0,4,0x34,0xc1,0,0,0xe0,128,0xf0,0,
+            0x1b,0xe2,0,0xf0,0,6,0xe2,198,0xf0,3,0x6a,1,0,6,0xe2,64,0xf0,2,0x56,0,0,0,0,0]);
+        int cc=0;
+        using var data=new MemoryStream();
+        LiveProgramme.WriteSection(data,0,LiveProgramme.MakePat(9,0,1076,260),ref cc);
+        LiveProgramme.WriteSection(data,260,table,ref cc);
+        data.Write(Packet(521));data.Write(Packet(740));data.Write(Packet(128));data.Write(Packet(576));
+        var filter=new LiveProgramme(gem,7);
+        check(filter.Filter(data.ToArray()).Length==4*188&&!filter.Payload&&filter.PidOverride!=null,
+            "stale PIDs excluded, PCR and teletext do not signal live readiness");
+        check(filter.Filter(Packet(710)).Length==188&&filter.Payload&&filter.Filter(Packet(512)).Length==188&&
+            filter.SelectedService==1076&&gem.Video==521&&gem.Audio==740,"9 Gem live PMT override including private AC3, saved values unchanged");
+        using var update=new MemoryStream();
+        table[5]=0xc3;table[14]=1;
+        LiveProgramme.WriteSection(update,260,Section(table),ref cc);
+        filter.Filter(update.ToArray());
+        check(filter.Filter(Packet(512)).Length==0&&filter.Filter(Packet(513)).Length==188&&filter.Payload,"track PMT changes during playback");
+        var corrupt=data.ToArray();corrupt[188+5+13]^=1;
+        check(new LiveProgramme(gem).Filter(corrupt).Length==0,"corrupt PMT cannot override saved PIDs");
+        var radio=Section([2,0xb0,0,4,0x34,0xc1,0,0,0xe2,198,0xf0,0,3,0xe2,198,0xf0,0,0,0,0,0]);
+        using var sound=new MemoryStream();
+        LiveProgramme.WriteSection(sound,0,LiveProgramme.MakePat(9,0,1076,260),ref cc);
+        LiveProgramme.WriteSection(sound,260,radio,ref cc);
+        sound.Write(Packet(710));
+        var audioOnly=new LiveProgramme(gem with {Video=-1});
+        check(audioOnly.Filter(sound.ToArray()).Length==3*188&&audioOnly.Payload,"audio-only PMT fallback");
+        using var competing=new MemoryStream();
+        var pat=Section([0,0xb0,0,0,9,0xc1,0,0,4,0x34,0xe1,4,4,0x36,0xe1,6,0,0,0,0]);
+        LiveProgramme.WriteSection(competing,0,pat,ref cc);
+        var alias=(byte[])table.Clone();alias[4]=0x36;alias[14]=9;alias[19]=228;
+        LiveProgramme.WriteSection(competing,262,Section(alias),ref cc);
+        competing.Write(Packet(521));
+        LiveProgramme.WriteSection(competing,260,table,ref cc);
+        competing.Write(Packet(513));
+        var exact=new LiveProgramme(gem);
+        check(exact.Filter(competing.ToArray()).Length==3*188&&exact.SelectedService==1076&&exact.Payload,
+            "advertised service wins even when another PMT matches both old PIDs first");
+    }
+
     public static void Run()
     {
         static void Check(bool pass,string name)
@@ -126,6 +180,7 @@ static class Tests
         Check(retune.Filter(nextMux.ToArray()).Length==3*188&&retune.Payload&&retune.Transport==2,"accept fresh transport after retune");
         var invalid=new LiveProgramme(liveChannel with {Video=515});
         Check(invalid.Filter(raw).Length==0,"live rejects wrong programme PIDs");
+        TestLivePmt(gem,Check);
         var temp=Directory.CreateTempSubdirectory();
         try
         {
