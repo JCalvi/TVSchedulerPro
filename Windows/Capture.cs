@@ -36,7 +36,14 @@ sealed class Graph : IAsyncDisposable
         }
         finally { if (!p.HasExited) p.Kill(true); }
     }
-    public static async Task<Graph> Start(string name,CancellationToken ct,params object[] args)
+    readonly TaskCompletionSource<bool> ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public async Task WaitReady(CancellationToken ct)
+    {
+        if(!await ready.Task.WaitAsync(ct))throw new IOException("Producer failed signal validation");
+    }
+    public static Task<Graph> Start(string name,CancellationToken ct,params object[] args)=>StartCore(name,ct,false,args);
+    public static Task<Graph> StartLiveProducer(CancellationToken ct,params object[] args)=>StartCore("StreamProducer",ct,true,args);
+    static async Task<Graph> StartCore(string name,CancellationToken ct,bool early,params object[] args)
     {
         var g=new Graph(Launch(name,args));
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -48,7 +55,8 @@ sealed class Graph : IAsyncDisposable
                 line=line.Trim();
                 if(line.StartsWith("STOP_EVENT:")) g.stop=line[11..].Trim();
                 if(line.StartsWith("SHARE_NAME:")) g.Share=line[11..].Trim();
-                if(line=="GRAPH_RUNNING" && g.stop!="" && (name!="StreamProducer" || g.Share!=""))
+                if(line=="GRAPH_RUNNING")g.ready.TrySetResult(true);
+                if((line=="GRAPH_RUNNING" || (early&&line=="LIVE_DATA_START")) && g.stop!="" && (name!="StreamProducer" || g.Share!=""))
                 {
                     g.drain=g.Drain();
                     return g;
@@ -61,12 +69,17 @@ sealed class Graph : IAsyncDisposable
     Task drain=Task.CompletedTask;
     async Task Drain()
     {
+        try
+        {
         while(await process.StandardOutput.ReadLineAsync() is string line)
         {
+            if(line.Trim()=="GRAPH_RUNNING")ready.TrySetResult(true);
             if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:"))) CaptureHistory.Write(id,line);
             if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
             else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
         }
+        }
+        finally {ready.TrySetResult(false);}
     }
     public async ValueTask DisposeAsync()
     {
@@ -144,6 +157,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         await access.WaitAsync();
         try
         {
+            if(Free()==null)await DropWarmLocked();
             var tuner=Free() ?? throw new InvalidDataException("No free tuner");
             var items=await Graph.Query("scan",frequency,bandwidth,tuner);
             return items.Select(e=>Import.Scan(e,frequency,bandwidth)).ToArray();
@@ -154,7 +168,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     async Task ReleaseUnused()
     {
         foreach(var pair in feeds.ToArray())
-            if(!active.Values.Any(s=>s.Feed==pair.Value)&&live?.Feed!=pair.Value)
+            if(!active.Values.Any(s=>s.Feed==pair.Value)&&live?.Feed!=pair.Value&&warmFeed!=pair.Value)
             {
                 feeds.Remove(pair.Key);
                 await pair.Value.Producer.DisposeAsync();
@@ -166,6 +180,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         var c=config.Channels[j.Show.Channel];
         if(!feeds.TryGetValue(c.Mux,out var feed))
         {
+            if(Free()==null)await DropWarmLocked();
             var tuner=Free();
             if(tuner==null && live!=null && !active.Values.Any(s=>s.Feed==live.Feed))
             {
@@ -180,6 +195,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             var producer=await Graph.Start("StreamProducer",ct,c.Frequency,c.Bandwidth,tuner);
             feeds[c.Mux]=feed=new(tuner,producer);
         }
+        await feed.Producer.WaitReady(ct);
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
@@ -299,6 +315,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             {
                 shuttingDown=true;
                 await StopLiveLocked();
+                await DropWarmLocked();
                 await Task.WhenAll(active.Values.Select(s=>s.Consumer.DisposeAsync().AsTask()));
                 await Task.WhenAll(feeds.Values.Select(f=>f.Producer.DisposeAsync().AsTask()));
             }

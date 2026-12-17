@@ -1,0 +1,7 @@
+# Fast live preview
+
+This experimental branch replaces the temporary-file live path with a read-only view of the existing 50 MiB producer RAM ring. The scheduled recording consumer and original signal-validation gate are retained. Live can begin on the early producer marker once valid PAT/PMT and matching AV packets arrive, while the normal producer signal check runs in parallel. A recording sharing a live-created producer still waits for the original GRAPH_RUNNING marker.
+
+The live path selects a single programme, verifies its configured video/audio PIDs (including legacy service aliases), emits a single-service PAT with MPEG CRC and the corresponding PMT, and passes only its elementary/PCR PIDs. No StreamConsumer, FileWriter or disk file is opened for viewing. A disconnected working stream leaves a short 12-second warm lease for same-multiplex channel surfing; scanning and recording can reclaim it. Different multiplexes still rebuild the producer. The HTTP API and Kodi add-on are unchanged.
+
+The existing ring is a transport buffer, not yet user-seekable timeshift. Future work: persistent retune, a larger per-service ring with indexed timestamps and Kodi pause/seek APIs. The preview should be tested with the existing 0.1.1 add-on, including repeated same-frequency changes, cross-frequency changes, radio, signal loss and recordings starting during live viewing. Check the service event log for first TS bytes timings and Kodi for first decoded frame. Do not rely on preview for important recordings.

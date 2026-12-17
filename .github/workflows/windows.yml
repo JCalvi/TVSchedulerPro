@@ -1,7 +1,7 @@
 name: Windows recorder
 on:
   push:
-    branches: [main, native-windows]
+    branches: [main, native-windows, fast-live-preview]
   workflow_dispatch:
 permissions:
   contents: read

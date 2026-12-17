@@ -984,6 +984,10 @@ HRESULT CDataProducer::runGraph()
 	// at this point the graph should be running and
 	// data should be flowing
 
+	// Live viewers may consume validated PAT/PMT and TS bytes immediately.
+	// Scheduled recordings still wait for GRAPH_RUNNING after signal checks.
+	printf("LIVE_DATA_START\r\n");
+	fflush(stdout);
 	// wait for 2 sec before we do anything
 	Sleep(2000);
 
