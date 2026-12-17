@@ -48,5 +48,17 @@ PAT lacks the saved service ID, legacy matching by configured audio/video PIDs
 is still available. When both identifiers disagree, the advertised service ID
 takes priority. Check the service ID if a broadcaster has reassigned a channel.
 
-This does not edit the channel list or change scheduled recording selection.
-Use Re-Scan A/V PIDs and apply the reviewed changes to update recording settings.
+## Recording startup
+
+TS-Mux, DVR-MS and CyberLink recordings check the current tables on the
+signal-validated producer before starting the consumer. The probe reads the
+existing RAM ring for up to two seconds. It prefers the configured service and
+retains valid track choices. A missing service can only be replaced by one
+unambiguous match for all configured PIDs after checking the full PAT and PMTs.
+The consumer verifies the resolved tracks against the same service. Unverified
+starts use the normal recording failure and retry policy. Full TS bypasses this
+check. Capture history notes overrides. Recordings keep their initial mapping
+until stopped. Codec support still depends on the selected capture mode.
+
+Neither live viewing nor recording changes saved channel data. Re-Scan A/V
+PIDs and Apply selected changes update the saved values explicitly.

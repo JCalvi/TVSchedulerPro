@@ -194,6 +194,18 @@ async function verify(){
     await page.goto(base+'/servlet/ChannelDataRes')
     {
       const scanUrl=base+'/servlet/ChannelDataRes?action=08'
+      await page.mouse.move(1,1)
+      const dataRows=page.locator('tr:has(>td.channelInfo)')
+      const colour=row=>row.evaluate(el=>getComputedStyle(el).backgroundColor)
+      const initial=[await colour(dataRows.nth(0)),await colour(dataRows.nth(1))]
+      assert.notEqual(initial[0],initial[1])
+      for(const index of [0,1]){
+        const row=dataRows.nth(index)
+        await row.hover()
+        assert.equal(await colour(row),'rgb(255, 232, 163)')
+        await page.mouse.move(1,1)
+        assert.equal(await colour(row),initial[index])
+      }
       let requests=0
       await page.route(scanUrl,async route=>{
         requests++

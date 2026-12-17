@@ -555,9 +555,6 @@ body:not(.blue):not(.dark) :is(main table, .leafTable) > tbody > tr:nth-child(ev
 body:not(.blue):not(.dark) .pair:nth-child(even of .pair:not(.labels)){
   background-color:var(--stripe)
 }
-body:not(.blue):not(.dark) :is(main table, .leafTable) > tbody > tr:hover{
-  background-color:var(--hover)
-}
 body:not(.blue):not(.dark) .leafTable > tbody > tr > td:is(.systemdata, .rowLow, .rowHi){
   background-color:transparent
 }
@@ -589,3 +586,9 @@ body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submi
   color:white
 }
 body.legacy:not(.blue):not(.dark) .desktopList:has(#textSearch) input[type=submit]:hover{background:#1645ae}
+
+/* A single highlight over both Daylight stripes, separate from control hover. */
+body:not(.blue):not(.dark) :is(main table, .leafTable, #pidScan table) > tbody > tr:hover:not(:has(> th, > .itemheading, > .systemheading, > .groupLabel, table)):not(.formFields > tbody > tr, .taskOptionsTable > tbody > tr, .themeSettingsTable > tbody > tr, table.epgSearchResults > tbody > tr:first-child),
+body:not(.blue):not(.dark) .pair:not(.labels):hover{
+  background-color:#ffe8a3
+}

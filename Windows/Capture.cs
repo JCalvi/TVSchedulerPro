@@ -191,6 +191,24 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 await pair.Value.Producer.DisposeAsync();
             }
     }
+    static async Task<Channel> RecordingChannel(Graph producer,Channel saved,CancellationToken ct)
+    {
+        if(saved.Mode==0)return saved; // Full transport capture is unfiltered.
+        using var ring=new LiveRing(producer.Share);
+        var probe=new LiveProgramme(saved,recording:true);
+        var input=new byte[64*1024];
+        long deadline=Environment.TickCount64+2000;
+        do
+        {
+            ct.ThrowIfCancellationRequested();
+            int count=ring.Read(input);
+            if(count==0){await Task.Delay(10,ct);continue;}
+            probe.Filter(input.AsSpan(0,count));
+            if(probe.RecordingSelection() is {} selected)return selected;
+        }while(Environment.TickCount64<deadline&&!producer.Exited);
+        throw new IOException($"No verified PMT for {saved.Name} (service {saved.ProgramId}). Check signal and channel settings.");
+    }
+
     async Task Start(Job j,CancellationToken ct)
     {
         var config=store.Current;
@@ -222,6 +240,11 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
+        var saved=c;
+        c=await RecordingChannel(feed.Producer,saved,ct);
+        if(!store.Current.Jobs.Any(x=>x.Id==j.Id&&x.Pending&&x.End>DateTimeOffset.UtcNow))return;
+        if(c!=saved)
+            CaptureHistory.Write(j.Id,$"PMT override {saved.Name}: service {saved.ProgramId} -> {c.ProgramId}, video {saved.Video} -> {c.Video}, audio {saved.Audio}/{saved.AudioType} -> {c.Audio}/{c.AudioType}");
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
         var path=config.RecordingPath(store,j,ext);
         Graph consumer;

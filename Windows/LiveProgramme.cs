@@ -3,13 +3,24 @@ using System.Buffers.Binary;
 // Passive PAT/PMT parsing from the full multiplex. No DirectShow consumer,
 // no serial table requests. Emit only one service, with a rebuilt PAT.
 // Prefer the advertised service. Legacy PID aliases require a complete PAT without it.
-sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
+sealed class LiveProgramme(Channel channel,int rejectTransport=-1,bool recording=false)
 {
     const int Packet=188;
     readonly Dictionary<int,int> services=new();
     readonly Dictionary<int,Psi> tables=new(){{0,new()}};
     readonly HashSet<int> selectedPids=new();
     readonly HashSet<int> media=new();
+    // Recording probes never publish packets. Only allow a legacy service alias
+    // after all current PAT entries have been examined and exactly one matches.
+    readonly Dictionary<int,Channel?> candidates=new();
+    internal Channel? RecordingSelection()
+    {
+        if(services.ContainsKey(channel.ProgramId))return candidates.GetValueOrDefault(channel.ProgramId);
+        if(lastSection<0||patSections.Count!=lastSection+1||candidates.Count!=services.Count)return null;
+        var matches=candidates.Values.Where(c=>c!=null).Take(2).ToArray();
+        if(matches.Length>1)throw new InvalidDataException("Ambiguous recording service. Check the channel service ID.");
+        return matches.Length==1?matches[0]:null;
+    }
     readonly HashSet<int> patSections=new();
     int lastSection=-1;
     public string? PidOverride {get;private set;}
@@ -75,6 +86,7 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         if(version!=patVersion||lastSection!=s[7])
         {
             services.Clear();
+            candidates.Clear();
             patSections.Clear();
             foreach(var key in tables.Keys.Where(k=>k!=0).ToArray())tables.Remove(key);
             lastSection=s[7];
@@ -85,6 +97,7 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         {
             int service=(s[i]<<8)|s[i+1],pid=((s[i+2]&31)<<8)|s[i+3];
             if(service==0||pid<16||pid>=8191)continue;
+            if(services.TryGetValue(service,out var oldPid)&&oldPid!=pid)candidates.Remove(service);
             services[service]=pid;
             if(!tables.ContainsKey(pid))tables[pid]=new();
         }
@@ -105,16 +118,17 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         }
     }
     // DVB AC-3 and enhanced AC-3 commonly use private PES with an audio descriptor.
-    static bool PrivateAudio(ReadOnlySpan<byte> descriptors)
+    static int PrivateAudioType(ReadOnlySpan<byte> descriptors)
     {
         while(descriptors.Length>=2)
         {
             int size=2+descriptors[1];
-            if(size>descriptors.Length)return false;
-            if(descriptors[0] is 0x6a or 0x7a or 0x7b or 0x7c)return true;
+            if(size>descriptors.Length)return 0;
+            if(descriptors[0] is 0x6a or 0x7a)return 2;
+            if(descriptors[0] is 0x7b or 0x7c)return 3;
             descriptors=descriptors[size..];
         }
-        return false;
+        return 0;
     }
     void ReadPmt(int pid,byte[] s,MemoryStream output)
     {
@@ -135,20 +149,42 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1)
         var streams=new HashSet<int>();
         var video=new HashSet<int>();
         var audio=new HashSet<int>();
+        var tracks=recording?new Dictionary<int,int>():null;
         while(i+5<=end)
         {
             int elementary=((s[i+1]&31)<<8)|s[i+2],size=((s[i+3]&15)<<8)|s[i+4];
             if(i+5+size>end||elementary<16||elementary>=8191||tables.ContainsKey(elementary))return;
             int type=s[i];
             if(type is 1 or 2 or 0x10 or 0x1b or 0x24 or 0x42)video.Add(elementary);
-            else if(type is 3 or 4 or 0x0f or 0x11 or 0x81 or 0x87||
-                (type==6&&PrivateAudio(s.AsSpan(i+5,size))))audio.Add(elementary);
+            else
+            {
+                int codec=type switch {
+                    3 or 4 or 0x0f or 0x11=>1,
+                    0x81 or 0x87=>2,
+                    6=>PrivateAudioType(s.AsSpan(i+5,size)),
+                    _=>0
+                };
+                if(codec!=0)audio.Add(elementary);
+                if(tracks!=null&&codec is 1 or 2)tracks[elementary]=codec;
+            }
             streams.Add(elementary);i+=5+size;
         }
         if(i!=end||streams.Count==0)return;
         bool configured=channel.Video>0||channel.Audio>0;
         bool match=(channel.Video<=0||video.Contains(channel.Video))&&
                    (channel.Audio<=0||audio.Contains(channel.Audio));
+        if(tracks!=null)
+        {
+            candidates[service]=null;
+            if(!exact&&(!configured||!match))return;
+            if(channel.Video>0&&video.Count==0||channel.Audio>0&&tracks.Count==0)return;
+            int v=video.Contains(channel.Video)?channel.Video:video.FirstOrDefault(-1);
+            int a=tracks.ContainsKey(channel.Audio)?channel.Audio:
+                tracks.Keys.FirstOrDefault(k=>tracks[k]==channel.AudioType,tracks.Keys.FirstOrDefault(-1));
+            if(v<0&&a<0)return;
+            candidates[service]=channel with {ProgramId=service,Video=v,Audio=a,AudioType=tracks.GetValueOrDefault(a,-1)};
+            return;
+        }
         if(!exact&&(!configured||!match))return;
         if(video.Count+audio.Count==0)return;
         // Preserve the entire PMT and all tracks. Only media payload proves readiness.

@@ -25,6 +25,7 @@ public:
 
 	int scanForProgs(IBaseFilter *psiFilter);
 	int findProgramID(int pids);
+    bool matchesService(int service, int video, int audio, int audioType);
 	void printPrograms();
 
 	int getTsPidArray(int programID, ULONG pidArray[], int arraySize);

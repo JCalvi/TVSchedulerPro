@@ -973,70 +973,24 @@ HRESULT CDataConsumer::runGraph(int *result)
 
 int CDataConsumer::findTSProg()
 {
-	int progID = m_StreamScanner.findProgramID(videoPID);
-
-	if(progID < 1)
-		progID = m_StreamScanner.findProgramID(audioPID);
-
-	if(progID == -1)
-	{
-		log("Could not find program PID with video (%d) or audio (%d)\r\n", videoPID, audioPID);
-		return -1;
-	}
-
-	return progID;
+    return checkPidsExist() ? progamPID : -1;
 }
 
 bool CDataConsumer::checkPidsExist()
 {
-	int progID = -1;
-	bool videoPidFound = false;
-	bool audioPidFound = false;
-
-	progID = m_StreamScanner.findProgramID(videoPID);
-	if(progID > -1)
-		videoPidFound = true;
-
-	progID = m_StreamScanner.findProgramID(audioPID);
-	if(progID > -1)
-		audioPidFound = true;
-
-	// override for single video or audio streams
-
-	// if video if -1 get video to found
-	if(videoPID == -1)
-	{
-		videoPidFound = true;
-
-	}
-	// if audio -1 get audio to found
-	if(audioPID == -1)
-	{
-		audioPidFound = true;
-
-	}
-	// if both are -1 then return not found
-	if(videoPID == -1 && audioPID == -1)
-	{
-		videoPidFound = false;
-		audioPidFound = false;
-	}
-
-	if(videoPidFound == false || audioPidFound == false)
-	{
-		log("Could not find either video or audio pid (video %d = %d audio %d =%d)\r\n", videoPID, videoPidFound, audioPID, audioPidFound);
-		return false;
-	}
-
-	return true;
+    bool verified = m_StreamScanner.matchesService(progamPID, videoPID, audioPID, audioTYPE);
+    log("Verify service %d video %d audio %d type %d: %d\r\n",
+        progamPID, videoPID, audioPID, audioTYPE, verified);
+    return verified;
 }
 
 HRESULT CDataConsumer::mapTSMuxPids(int progID)
 {
 	HRESULT hr = S_OK;
 
-	ULONG pidsArray[30];
-	int numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 29);
+	ULONG pidsArray[256];
+    int numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 256);
+    if (numberPIDS <= 0) return E_FAIL;
 
 	CComPtr <IPin> pTSMuxIPin;
 	hr = m_pDemux->FindPin(L"TS-Mux", &pTSMuxIPin);

@@ -40,22 +40,32 @@ BOOL CStreamScan::arrayContains(ULONG pidArray[], ULONG value, int max)
 	return FALSE;
 }
 
+// Verify the service selected by the recorder against this graph's own PMT.
+bool CStreamScan::matchesService(int service, int video, int audio, int audioType)
+{
+    auto found = programs.find(service);
+    if (found == programs.end() || (video < 1 && audio < 1)) return false;
+    bool videoOK = video == -1, audioOK = audio == -1;
+    for (auto &stream : found->second)
+    {
+        if (stream.getID() == video && stream.getType() == TYPE_VIDEO) videoOK = true;
+        if (stream.getID() == audio && stream.getType() == audioType &&
+            (audioType == TYPE_AUDIO_MPG || audioType == TYPE_AUDIO_AC3)) audioOK = true;
+    }
+    return videoOK && audioOK;
+}
+
 int CStreamScan::getTsPidArray(int programID, ULONG pidArray[], int arraySize)
 {
-	std::map<int, std::vector<CStreamInfo> >::iterator pidsItor = programs.find(programID);
-	std::vector<CStreamInfo> pids = pidsItor->second;
-	int count = 0;
-
-	if(pidsItor != programs.end())
-	{
-		for(std::vector<CStreamInfo>::size_type x = 0; x < pids.size() && (int)x < arraySize; x++)
-		{
-			if(!arrayContains(pidArray, pids.at(x).getID(), count))
-			{
-				pidArray[count++] = pids.at(x).getID();
-			}
-		}
-	}
+    auto found = programs.find(programID);
+    if (found == programs.end() || arraySize < 6) return 0;
+    int count = 0;
+    for (auto &stream : found->second)
+    {
+        if (arrayContains(pidArray, stream.getID(), count)) continue;
+        if (count >= arraySize - 6) return 0;
+        pidArray[count++] = stream.getID();
+    }
 
 	pidArray[count++] = 0;
 	pidArray[count++] = 16;
@@ -289,7 +299,9 @@ HRESULT CStreamScan::parseMpeg2Section(IMpeg2Data* pMpeg2Data, SECTION *pSection
 				break;
 			}
 			
-        case 0x02:	//PMT
+        case 0x02:  // PMT
+                if (dwPacketLength < 16 || NTOH_S(WORD_VALUE(pSection,3)) != ProgNumbSave ||
+                    !(BYTE_VALUE(pSection,5) & 1)) break;
 			{
 				
 				int program_info_length = (NTOH_S(WORD_VALUE(pSection, 10)) & 0x0fff);
@@ -358,7 +370,8 @@ HRESULT CStreamScan::parseMpeg2Section(IMpeg2Data* pMpeg2Data, SECTION *pSection
 						
 					case 0x03:
 					case 0x04:
-					case 0x11:
+	                case 0x0f:
+                case 0x11:
 
 						audio_pid = esPID;
 
@@ -373,7 +386,11 @@ HRESULT CStreamScan::parseMpeg2Section(IMpeg2Data* pMpeg2Data, SECTION *pSection
 						break;
 
 					case 0x02:
-					case 0x1b:
+	                case 0x01:
+                case 0x10:
+                case 0x24:
+                case 0x42:
+                case 0x1b:
 						
 						video_pid = esPID;
 						
@@ -387,6 +404,15 @@ HRESULT CStreamScan::parseMpeg2Section(IMpeg2Data* pMpeg2Data, SECTION *pSection
 						} 
 						break;
 						
+                    case 0x81:
+                    case 0x87:
+                    {
+                        CStreamInfo info;
+                        info.setID(esPID);
+                        info.setType(TYPE_AUDIO_AC3);
+                        programs[ProgNumbSave].push_back(info);
+                        break;
+                    }
                     case 0x06:
 						
 						log("Stream Type=0x%x Sub Type=0x%x PID=%d\r\n", streamType, pTmp[5], esPID);

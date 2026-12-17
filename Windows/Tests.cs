@@ -24,6 +24,19 @@ static class Tests
         LiveProgramme.WriteSection(data,0,LiveProgramme.MakePat(9,0,1076,260),ref cc);
         LiveProgramme.WriteSection(data,260,table,ref cc);
         data.Write(Packet(521));data.Write(Packet(740));data.Write(Packet(128));data.Write(Packet(576));
+        static Channel? Resolve(Channel saved,byte[] bytes)
+        {
+            var reader=new LiveProgramme(saved,recording:true);
+            reader.Filter(bytes.AsSpan(0,97));
+            reader.Filter(bytes.AsSpan(97));
+            return reader.RecordingSelection();
+        }
+        foreach(var mode in new[]{1,2,3})
+        {
+            var saved=gem with {Mode=mode,AudioType=1};
+            check(Resolve(saved,data.ToArray())==(saved with {Video=512,Audio=710,AudioType=2}),
+                "recording PMT selects 9 Gem and corrects audio type in mode "+mode);
+        }
         var filter=new LiveProgramme(gem,7);
         check(filter.Filter(data.ToArray()).Length==4*188&&!filter.Payload&&filter.PidOverride!=null,
             "stale PIDs excluded, PCR and teletext do not signal live readiness");
@@ -36,11 +49,14 @@ static class Tests
         check(filter.Filter(Packet(512)).Length==0&&filter.Filter(Packet(513)).Length==188&&filter.Payload,"track PMT changes during playback");
         var corrupt=data.ToArray();corrupt[188+5+13]^=1;
         check(new LiveProgramme(gem).Filter(corrupt).Length==0,"corrupt PMT cannot override saved PIDs");
+        check(Resolve(gem,corrupt)==null,"recording rejects bad PMT CRC");
         var radio=Section([2,0xb0,0,4,0x34,0xc1,0,0,0xe2,198,0xf0,0,3,0xe2,198,0xf0,0,0,0,0,0]);
         using var sound=new MemoryStream();
         LiveProgramme.WriteSection(sound,0,LiveProgramme.MakePat(9,0,1076,260),ref cc);
         LiveProgramme.WriteSection(sound,260,radio,ref cc);
         sound.Write(Packet(710));
+        check(Resolve(gem with {Video=-1},sound.ToArray()) is {Video:-1,Audio:710,AudioType:1},"recording audio-only service");
+        check(Resolve(gem,sound.ToArray())==null,"recording never silently loses requested video");
         var audioOnly=new LiveProgramme(gem with {Video=-1});
         check(audioOnly.Filter(sound.ToArray()).Length==3*188&&audioOnly.Payload,"audio-only PMT fallback");
         using var competing=new MemoryStream();
@@ -51,6 +67,16 @@ static class Tests
         competing.Write(Packet(521));
         LiveProgramme.WriteSection(competing,260,table,ref cc);
         competing.Write(Packet(513));
+        check(Resolve(gem,competing.ToArray()) is {ProgramId:1076,Video:513,Audio:710},"recording prioritises service over recycled PIDs");
+        var legacyGem=gem with {ProgramId=999};
+        check(Resolve(legacyGem,competing.ToArray()) is {ProgramId:1078,Video:521,Audio:740},"unique recording alias");
+        using var ambiguous=new MemoryStream();
+        LiveProgramme.WriteSection(ambiguous,0,pat,ref cc);
+        LiveProgramme.WriteSection(ambiguous,262,alias,ref cc);
+        var duplicate=(byte[])alias.Clone();duplicate[4]=0x34;
+        LiveProgramme.WriteSection(ambiguous,260,Section(duplicate),ref cc);
+        try {Resolve(legacyGem,ambiguous.ToArray());check(false,"ambiguous alias accepted");}
+        catch(InvalidDataException){check(true,"ambiguous recording aliases rejected");}
         var exact=new LiveProgramme(gem);
         check(exact.Filter(competing.ToArray()).Length==3*188&&exact.SelectedService==1076&&exact.Payload,
             "advertised service wins even when another PMT matches both old PIDs first");
