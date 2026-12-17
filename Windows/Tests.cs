@@ -108,9 +108,9 @@ static class Tests
             && !Listener.RemotePage("/api/pvr/v1/channels") && !Listener.RemotePage("/servlet/SystemDataRes"),"LAN subnet, address and route restrictions");
         var homeLan=new Listener(Address:lanPolicy.Address,Clients:["192.168."]);
         Check(Connect(homeLan,"192.168.250.3",homeLan.Address,true) && !Connect(homeLan,"192.169.0.1",homeLan.Address,true),"home subnet shorthand");
-        foreach(var invalid in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*","10.0.0.0/33"})
+        foreach(var invalidSubnet in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*","10.0.0.0/33"})
         {
-            try { _=new Listener(Address:lanPolicy.Address,Clients:[invalid]); Check(false,"invalid LAN rule accepted"); }
+            try { _=new Listener(Address:lanPolicy.Address,Clients:[invalidSubnet]); Check(false,"invalid LAN rule accepted"); }
             catch(InvalidDataException) {}
         }
         // Synthetic Java serialization stream with one HashMap entry and two Date blocks.
