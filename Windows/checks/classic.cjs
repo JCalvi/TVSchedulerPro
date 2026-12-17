@@ -929,6 +929,8 @@ async function verify(){
     const cert=new (require('node:crypto').X509Certificate)(der)
     assert.deepEqual(der,cert.raw)
     assert.equal(cert.checkIP(localIp),localIp)
+    const machine=process.env.COMPUTERNAME.toLowerCase()
+    assert.ok(cert.checkHost(machine))
     assert.equal(cert.ca,false)
     await submit('.networkAccess button[type=submit]')
     assert.deepEqual(await (await page.request.get(publicUrl)).body(),der)
@@ -942,13 +944,21 @@ async function verify(){
       if(await fetch(base).then(r=>r.ok).catch(()=>false))break
       await wait(500)
     }
-    const secure=route=>new Promise((resolve,reject)=>{
-      require('node:https').get('https://'+localIp+':18443'+route,{ca:cert.toString(),agent:false},res=>{
+    const secure=(route,host=localIp,override)=>new Promise((resolve,reject)=>{
+      require('node:https').get('https://'+host+':18443'+route,{
+        ca:cert.toString(),agent:false,family:4,
+        lookup:(_name,_options,done)=>done(null,localIp,4),
+        headers:override?{Host:override}:{}
+      },res=>{
         res.resume()
         resolve(res.statusCode)
       }).on('error',reject)
     })
     assert.equal(await secure('/'),200)
+    assert.equal(await secure('/',machine),200)
+    assert.equal(await secure('/',machine,'other.invalid:18443'),403)
+    assert.equal(await secure('/servlet/SystemDataRes?action=network',machine),403)
+    console.log('Verified machine-name HTTPS and rejected unknown Host and remote settings')
     assert.equal(await secure('/servlet/SystemDataRes?action=network'),403)
     console.log('Automatic certificate download, reuse and verified HTTPS after restart passed')
     assert.deepEqual(errors,[])

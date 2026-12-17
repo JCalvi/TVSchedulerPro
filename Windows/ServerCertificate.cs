@@ -37,6 +37,7 @@ sealed partial record Listener
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
             new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") },false));
         var names=new SubjectAlternativeNameBuilder();
+        names.AddDnsName(ComputerName);
         foreach(string address in addresses)names.AddIpAddress(IPAddress.Parse(address));
         request.CertificateExtensions.Add(names.Build());
         var now=DateTimeOffset.UtcNow;
@@ -54,7 +55,7 @@ sealed partial record Listener
         if(previous.Thumbprint==Automatic && Addresses().ToHashSet().SetEquals(previous.Addresses()))
         {
             using var existing=previous.ServerCertificate();
-            if(existing.NotAfter>DateTime.Now.AddDays(30))
+            if(existing.NotAfter>DateTime.Now.AddDays(30) && existing.MatchesHostname(ComputerName,false,false))
                 return this with {ProtectedCertificate=previous.ProtectedCertificate};
         }
         using var created=CreateCertificate(Addresses());

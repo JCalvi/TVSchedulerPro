@@ -113,9 +113,15 @@ static class Tests
             && !Connect(multi,"100.111.2.5","100.100.2.3:8443",true,"100.100.2.3")
             && !Connect(multi,"100.111.2.4","192.168.1.10",true,"100.100.2.3")
             && !Connect(multi,"100.111.2.4","10.0.0.1",true,"10.0.0.1"),"LAN and VPN destination and client checks");
+        Check(Connect(multi,"100.111.2.4",Environment.MachineName.ToUpperInvariant()+":8443",true,"100.100.2.3")
+            && Connect(multi,"192.168.1.11",Listener.ComputerName,true)
+            && !Connect(multi,"100.111.2.5",Listener.ComputerName,true,"100.100.2.3")
+            && !Connect(multi,"192.168.1.11",Listener.ComputerName,true,"10.1.1.1")
+            && !Connect(multi,"192.168.1.11",Listener.ComputerName+".invalid",true)
+            && !Connect(multi,"127.0.0.1",Listener.ComputerName),"computer name only on enabled HTTPS addresses for allowed peers");
         using(var generated=Listener.CreateCertificate(multi.Addresses()))
-            Check(multi.Addresses().All(ip=>generated.MatchesHostname(ip,false,false)) &&
-                !generated.MatchesHostname("10.0.0.1",false,false),"HTTPS certificate covers both selected IPs only");
+            Check(generated.MatchesHostname(Listener.ComputerName,false,false) && multi.Addresses().All(ip=>generated.MatchesHostname(ip,false,false)) &&
+                !generated.MatchesHostname("10.0.0.1",false,false),"HTTPS certificate covers the computer name and both selected IPs");
         var homeLan=new Listener(Address:lanPolicy.Address,Clients:["192.168."]);
         Check(Connect(homeLan,"192.168.250.3",homeLan.Address,true) && !Connect(homeLan,"192.169.0.1",homeLan.Address,true),"home subnet shorthand");
         foreach(var invalidSubnet in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*","10.0.0.0/33"})

@@ -54,18 +54,27 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
         return store.Certificates.Find(X509FindType.FindByThumbprint,Thumbprint,true).OfType<X509Certificate2>()
             .FirstOrDefault(c=>c.HasPrivateKey)??throw new InvalidOperationException("No valid machine certificate for TVSP.");
     }
-    public bool Allows(HttpContext ctx)
+    public static string ComputerName=>Environment.MachineName.ToLowerInvariant();
+    public bool Allows(HttpContext ctx)=>Denial(ctx)==null;
+    public string? Denial(HttpContext ctx)
     {
         var req=ctx.Request;
         var peer=ctx.Connection.RemoteIpAddress;
-        if(peer==null)return false;
+        if(peer==null)return "Client address unavailable.";
         if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
         var host=req.Host.Host;
         if(!req.IsHttps)
             return IPAddress.IsLoopback(peer) && (host.Equals("localhost",StringComparison.OrdinalIgnoreCase)
-                || host is "127.0.0.1" or "[::1]");
-        return host==ctx.Connection.LocalIpAddress?.ToString() && Addresses().Contains(host)
-            && allowed.Any(network=>network.Contains(peer));
+                || host is "127.0.0.1" or "[::1]") ? null : "Local HTTP access only.";
+        var destination=ctx.Connection.LocalIpAddress;
+        if(destination?.IsIPv4MappedToIPv6==true)destination=destination.MapToIPv4();
+        if(destination==null || !Addresses().Contains(destination.ToString()))
+            return "This recorder address is not enabled for HTTPS.";
+        if(!allowed.Any(network=>network.Contains(peer)))
+            return $"Client IP {peer} is not allowed. Check Allowed clients in Settings → Network Access on the recorder.";
+        if(host!=destination.ToString() && !host.Equals(ComputerName,StringComparison.OrdinalIgnoreCase))
+            return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
+        return null;
     }
     public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or

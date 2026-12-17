@@ -143,7 +143,10 @@ sealed partial class Classic
         if(saved.Thumbprint==Listener.Automatic && saved.Address!="")
         {
             using var cert=saved.ServerCertificate();
-            download=$"<div class='pad certInfo'><a class='tool' href='?action=network&amp;download=certificate'>Download public certificate</a> Expires {cert.NotAfter:dd MMM yyyy}.<p>Trust this certificate on each client. Verify the SHA-256 fingerprint before importing.</p><code>{cert.GetCertHashString(HashAlgorithmName.SHA256)}</code></div>";
+            string hostNote=cert.MatchesHostname(Listener.ComputerName,false,false)?
+                $"Also valid for https://{H(Listener.ComputerName)}:{saved.Port}/":
+                $"Save settings again to issue a replacement certificate for {H(Listener.ComputerName)}. Restart the service and trust the new certificate on each client.";
+            download=$"<div class='pad certInfo'><a class='tool' href='?action=network&amp;download=certificate'>Download public certificate</a> Expires {cert.NotAfter:dd MMM yyyy}.<p>{hostNote}</p><p>Trust this certificate on each client. Verify the SHA-256 fingerprint before importing.</p><code>{cert.GetCertHashString(HashAlgorithmName.SHA256)}</code></div>";
         }
         string clientsText=SelectedValue("clients",string.Join("\n",saved.Clients??[]));
         string notice=error!=""?$"<div class='pad' role='alert'><strong>Changes were not saved.</strong> {H(error)}</div>":
@@ -181,11 +184,11 @@ sealed partial class Classic
                     <small>Allow this port in Windows Firewall only for the permitted clients on your private network.</small></div>
                   <div class="pad netRow"><label for="certificate">Server certificate</label>
                     <select id="certificate" name="certificate" required>{certList}</select>
-                    <small>Automatic setup creates a certificate for all selected addresses. Trust it once per client and again if the certificate changes.</small></div>
+                    <small>Automatic setup covers {H(Listener.ComputerName)} and all selected addresses. Trust it once per client and again if the certificate changes.</small></div>
                   {download}
                   <div class="pad netRow"><label for="clients">Allowed clients</label>
                     <textarea name="clients" id="clients" rows="3" required placeholder="192.168.1.0/24">{H(clientsText)}</textarea>
-                    <small>One client IPv4 address or subnet per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
+                    <small>Enter the connecting devices’ IPv4 addresses or subnets, one per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}

@@ -56,7 +56,14 @@ app.Use(async (ctx,next)=>{
             if(updated!=token) { token=updated; session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)); }
         }
     }
-    if(!listener.Allows(ctx)) { ctx.Response.StatusCode=403; return; }
+    if(listener.Denial(ctx) is string denial)
+    {
+        ctx.Response.StatusCode=403;
+        ctx.Response.Headers.CacheControl="no-store";
+        ctx.Response.ContentType="text/plain; charset=utf-8";
+        await ctx.Response.WriteAsync("TV Scheduler Pro — "+denial);
+        return;
+    }
     ctx.Response.Headers["Cache-Control"]="no-store";
     ctx.Response.Headers["X-Frame-Options"]="SAMEORIGIN";
     var req=ctx.Request;
