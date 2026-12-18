@@ -11,7 +11,7 @@ sealed partial class Classic
         var state=S;
         var parts=state.Get("guide.source.schedule","0:00:00").Split(':');
         return $"""
-            <section id="scheduleFields">{Band("reload","Updates")}
+            <section id="scheduleFields">{GuideHelp("updates")}{Band("reload","Updates")}
             <div class="pad">
             <div class="flex">
             <label><input type="checkbox" name="scheduleImportEnabled" value="1" {Checked(state.On("guide.enabled"))}> Daily at</label>

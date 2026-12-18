@@ -57,7 +57,7 @@ sealed partial class Classic
     static string[][] SafeCheck(XElement config)
     {
         if(config.HasAttributes || config.Elements().Any(e=>e.HasElements || e.HasAttributes || !SafeKeys.Contains(e.Name.ToString()) || config.Elements(e.Name).Count()!=1))
-            throw new InvalidDataException("Unexpected or duplicate SafeXMLTV settings. Select a SafeXMLTV 11.5 config.xml.");
+            throw new InvalidDataException("Unexpected or duplicate SafeXMLTV settings. Select a SafeXMLTV import file.");
         var rows=((string?)config.Element("sources")??"").Split(";;",StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(SafeSplit).ToArray();
         if(rows.Length is <1 or >64 || rows.Select(row=>row[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=rows.Length)
             throw new InvalidDataException("Provide 1 to 64 sources with distinct names.");
@@ -251,6 +251,29 @@ sealed partial class Classic
     static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast"+(name.StartsWith(BroadcastName+" #",StringComparison.Ordinal)?name[BroadcastName.Length..]:""):
         name.Equals("xmltv.net",StringComparison.OrdinalIgnoreCase)?"XMLTV.net":name;
 
+    static string GuideHelp(string key)
+    {
+        var (title,body)=key switch
+        {
+            "sources"=>("Sources","<p>TVSP reads enabled sources in priority order. Use the arrows to reorder them. Run Now tests a saved source without changing the live guide.</p><p>Edit channel map links file or web channel IDs to EPG names. You can edit a disabled local file. Broadcast uses TVSP mappings automatically. Multiple broadcast rows share a scan.</p><p>Preview import lets you review an old SafeXMLTV configuration before saving.</p>"),
+            "updates"=>("Updates","<p>Enter daily time in 24-hour format using the recorder’s local clock. Before loading runs first and TVSP waits up to ten minutes for it.</p><p>After loading starts once the guide and Auto-Add update succeeds. Watching files replaces the daily schedule and skips Before loading. Unchanged files and previews do not trigger After loading.</p>"),
+            "processing"=>("Guide processing","<p>Minimum programmes protects against a failed download that still produces valid XML with too few listings. TVSP checks the total valid listings in each download or manual upload before channel mapping. With 10, a feed of nine listings is rejected. A usable cached copy can be used instead. For a small test feed, use 1.</p><p>At least one listing must be current or upcoming. Local paths and fresh automatic broadcast scans use a minimum of one. Cache days limits how long a saved copy can be reused. Zero disables cache reuse.</p><p>Days ahead limits future listings. Days to keep starts at midnight today for 1, yesterday for 2, or now for 0. Import unchanged bypasses merge processing. Automatic pruning of history for inactive lists is currently inactive.</p>"),
+            "advanced"=>("Advanced settings","<p>The overlap warning reports conflicting listings. Programme search URL sets the external search address. Global adjustment shifts times in minutes. Leave it at zero unless listings are consistently early or late.</p><p>Match rounding groups starts into time slots on the same channel for comparison. Zero requires identical start times. Duration limits filter short or long listings before merging.</p>"),
+            "repair"=>("Gap and overlap repair","<p>TVSP adjusts the earlier programme’s end to meet the next start when both limits allow it. A six-minute gap after a 30-minute show needs at least 6 minutes and 20%. Legacy removal percentages discarded heavily overlapping listings, with a separate threshold for similar titles. TVSP saves those two settings but does not apply them.</p>"),
+            "reference"=>("Reference programmes","<p>SafeXMLTV compared known start times against listings within the look-ahead window. The minimum and maximum offsets limited false corrections. These fields are saved for compatibility. TVSP does not yet calculate corrections from reference programmes. Use the global adjustment or a channel offset instead.</p>"),
+            "rules"=>("Programme rules and channel pairs","<p>Exclude programmes uses a case-insensitive regular expression against titles. Exclude from repeat detection keeps the listing but skips repeat marking.</p><p>Enter replacements as pattern::replacement and separate rules with ;;. Before rules run before listings compete. After rules apply to the merged result. Preview before reloading.</p><p>Legacy SafeXMLTV allowed extra time for recordings following overrunning shows. Channel pairs such as Seven::Seven HD filled empty HD slots from the first channel. TVSP saves both settings but does not apply them.</p>"),
+            "history"=>("Repeat history","<p>Choose folder scans XML files in the folder and all subfolders. Only episode keys are submitted. Files without a title and episode subtitle are skipped.</p><p>Importing repeatlist.txt replaces the list. Folder and individual XML selections then add unique episodes when you save. Export before clearing history.</p>"),
+            "dest"=>("Destinations","<p>Leave this section empty to use the guide only in TVSP. Add a full XMLTV path for each extra copy of the processed guide.</p><p>Replace existing XMLTV allows overwriting a file, including an input after it has been read. Keep outputs outside watched folders. Saving settings and previews never write output files.</p>"),
+            _=>throw new ArgumentException(nameof(key))
+        };
+        return $"""
+            <button type="button" class="guideHelp" popovertarget="help-{key}" aria-label="Help for {title}">? Help</button>
+            <div popover id="help-{key}" class="guideHelpText" aria-label="{title}">
+            <button type="button" popovertarget="help-{key}" popovertargetaction="hide">Close</button>
+            <h3>{title}</h3>{body}</div>
+            """;
+    }
+
     static bool LegacyClip(XElement config)=>config.Element("clipstart")?.Value.Trim() is "1" or "True" or "true";
 
     string SafeScreen(XElement config,XElement profile,string revision,bool preview)
@@ -347,14 +370,14 @@ sealed partial class Classic
             <input type="hidden" name="revision" value="{H(revision)}"><input type="hidden" name="source"></form>
             <form method="post" action="{Epg}?action=17" enctype="multipart/form-data" id="safeEdit">
             <input name="revision" type="hidden" value="{revision}">
-            <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
+            <section class="dataList">{GuideHelp("sources")}{Band("source",$"Sources · {rows.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
             <button type="button" id="safeAdd">+ Add source</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
             <div class="pad">Use the arrows to set priority. The first source has highest priority. Save changes to apply enabled sources. Run Now previews one saved source without updating the live guide. Removing or renaming a source drops its saved map.
             <details id="importOptions"><summary>Import configuration</summary>
-            <div class="flex"><label>SafeXMLTV 11.5 config.xml <input form="profileImport" name="file" type="file" accept=".xml" required></label>
+            <div class="flex"><label>SafeXMLTV Import File <input form="profileImport" name="file" type="file" accept=".xml" required></label>
             <button form="profileImport" type="submit">Preview import</button></div></details>
             <details><summary>How merge methods work</summary>
             <p><b>SubTitle</b> prefers the longest subtitle, then the longest description.<br>
@@ -364,7 +387,7 @@ sealed partial class Classic
             <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
             <template id="safeTemplate">{template}</template>
             {ScheduleFields()}
-            <section id="safeProcessing">{Band("epg","Guide processing")}
+            <section id="safeProcessing">{GuideHelp("processing")}{Band("epg","Guide processing")}
             <div class="pad">
             <p id="directOption"><label><input name="directFile" type="checkbox" value="1" {Checked(!S.On("guide.source.type")&&!S.On("guide.safe.file"))}> Import the single local guide unchanged</label></p>
             <div class="safeGrid">{Numbers("maxdays","mindays","xmldays","minprog")}</div>
@@ -374,7 +397,7 @@ sealed partial class Classic
             {Toggle("mergedoubles","Merge double episodes",S.On("guide.action.name"))}
             {Toggle("dcredits","Append missing credits to programme descriptions",true)}
             </div></div></section>
-            <section class="pad"><details id="safeAdvanced"><summary>Advanced settings</summary>
+            <section class="pad">{GuideHelp("advanced")}<details id="safeAdvanced"><summary>Advanced settings</summary>
             <div class="advancedOptions">
             <label><input name="warnOverlapEnabled" type="checkbox" value="1" {Checked(S.On("guide.warn.overlap"))}> Warn when EPG items overlap</label>
             <label>Programme search URL <input type="text" name="searchURL" value="{H(S.Get("guide.search.url"))}"></label>
@@ -382,16 +405,16 @@ sealed partial class Classic
             <div class="safeGrid">
             <label>Global guide adjustment (minutes)<input required type="number" min="-1439" max="1439" name="cfg_tzoffset" value="{SafeMinutes(Value("tzoffset"))}"><small>TVSP uses Windows local time. Adjust only if listings are incorrect.</small></label>
             {Numbers("mround","mindur","maxdur")}</div>
-            <details><summary>Gap and overlap repair</summary>
+            {GuideHelp("repair")}<details><summary>Gap and overlap repair</summary>
             <div class="safeGrid">{Numbers("repmaxgapmin","repmaxgappct","repmaxolapmin","repmaxolappct","remmaxolappct","remmaxoltmpct")}</div></details>
-            <details><summary>Time correction using reference programmes</summary>
+            {GuideHelp("reference")}<details><summary>Time correction using reference programmes</summary>
             <div class="safeGrid">{Rule("tzdetect","Reference programmes (title::time::channel)")}{Numbers("tzdetectlowerlimit","tzdetectupperlimit","tzlookaheadmaximum")}</div></details>
             </details></section>
-            <section class="pad"><details><summary>Programme rules and channel pairs</summary>
+            <section class="pad">{GuideHelp("rules")}<details><summary>Programme rules and channel pairs</summary>
             <div class="safeGrid">{Rule("exclude","Exclude programmes")}{Rule("repeatexclude","Exclude from repeat detection")}
             {Rule("prereplace","Replacements before merging")}{Rule("postreplace","Replacements after merging")}
             {Rule("overrunners","Programmes that often overrun")}{Rule("channelpairs","Fill empty channels from another channel")}</div></details></section>
-            <section class="pad"><details><summary>Repeat history · {repeats} saved entries</summary>
+            <section class="pad">{GuideHelp("history")}<details><summary>Repeat history · {repeats} saved entries</summary>
             <p>Recorded titles and episode subtitles mark repeats. Files and folders add unique episodes when you save.</p>
             <div class="safeGrid">
             <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label>
@@ -404,7 +427,7 @@ sealed partial class Classic
             <div class="safeGrid"><label>Replace history from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
             {(repeats>0?$"<a href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a>":"")}</div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
-            <section class="dataList" id="safeDestinations">{Band("source","Destinations")}
+            <section class="dataList" id="safeDestinations">{GuideHelp("dest")}{Band("source","Destinations")}
             <div class="pad bar"><span>Save copies of the finished guide when the guide reloads. Leave empty for TVSP only.</span>
             <button type="button" id="addDestination">+ Add destination</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>XMLTV file</th><th>Overwrite</th><th>Actions</th></tr></thead>
@@ -426,6 +449,13 @@ sealed partial class Classic
         #safeAdvanced>.safeGrid{align-items:start;border-top:1px solid var(--line);padding-top:16px}
         #safeAdvanced small{font-weight:400;line-height:1.4}
         #safeSetup .folderChoice{margin-block:6px;overflow-wrap:anywhere}
+        #safeSetup section,#safeAdvanced{position:relative}
+        #safeSetup .guideHelp{float:right;position:relative;z-index:1;font-size:13px;padding:4px 10px;min-height:28px}
+        #safeSetup section:not(.pad)>.guideHelp{margin:7px 12px 0 0}
+        #safeSetup .guideHelpText{margin:auto;padding:22px;width:min(520px,88vw);max-height:80vh;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;line-height:1.5}
+        #safeSetup .guideHelpText::backdrop{background:#10234266}
+        #safeSetup .guideHelpText button{float:right}
+        #safeSetup .guideHelpText h3{margin:4px 0 20px}
         #safeSetup .safeChecks{display:grid;gap:10px;margin-top:14px}
         #safeSetup .safeChecks label{display:flex;align-items:center;gap:8px}
         #safeSetup details details{margin-top:16px}
