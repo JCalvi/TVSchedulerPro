@@ -106,9 +106,11 @@ static class Acma
                 header=true;
                 continue;
             }
-            if(area.Length is 0 or >150 || call.Length is 0 or >80 || area.Any(char.IsControl) || call.Any(char.IsControl) ||
+            if(area.Length is 0 or >150 || call.Length>80 || area.Any(char.IsControl) || call.Any(char.IsControl) ||
                 !decimal.TryParse(freq,NumberStyles.Float,CultureInfo.InvariantCulture,out var mhz) || mhz is <40 or >900)
-                throw new InvalidDataException("Invalid DTV station.");
+                throw new InvalidDataException($"Invalid DTV station at row {row.Attribute("r")?.Value}. Check the area, callsign and frequency.");
+            // ACMA lists Norfolk Island HPON on 212.5 MHz without a callsign.
+            if(call=="")call=area;
             yield return (area,call,(int)Math.Round(mhz*1000));
         }
     }
@@ -257,10 +259,12 @@ static class Acma
                 <worksheet xmlns="{ns}"><sheetData>
                 <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
                 <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" t="s"><v>4</v></c><c r="C2"><v>191.625</v></c></row>
+                <row r="1850"><c r="A1850" t="inlineStr"><is><t>Norfolk Island</t></is></c><c r="C1850"><v>212.5</v></c></row>
                 </sheetData></worksheet>
                 """);
         }
-        if(Rows(package.ToArray()).Single()!=("Melbourne","GTV8",191625))throw new InvalidDataException("ACMA workbook test failed.");
+        var rows=Rows(package.ToArray()).ToArray();
+        if(rows.Length!=2 || rows[0]!=("Melbourne","GTV8",191625) || rows[1]!=("Norfolk Island","Norfolk Island",212500))throw new InvalidDataException("ACMA workbook test failed.");
         using var probe=new HttpRequestMessage();
         probe.Headers.UserAgent.ParseAdd(EdgeUserAgent());
         if(probe.Headers.UserAgent.Last().Product?.Name!="Edg")throw new InvalidDataException("ACMA user agent test failed.");
