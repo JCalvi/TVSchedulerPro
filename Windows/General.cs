@@ -13,7 +13,7 @@ sealed partial class Classic
             new("capture_tvnfo.path.details","Capture TvShow NFO Details Path","none"),
             new("capture_epnfo.path.details","Capture Episode NFO Details Path","none"),
             new("capture_art.path.details","Capture NFO Art Details Path","none"),
-            ToggleSetting(MetadataCleanup.Option,"Automatically remove orphaned capture XML and episode NFO files")]),
+            ToggleSetting(MetadataCleanup.Option,"Auto remove orphaned capture episode XML/NFO files")]),
         ("Schedule Settings",[
             ToggleSetting("schedule.overlap","Allow Schedule Overlaps"),
             ToggleSetting("epg.showunlinked","Show Unlinked Schedules"),

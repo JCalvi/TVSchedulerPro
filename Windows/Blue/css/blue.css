@@ -359,6 +359,9 @@ img.actionIcon{vertical-align:middle;object-fit:contain}
 .desktopList .leafTable>tbody>tr>td.itemheading:last-child:has(+td){text-align:right}
 .desktopList .leafTable>tbody>tr>td:empty{padding-block:0}
 .desktopList.formPage .formFields>tbody>tr>td:first-child:not([colspan]){width:36%;text-align:left}
+@media(min-width:980px){
+  .desktopList.formPage .formFields:has(#cleanupMetadata)>tbody>tr>td:first-child:not([colspan]){width:40%}
+}
 .desktopList.formPage .formFields>tbody>tr>td:nth-child(2){text-align:left}
 .desktopList.formPage .formFields :is(input[type=text],input[type=password],input[type=number],select,textarea){width:min(100%,400px);max-width:100%}
 .desktopList.formPage .formFields input[type=number]{width:120px}

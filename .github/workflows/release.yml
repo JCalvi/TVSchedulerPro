@@ -6,30 +6,26 @@ on:
         description: Successful Windows recorder run ID on main (from the run URL)
         required: true
         type: string
-  push:
+  workflow_run:
+    workflows: ["Windows recorder"]
+    types: [completed]
     branches: [main]
-    paths: [.github/workflows/release.yml]
 permissions:
   actions: read
   contents: write
-concurrency: publish-windows-release
+concurrency: publish-windows-release-${{ github.event.workflow_run.id || inputs.run_id }}
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release-run '))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: ${{ inputs.run_id }}
-      MESSAGE: ${{ github.event.head_commit.message }}
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
     steps:
       - name: Verify build, download tested packages and publish
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$MESSAGE" =~ ^\[release-run\ ([0-9]+)\] ]]
-            RUN_ID="${BASH_REMATCH[1]}"
-          fi
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           export GH_REPO="$GITHUB_REPOSITORY"
           run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
@@ -41,6 +37,14 @@ jobs:
           sha=$(jq -r .head_sha <<< "$run")
           version="1.0.$(jq -r .run_number <<< "$run")"
           tag="v$version"
+          if gh release view "$tag" --json url; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName |
+            jq -r '[.[].tagName | select(test("^v1[.]0[.][0-9]+$")) | split(".")[2] | tonumber] | max // 0')
+          flags=()
+          if (( latest > ${version##*.} )); then flags+=(--latest=false); fi
           setup=TVSchedulerPro-Setup-x64.exe
           archive=TVSchedulerPro-win-x64.zip
           for name in TVSchedulerPro-Setup-x64 TVSchedulerPro-win-x64; do
@@ -56,5 +60,5 @@ jobs:
           printf 'Windows x64. Run %s to install or use %s for manual upgrades.\n\n[Installation and upgrade guide](%s/%s/blob/%s/Windows/README.md) · [Tested build](%s/%s/actions/runs/%s)\n' \
             "$setup" "$archive" "$GITHUB_SERVER_URL" "$GH_REPO" "$sha" "$GITHUB_SERVER_URL" "$GH_REPO" "$RUN_ID" > notes.md
           gh release create "$tag" --target "$sha" --title "TV Scheduler Pro $version" \
-            --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
+            "${flags[@]}" --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
           gh release view "$tag" --json url,assets,isDraft

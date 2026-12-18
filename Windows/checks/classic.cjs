@@ -737,7 +737,12 @@ async function verify(){
       Math.abs(artButtonBox.y+artButtonBox.height/2-artPathBox.y-artPathBox.height/2)<3,
       'Refresh NFO artwork must sit to the right of the path on the same row')
     assert.doesNotMatch(await page.innerText('body'),/Enable cleanup|Uses saved paths|Daily checks allow/)
-    const cleanupBox=page.getByRole('checkbox',{name:'Automatically remove orphaned capture XML and episode NFO files'})
+    const cleanupBox=page.getByRole('checkbox',{name:'Auto remove orphaned capture episode XML/NFO files'})
+    assert.equal(await page.locator('label[for="cleanupMetadata"]').evaluate(label=>{
+      const range=document.createRange()
+      range.selectNodeContents(label)
+      return range.getClientRects().length
+    }),1,'Cleanup label should fit on one line at desktop width')
     const oldCheck=await cleanupBox.isChecked()
     await page.locator('label[for="cleanupMetadata"]').click()
     assert.equal(await cleanupBox.isChecked(),!oldCheck)
