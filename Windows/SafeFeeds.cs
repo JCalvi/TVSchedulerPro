@@ -217,8 +217,11 @@ sealed partial class Classic
         }
         lock(SafeGate)
         {
-            if((string?)XElement.Load(path).Attribute("revision")!=(string?)profile.Attribute("revision"))
+            var latest=XElement.Load(path);
+            if((string?)latest.Attribute("revision")!=(string?)profile.Attribute("revision"))
                 throw new InvalidDataException("Configuration changed. Reload the source.");
+            profile.Element("history")?.Remove();
+            profile.Add(latest.Element("history"));
             profile.SetAttributeValue("revision",Guid.NewGuid());
             try { profile.Save(path+".tmp",SaveOptions.DisableFormatting); File.Move(path+".tmp",path,true); }
             finally { File.Delete(path+".tmp"); }

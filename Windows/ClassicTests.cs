@@ -53,6 +53,31 @@ sealed partial class Classic
             config.SaveDetails(timer with {File=Path.Combine(temp.FullName,"sample.ts")},NullLogger.Instance);
             foreach(var f in new[]{"sample.ts.xml","sample.nfo","tvshow.nfo"})
                 System.Xml.Linq.XElement.Load(Path.Combine(temp.FullName,f));
+            {
+                var root=Directory.CreateDirectory(Path.Combine(temp.FullName,"episode-test")).FullName;
+                var art=Directory.CreateDirectory(Path.Combine(root,"art")).FullName;
+                var meta=config.SetOptions(("capture.path",root),("capture_art.path.details",art));
+                var sampleShow=show with {Title="Law & Order",Subtitle="First / Second",Directors="Jane, John"};
+                var media=Path.Combine(root,"episode.ts");
+                File.WriteAllText(media,"test");
+                meta.SaveDetails(timer with {Show=sampleShow,File=media},NullLogger.Instance);
+                var xml=System.Xml.Linq.XElement.Load(media+".xml");
+                if((string?)xml.Element("epg_subtitle")!=sampleShow.Subtitle)throw new Exception("Capture XML");
+                string episodeFile=Path.ChangeExtension(media,".nfo");
+                var jpg=Path.Combine(art,"LawOrder.jpg");
+                File.WriteAllBytes(jpg,[]);
+                if(!meta.RefreshArtwork(default).StartsWith("1 updated") || !meta.RefreshArtwork(default).StartsWith("0 updated"))
+                    throw new Exception("Artwork refresh");
+                var episode=System.Xml.Linq.XElement.Load(episodeFile);
+                if((string?)episode.Element("thumb")!=jpg || episode.Elements("director").Count()!=2 ||
+                    (string?)episode.Element("tagline")!=sampleShow.Subtitle)throw new Exception("Episode NFO");
+                RememberEpisode(root,sampleShow);
+                RememberEpisode(root,sampleShow);
+                RememberEpisode(root,show with {Subtitle=""});
+                var history=System.Xml.Linq.XElement.Load(Path.Combine(root,"safexmltv.xml")).Element("history")!;
+                if((int?)history.Attribute("count")!=3 || !history.Value.Contains("law&order#firstsecond"))throw new Exception("Recording history");
+                Directory.Delete(root,true);
+            }
             Console.WriteLine("General settings, EPG padding, ignored title tolerances and XML/NFO output passed");
             Check(ui.NowNext(now),"News &lt;live&gt;","ABC%20%26%20One","<progress","No listing");
             var following=show with {Title="Next item",Start=show.End,End=show.End.AddMinutes(30)};

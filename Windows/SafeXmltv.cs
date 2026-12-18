@@ -99,6 +99,44 @@ sealed partial class Classic
         return new XElement("history",new XAttribute("count",items.Count),string.Join("\n",items));
     }
 
+    static bool AddEpisode(HashSet<string> items,string name,string episode)
+    {
+        var title=Regex.Replace(name,"[^A-Za-z0-9&+]","").ToLowerInvariant();
+        var subtitle=Regex.Replace(episode,"[^A-Za-z0-9&+/]","").ToLowerInvariant();
+        var parts=subtitle.Split('/',StringSplitOptions.RemoveEmptyEntries);
+        if(title.Length==0||parts.Length==0)return false;
+        if(title.Length+subtitle.Length>4095 || parts.Length>100)throw new InvalidDataException("Capture title or subtitle is too long.");
+        items.Add(title+"#"+string.Concat(parts));
+        if(parts.Length>1 && !parts.Any(part=>part.All(char.IsDigit)))
+            foreach(var part in parts)items.Add(title+"#"+part);
+        return true;
+    }
+    static XElement EpisodeHistory(IEnumerable<string> keys)
+    {
+        var all=keys.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var text=string.Join("\n",all);
+        if(Encoding.UTF8.GetByteCount(text)>4194301)throw new InvalidDataException("Repeat history exceeds 4 MB.");
+        return new XElement("history",new XAttribute("count",all.Length),text);
+    }
+    internal static void RememberEpisode(string directory,Show show)
+    {
+        var additions=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if(!AddEpisode(additions,show.Title,show.Subtitle))return;
+        lock(SafeGate)
+        {
+            var path=Path.Combine(directory,"safexmltv.xml");
+            var profile=File.Exists(path)?XElement.Load(path):new XElement("profile");
+            var history=profile.Element("history");
+            var items=new HashSet<string>((history?.Value??"").Split('\n',StringSplitOptions.RemoveEmptyEntries),StringComparer.OrdinalIgnoreCase);
+            if(items.IsSupersetOf(additions))return;
+            var next=EpisodeHistory(items.Concat(additions));
+            if(history==null)profile.Add(next);else history.ReplaceWith(next);
+            // History additions do not invalidate a running guide refresh.
+            try {profile.Save(path+".tmp",SaveOptions.DisableFormatting);File.Move(path+".tmp",path,true);}
+            finally {File.Delete(path+".tmp");}
+        }
+    }
+
     static XElement SafeCaptures(XElement? history,IReadOnlyList<IFormFile> files)
     {
         if(files.Count>500 || files.Sum(f=>f.Length)>16*1024*1024)
@@ -109,15 +147,7 @@ sealed partial class Classic
         {
             var capture=SafeRead(file,"capture");
             string Field(string name)=>capture.Descendants().FirstOrDefault(e=>e.Name.LocalName.Equals(name,StringComparison.OrdinalIgnoreCase))?.Value??"";
-            var title=Regex.Replace(Field("epg_title"),"[^A-Za-z0-9&+]","").ToLowerInvariant();
-            var subtitle=Regex.Replace(Field("epg_subtitle"),"[^A-Za-z0-9&+/]","").ToLowerInvariant();
-            var parts=subtitle.Split('/',StringSplitOptions.RemoveEmptyEntries);
-            if(title.Length==0||parts.Length==0)continue;
-            if(title.Length+subtitle.Length>4095 || parts.Length>100)throw new InvalidDataException("Capture title or subtitle is too long.");
-            found=true;
-            items.Add(title+"#"+string.Concat(parts));
-            if(parts.Length>1 && !parts.Any(part=>part.All(char.IsDigit)))
-                foreach(var part in parts)items.Add(title+"#"+part);
+            found|=AddEpisode(items,Field("epg_title"),Field("epg_subtitle"));
         }
         if(!found)throw new InvalidDataException("No capture XML contained both an EPG title and subtitle.");
         return new XElement("history",new XAttribute("count",items.Count),string.Join("\n",items));
@@ -228,7 +258,15 @@ sealed partial class Classic
             var options=SourceOptions(updated);
             lock(SafeGate)
             {
-                if(((string?)Read().Attribute("revision")??"")!=revision)throw new InvalidDataException("Another window saved changes. Reload EPG Sources.");
+                var latest=Read();
+                if(((string?)latest.Attribute("revision")??"")!=revision)throw new InvalidDataException("Another window saved changes. Reload EPG Sources.");
+                if(latest.Element("history") is {} current && current.Value!=profile.Element("history")?.Value)
+                {
+                    var previous=(profile.Element("history")?.Value??"").Split('\n');
+                    var extra=current.Value.Split('\n').Except(previous,StringComparer.OrdinalIgnoreCase);
+                    updated.Element("history")?.Remove();
+                    updated.Add(EpisodeHistory((savedHistory?.Value??"").Split('\n',StringSplitOptions.RemoveEmptyEntries).Concat(extra)));
+                }
                 var tmp=path+".tmp";
                 try
                 {
@@ -237,8 +275,8 @@ sealed partial class Classic
                     try { store.Update(state=>state.SetOptions(options)); }
                     catch
                     {
-                        if(revision=="")File.Delete(path);
-                        else { profile.Save(tmp,SaveOptions.DisableFormatting); File.Move(tmp,path,true); }
+                        if(revision=="" && latest.Element("history")==null)File.Delete(path);
+                        else { latest.Save(tmp,SaveOptions.DisableFormatting); File.Move(tmp,path,true); }
                         throw;
                     }
                 }
@@ -265,7 +303,7 @@ sealed partial class Classic
             "repair"=>("Gap and overlap repair","<p>TVSP adjusts the earlier programme’s end to meet the next start when both limits allow it. A six-minute gap after a 30-minute show needs at least 6 minutes and 20%. Legacy removal percentages discarded heavily overlapping listings, with a separate threshold for similar titles. TVSP saves those two settings but does not apply them.</p>"),
             "reference"=>("Reference programmes","<p>Use a predictable show and its mapped EPG channel, for example ^Midday Report$::1200::ABC1. Separate entries with ;; and use 24-hour local time. Leave blank to disable.</p><p>TVSP compares upcoming starts within the look-ahead window after manual offsets. Differences below the minimum count as on time. Differences above the maximum are ignored. Only a majority agreement shifts the source.</p>"),
             "rules"=>("Programme rules and channel pairs","<p>Exclude programmes uses a case-insensitive regular expression against titles. Exclude from repeat detection keeps the listing but skips repeat marking.</p><p>Enter replacements as pattern::replacement and separate rules with ;;. Before rules run before listings compete. After rules apply to the merged result. Preview before reloading.</p><p>Legacy SafeXMLTV allowed extra time for recordings following overrunning shows. Overrunner rules are currently inactive.</p><p>Seven::Seven HD copies Seven programmes to Seven HD only where the entire slot is empty. Use mapped EPG names and separate pairs with ;;. Copies cannot feed another pair. Leave blank to disable.</p>"),
-            "history"=>("Repeat history","<p>Choose folder scans XML files in the folder and all subfolders. Only episode keys are submitted. Files without a title and episode subtitle are skipped.</p><p>Importing repeatlist.txt replaces the list. Folder and individual XML selections then add unique episodes when you save. Export before clearing history.</p>"),
+            "history"=>("Repeat history","<p>TVSP automatically records completed episodes with a subtitle, even when capture XML is disabled. Choose folder scans XML files in the folder and all subfolders. Only episode keys are submitted. Files without a title and episode subtitle are skipped.</p><p>Importing repeatlist.txt replaces the list. Folder and individual XML selections then add unique episodes when you save. Export before clearing history.</p>"),
             "dest"=>("Destinations","<p>Leave this section empty to use the guide only in TVSP. Add a full XMLTV path for each extra copy of the processed guide.</p><p>Replace existing XMLTV allows overwriting a file, including an input after it has been read. Keep outputs outside watched folders. Saving settings and previews never write output files.</p>"),
             _=>throw new ArgumentException(nameof(key))
         };

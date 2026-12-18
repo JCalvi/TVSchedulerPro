@@ -62,6 +62,23 @@ sealed partial class Classic
                     key=="security.password"?"<input type='password' name='security.password' autocomplete='new-password' placeholder='Leave blank to keep current password' size='50'>":
                     item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
+                if(key=="capture_art.path.details")input+="""
+                    <div style="margin-top:8px"><button type="button" id="refreshArt">Refresh NFO artwork</button>
+                    <small>Uses saved paths. Scans recording folders and updates matching episode thumbnails.</small>
+                    <div role="status" id="artResult"></div></div>
+                    <script>
+                    document.getElementById('refreshArt').onclick=async function(){
+                      const out=document.getElementById('artResult')
+                      this.disabled=true
+                      out.textContent='Checking artwork…'
+                      try{
+                        const r=await fetch('/servlet/SystemDataRes?action=refreshArt',{method:'POST',headers:{'X-TVSP-Art':'1'}})
+                        out.textContent=r.ok && r.headers.get('content-type')?.startsWith('text/plain')?await r.text():'Refresh failed. Check saved folders and access.'
+                      }catch{out.textContent='Could not finish the artwork refresh.'}
+                      finally{this.disabled=false}
+                    }
+                    </script>
+                    """;
                 var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?$"<img src='/images/help.png' width='24' height='24' style='cursor:pointer' onclick=\"showHelp('{key}')\" alt='Help'>":"";
                 html.Append($"<tr><td align='left'>{item.Label}</td><td>{input}</td><td>{help}</td></tr>");
             }

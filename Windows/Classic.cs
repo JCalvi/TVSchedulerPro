@@ -195,6 +195,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 Epg when Action is "16" or "17"=>SafeSetup(req),
                 FeedRoute=>await SafeFeeds(req),
                 Epg=>await Guide(),
+                Sys when Action=="refreshArt"=>!post||req.Headers["X-TVSP-Art"]!="1"?Results.StatusCode(403):
+                    Results.Text(await Task.Run(()=>S.RefreshArtwork(ctx.RequestAborted),ctx.RequestAborted)),
                 Sys when Action=="network"=>NetworkAccess(ctx),
                 Sys=>await SystemPage(),
                 Chan=>await Channels(),

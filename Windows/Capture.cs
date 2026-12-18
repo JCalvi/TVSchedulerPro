@@ -324,7 +324,13 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 _=TransportCheck.Analyse(j,ct);
             if(j.Status!="Recording") continue;
             var state=store.Current;
-            if(ok) state.SaveDetails(j,log);
+            if(ok)
+            {
+                try { Classic.RememberEpisode(store.DataDirectory,j.Show); }
+                catch(Exception ex){log.LogWarning(ex,"Could not save recording to repeat history");}
+                try { state.SaveDetails(j,log); }
+                catch(Exception ex){log.LogWarning(ex,"Could not save recording metadata");}
+            }
             if(ok)
             {
                 var file=new FileInfo(j.File);

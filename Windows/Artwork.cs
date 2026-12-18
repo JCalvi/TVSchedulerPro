@@ -1,0 +1,101 @@
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+
+partial record State
+{
+    static readonly string[] PictureTypes=[".jpg",".jpeg",".png",".webp"];
+    static string ArtKey(string title)=>Regex.Replace(title,@"&|and| +|-\d+|-","",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static string PictureName(string title)=>string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
+    string RecordingArt(string media,string title)
+    {
+        var art=Get("capture_art.path.details","none");
+        if(art.Equals("same",StringComparison.OrdinalIgnoreCase))return Path.GetFileNameWithoutExtension(media)+".jpg";
+        if(!Local(art))return "";
+        var name=PictureName(title);
+        foreach(var stem in new[]{name,ArtKey(name)}.Where(x=>x!=""))
+            foreach(var ext in PictureTypes)
+            {
+                var candidate=Path.Combine(art,stem+ext);
+                if(File.Exists(candidate))return candidate;
+            }
+        return name==""?"":Path.Combine(art,name+".jpg");
+    }
+
+    static readonly SemaphoreSlim ArtGate=new(1);
+    internal string RefreshArtwork(CancellationToken ct)
+    {
+        if(!ArtGate.Wait(0))return "An artwork refresh is already running.";
+        try
+        {
+            string art=Get("capture_art.path.details","none"),nfo=Get("capture_epnfo.path.details","none");
+            bool sameArt=art.Equals("same",StringComparison.OrdinalIgnoreCase),sameNfo=nfo.Equals("same",StringComparison.OrdinalIgnoreCase);
+            if(!sameArt && (!Local(art)||!Directory.Exists(art)))return "Save an available artwork folder or same first.";
+            if(!sameNfo && (!Local(nfo)||!Directory.Exists(nfo)))return "Save an available episode NFO folder or same first.";
+            var options=new EnumerationOptions{RecurseSubdirectories=true,IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint|FileAttributes.System|FileAttributes.Hidden};
+            var index=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            if(!sameArt)
+            {
+                foreach(var file in Directory.EnumerateFiles(art,"*",options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if(!PictureTypes.Contains(Path.GetExtension(file),StringComparer.OrdinalIgnoreCase))continue;
+                    var stem=Path.GetFileNameWithoutExtension(file);
+                    foreach(var key in new[]{"="+stem,"~"+ArtKey(stem)})
+                        if(!index.TryAdd(key,file))index[key]="";
+                }
+            }
+            int changed=0,unchanged=0,missing=0,errors=0;
+            var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var root in Paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if(!Local(root)||!Directory.Exists(root)){errors++;continue;}
+                foreach(var media in Directory.EnumerateFiles(root,"*",options))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if(Path.GetExtension(media).ToLowerInvariant() is not (".ts" or ".mpg" or ".mpeg" or ".dvr-ms" or ".m2ts" or ".mp4" or ".mkv"))continue;
+                    string stem=Path.GetFileNameWithoutExtension(media);
+                    if(stem.Equals("tvshow",StringComparison.OrdinalIgnoreCase))continue;
+                    var file=Path.Combine(sameNfo?Path.GetDirectoryName(media)!:nfo,stem+".nfo");
+                    if(!File.Exists(file)||!visited.Add(file))continue;
+                    try
+                    {
+                        var info=new FileInfo(file);
+                        if(info.LinkTarget!=null || info.Length>4_194_304){errors++;continue;}
+                        var stamp=info.LastWriteTimeUtc;
+                        XDocument doc;
+                        using(var reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4194304}))
+                            doc=XDocument.Load(reader,LoadOptions.PreserveWhitespace);
+                        if(doc.Root is not {} episode || episode.Name!="episodedetails")continue;
+                        var title=PictureName((string?)episode.Element("showtitle")??(string?)episode.Element("title")??"");
+                        var thumb=episode.Element("thumb");
+                        var previous=thumb?.Value??"";
+                        string? match=sameArt?PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists):
+                            index.GetValueOrDefault("="+title)??index.GetValueOrDefault("~"+ArtKey(title));
+                        if(string.IsNullOrEmpty(match)||title==""){missing++;continue;}
+                        if(sameArt)match=Path.GetFileName(match);
+                        if(previous.Equals(match,StringComparison.OrdinalIgnoreCase) || episode.Elements("thumb").Skip(1).Any() ||
+                            thumb?.HasAttributes==true || (previous!="" &&
+                            (previous.Contains("://") || previous.StartsWith(@"\\") ||
+                            (!string.Equals(Path.GetFileNameWithoutExtension(previous),stem,StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(ArtKey(Path.GetFileNameWithoutExtension(previous)),ArtKey(title),StringComparison.OrdinalIgnoreCase)))))
+                        {unchanged++;continue;}
+                        episode.SetElementValue("thumb",match);
+                        var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+                        try
+                        {
+                            doc.Save(temp,SaveOptions.DisableFormatting);
+                            if(File.GetLastWriteTimeUtc(file)!=stamp){errors++;continue;}
+                            File.Replace(temp,file,null);
+                            changed++;
+                        }
+                        finally {File.Delete(temp);}
+                    }
+                    catch(Exception ex) when(ex is IOException or XmlException or UnauthorizedAccessException or ArgumentException){errors++;}
+                }
+            }
+            return $"{changed} updated · {unchanged} unchanged · {missing} unmatched · {errors} errors";
+        }
+        finally {ArtGate.Release();}
+    }
+}
