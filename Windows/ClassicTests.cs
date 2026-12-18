@@ -111,6 +111,14 @@ sealed partial class Classic
                     meta.RefreshArtwork(default);
                     if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=legacyArt)
                         throw new Exception("v299 programme punctuation handling");
+                    var scriptImage=Path.Combine(art,"JohnsLawOrder.jpg");
+                    File.WriteAllBytes(scriptImage,[]);
+                    legacy.SetElementValue("title","John's Law and Order-2");
+                    legacy.Element("thumb")!.Remove();
+                    legacy.Save(sidecar);
+                    meta.RefreshArtwork(default);
+                    if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=scriptImage)
+                        throw new Exception("Combined v299 ws_name and xml2nfo stripping");
                     File.Delete(sidecar);
                     File.Delete(catalyst);
                 }

@@ -7,6 +7,8 @@ partial record State
     static readonly string[] PictureTypes=[".jpg",".jpeg",".png",".webp"];
     static string ArtKey(string title)=>Regex.Replace(title,@"&|and| +|-\d+|-","",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     static string LegacyArtName(string title)=>Regex.Replace(title,"[^A-Za-z0-9()]","");
+    // xml2nfo.vbs applied Image_Strip_List to the already filtered v299 ws_name.
+    static string ScriptArtName(string title)=>ArtKey(Regex.Replace(title.Trim(),"[^A-Za-z0-9 ()]","-"));
     static bool CollectionArt(string name)=>LegacyArtName(name).Equals("TVRecordings",StringComparison.OrdinalIgnoreCase);
     static string PictureName(string title)=>string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
     string RecordingArt(string media,string title)
@@ -15,7 +17,7 @@ partial record State
         if(art.Equals("same",StringComparison.OrdinalIgnoreCase))return Path.GetFileNameWithoutExtension(media)+".jpg";
         if(!Local(art))return "";
         var name=PictureName(title);
-        foreach(var stem in new[]{name,LegacyArtName(name),ArtKey(name)}.Where(x=>x!="").Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach(var stem in new[]{name,LegacyArtName(name),ArtKey(name),ScriptArtName(title)}.Where(x=>x!="").Distinct(StringComparer.OrdinalIgnoreCase))
             foreach(var ext in PictureTypes)
             {
                 var candidate=Path.Combine(art,stem+ext);
@@ -48,6 +50,12 @@ partial record State
                     foreach(var key in new[]{"="+stem,"-"+LegacyArtName(stem),"~"+ArtKey(stem)})
                         if(!index.TryAdd(key,file))index[key]="";
                 }
+            }
+            string? Lookup(string name)
+            {
+                string? Find(string prefix,string value)=>value==""?null:index.GetValueOrDefault(prefix+value);
+                return Find("=",name)??Find("=",LegacyArtName(name))??Find("=",ArtKey(name))??
+                    Find("=",ScriptArtName(name))??Find("-",LegacyArtName(name))??Find("~",ArtKey(name));
             }
             int changed=0,unchanged=0,missing=0,errors=0;
             var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -101,7 +109,7 @@ partial record State
                         if(sameArt)match=PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists);
                         else foreach(var candidate in names)
                         {
-                            match=index.GetValueOrDefault("="+candidate)??(LegacyArtName(candidate)==""?null:index.GetValueOrDefault("-"+LegacyArtName(candidate)))??(ArtKey(candidate)==""?null:index.GetValueOrDefault("~"+ArtKey(candidate)));
+                            match=Lookup(candidate);
                             if(match!=null){title=candidate;break;}
                         }
                         if(string.IsNullOrEmpty(match)||(!sameArt && title==""))
@@ -117,6 +125,7 @@ partial record State
                             thumb?.HasAttributes==true || (previous!="" &&
                             (previous.Contains("://") || previous.StartsWith(@"\\") ||
                             (!generic && !string.Equals(Path.GetFileNameWithoutExtension(previous),stem,StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(previousName,ScriptArtName(title),StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(LegacyArtName(previousName),LegacyArtName(title),StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(ArtKey(previousName),ArtKey(title),StringComparison.OrdinalIgnoreCase)))))
                         {unchanged++;Record("Unchanged",previous.Equals(match,StringComparison.OrdinalIgnoreCase)?"Already matched":"Kept custom artwork",previous,match);continue;}
