@@ -362,6 +362,7 @@ sealed partial class Classic
             string location=(string)config.Element("location")!;
             int days=(int?)config.Element("xmldays")??7, minimum=(int?)config.Element("minprog")??10;
             var reports=new List<(string Name,string Method,string Status)>();
+            FeedData? broadcastPreview=null;
             long total=0;
             for(int i=0;i<rows.Length;i++)
             {
@@ -381,6 +382,7 @@ sealed partial class Classic
                         if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
                         status="Local file";
                     }
+                    else if(BroadcastFeed(name) && broadcastPreview!=null)data=broadcastPreview;
                     else if(days>0 && File.Exists(path))
                     {
                         total+=new FileInfo(path).Length;
@@ -391,6 +393,7 @@ sealed partial class Classic
                     }
                     if(data!=null)
                     {
+                        if(BroadcastFeed(name))broadcastPreview=data;
                         engine.Add(row,i,data,ct);
                         status=$"{data.Shows.Count:N0} loaded";
                     }

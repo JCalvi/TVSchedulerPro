@@ -294,7 +294,7 @@ sealed partial class Classic
             bool saved=!preview && revision!="" && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name);
             string op=S.On("security.captcha")?"preview":broadcast?"scan":FeedAddress(profile,name,Value("location"))!=""?"download":"preview";
             string ActionButton(string opName,string icon,string label)=>$"<button type='button' data-do='{opName}' aria-label='{label}' title='{label}'><img src='/images/{icon}.png' width='23' height='23' alt=''></button>";
-            var open=saved
+            var open=saved && !broadcast
                 ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
             var mapping=$"""
                 <details><summary>Channel mapping</summary>
@@ -501,9 +501,11 @@ sealed partial class Classic
               status.textContent=files.length+' XML files · '+keys.size+' unique episode keys · '+skipped+' skipped. Save configuration to add these entries.'
             }finally{save.disabled=folder.disabled=false}
           }
+          let changed=false
           const outputs=document.getElementById('outputRows'), addDest=document.getElementById('addDestination')
           let nextDest=outputs.children.length
           addDest.onclick=()=>{
+            changed=true
             const row=document.getElementById('outputTemplate').content.firstElementChild.cloneNode(true)
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',nextDest)
             row.querySelector('[name=destination]').value=nextDest++
@@ -512,7 +514,7 @@ sealed partial class Classic
             addDest.disabled=outputs.children.length>=32;refresh()
           }
           edit.addEventListener('click',async e=>{
-            if(e.target.hasAttribute('data-delete')){e.target.closest('tr').remove();addDest.disabled=false;refresh()}
+            if(e.target.hasAttribute('data-delete')){changed=true;e.target.closest('tr').remove();addDest.disabled=false;refresh()}
             if(!e.target.hasAttribute('data-pick'))return
             try{
               const response=await fetch(e.target.dataset.pick==='folder'?'/xmltv-folder':'/xmltv-file',{method:'POST'})
@@ -530,6 +532,7 @@ sealed partial class Classic
           })
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
           let index=rows.children.length
+          edit.addEventListener('input',()=>{changed=true})
           function inputType(row){
             const kind=row.querySelector('.inputKind').value, file=kind==='file', broadcast=kind==='broadcast'
             const name=row.querySelector('[aria-label="Source name"]')
@@ -585,6 +588,7 @@ sealed partial class Classic
             edit.querySelector('[name=scheduleImportEnabled]').disabled=local>0&&edit.querySelector('[name="guide.watch"]').checked
           }
           document.getElementById('safeAdd').onclick=()=>{
+            changed=true
             const row=template.content.firstElementChild.cloneNode(true)
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
             row.querySelector('[name=row]').value=index++
@@ -593,6 +597,7 @@ sealed partial class Classic
           }
           rows.onclick=e=>{
             const op=e.target.closest('[data-do]')?.dataset.do,row=e.target.closest('tr')
+            if(op && op!=='run')changed=true
             if(op==='up')rows.insertBefore(row,row.previousElementSibling)
             if(op==='down')rows.insertBefore(row.nextElementSibling,row)
             if(op==='remove')row.remove()
@@ -602,6 +607,7 @@ sealed partial class Classic
               row.dataset.saved='0'
             }
             if(op==='run'){
+              if(changed&&!confirm('Leave this page and run the saved source? Unsaved changes will be lost.'))return
               const form=document.getElementById('sourceRun')
               form.elements.namedItem('source').value=row.dataset.source
               if(row.dataset.operation==='preview'){
