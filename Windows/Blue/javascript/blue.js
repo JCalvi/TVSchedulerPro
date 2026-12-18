@@ -388,7 +388,6 @@
     button.className='tool channelLogoButton'
     button.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 3 3 5-6 5 6"/></svg><span></span>'
     function sync(){
-      button.classList.toggle('primary',enabled)
       button.setAttribute('aria-pressed',String(enabled))
       button.lastElementChild.textContent=enabled?'Hide Logos':'Show Logos'
     }

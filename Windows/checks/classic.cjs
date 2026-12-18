@@ -791,7 +791,7 @@ async function verify(){
       async function checkLogoButton(on){
         assert.equal(await toggle.textContent(),on?'Hide Logos':'Show Logos')
         assert.equal(await toggle.getAttribute('aria-pressed'),String(on))
-        assert.equal(await toggle.evaluate(b=>b.classList.contains('primary')),on)
+        assert.equal(await toggle.evaluate(b=>b.classList.contains('primary')),false)
         assert.ok(await toggle.evaluate(b=>{
           if(b.closest('.guideLogoBar'))
             return Math.abs(b.getBoundingClientRect().right-document.querySelector('nav').getBoundingClientRect().right)<1
@@ -826,7 +826,7 @@ async function verify(){
       await page.reload()
       assert.equal(await logoButton.textContent(),'Hide Logos')
       assert.equal(await logoButton.getAttribute('aria-pressed'),'true')
-      assert.ok(await logoButton.evaluate(b=>b.classList.contains('primary')))
+      assert.equal(await logoButton.evaluate(b=>b.classList.contains('primary')),false)
       await logoButton.click()
       assert.equal(await logoButton.getAttribute('aria-pressed'),'false')
       assert.equal(await page.locator('.channelBadge').count(),0)
