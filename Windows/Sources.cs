@@ -22,6 +22,7 @@ sealed partial class Classic
             </div>
             <p id="watchOption"><label><input type="checkbox" name="guide.watch" value="1" {Checked(state.On("guide.watch"))}> Reload and run Auto-Add when local files change</label>
             <br><small>Watching replaces daily updates and skips the pre-load task.</small></p>
+            <div role="status">{H(guide.ScheduleStatus)}</div>
             <div role="status">{H(guide.WatchError)}</div>
             </div></section>
             """;
@@ -79,14 +80,62 @@ partial class Listings
             h is <0 or >23 || m is <0 or >59)return null;
         return new TimeSpan(h,m,0);
     }
-    DateOnly? last;
+    DateTime attemptedSlot, retryAt;
+    int attempts;
+    volatile string scheduleStatus="";
+    public string ScheduleStatus => scheduleStatus;
+    internal static bool ImportDue(DateTime now,DateTime slot,DateTime attempted,DateTime retry)
+        => now>=slot && (slot!=attempted || now>=retry);
+
+    void ScheduleLog(string message)
+    {
+        scheduleStatus=$"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}";
+        try
+        {
+            var dir=Directory.CreateDirectory(Path.Combine(store.DataDirectory,"Logs"));
+            File.AppendAllText(Path.Combine(dir.FullName,"EPG-Schedule.log"),scheduleStatus+Environment.NewLine);
+        }
+        catch(Exception ex) { logger.LogWarning(ex,"Cannot write EPG schedule log"); }
+    }
+    string scheduleConfig="";
     async Task Scheduled(CancellationToken ct)
     {
+        var state=store.Current;
+        var time=ImportTime(state);
+        var config=time is TimeSpan t
+            ? $"Daily EPG scheduled for {t:hh\\:mm}. "+(state.Int("schedule.wake.system",45)<=0?"Wake timer disabled.":"Wake timer shared with recordings.")
+            : state.On("guide.watch")?"Daily EPG disabled by file watching.":"Daily EPG disabled.";
+        if(config!=scheduleConfig)
+        {
+            scheduleConfig=config;
+            ScheduleLog(config);
+        }
+        if(time is not TimeSpan import)return;
         var now=DateTime.Now;
-        var today=DateOnly.FromDateTime(now);
-        if(today==last || ImportTime(store.Current) is not TimeSpan import || now.TimeOfDay<import)return;
-        last=today;
-        await Fetch(ct);
+        var slot=now.Date+import;
+        if(!ImportDue(now,slot,attemptedSlot,retryAt))return;
+        if(slot!=attemptedSlot)attempts=0;
+        attemptedSlot=slot;
+        retryAt=DateTime.MaxValue;
+        ScheduleLog($"Scheduled EPG load started for {slot:HH:mm}, attempt {++attempts} of 3.");
+        try
+        {
+            await Fetch(ct);
+            ScheduleLog($"Scheduled EPG load completed. {config}");
+        }
+        catch(OperationCanceledException) when(ct.IsCancellationRequested)
+        {
+            ScheduleLog("Scheduled EPG load cancelled during shutdown.");
+            throw;
+        }
+        catch(Exception ex)
+        {
+            var next=DateTime.Now.AddMinutes(5);
+            if(attempts<3 && next.Date==slot.Date)retryAt=next;
+            var action=retryAt==DateTime.MaxValue?"No further retries today.":$"Retry at {next:HH:mm:ss}.";
+            ScheduleLog($"Scheduled EPG load failed ({ex.GetType().Name}). {action} See Windows Application log for details.");
+            throw;
+        }
     }
     public async Task Fetch(CancellationToken ct=default,ScanReport? report=null)
     {

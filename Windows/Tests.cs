@@ -197,6 +197,12 @@ static class Tests
         var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};
         Check(WakeTimer.NextWake(wakeState,now)==now.AddMinutes(58).AddSeconds(-45),"V299 wake lead and recording buffer");
         var morning=new DateTimeOffset(new DateTime(2026,12,15,8,0,0,DateTimeKind.Local));
+        var dueSlot=morning.LocalDateTime;
+        Check(!Listings.ImportDue(dueSlot.AddMinutes(-1),dueSlot,default,default),"no early EPG");
+        Check(!Listings.ImportDue(dueSlot,dueSlot,dueSlot,DateTime.MaxValue),"no repeat after success");
+        Check(Listings.ImportDue(dueSlot.AddHours(1),dueSlot.AddHours(1),dueSlot,DateTime.MaxValue),"changed EPG slot");
+        Check(!Listings.ImportDue(dueSlot,dueSlot,dueSlot,dueSlot.AddMinutes(5)) &&
+            Listings.ImportDue(dueSlot.AddMinutes(5),dueSlot,dueSlot,dueSlot.AddMinutes(5)),"EPG retry delay");
         var imports=state.SetOptions(("guide.enabled","1"),("guide.source.schedule","1:08:30"),("schedule.wake.system","60"));
         Check(WakeTimer.NextWake(imports,morning)==morning.AddMinutes(29),"scheduled XMLTV wake");
         Check(WakeTimer.NextWake(imports,morning.AddHours(1))==morning.AddDays(1).AddMinutes(29),"next day XMLTV wake");

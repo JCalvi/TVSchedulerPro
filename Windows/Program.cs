@@ -287,7 +287,8 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
         do
         {
             try {
-                Reload(false);
+                try { Reload(false); }
+                catch(Exception ex) { Error=ex.Message; logger.LogWarning(ex,"Cached guide load failed"); }
                 await Scheduled(ct);
                 var s=store.Current;
                 if(s.On("email.send.weeklyreport")&&s.Get("mail.last")!=DateTime.Today.ToString("yyyyMMdd")&&DateTime.Today.DayOfWeek==DayOfWeek.Monday)
