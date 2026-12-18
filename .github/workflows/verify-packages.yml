@@ -1,69 +1,64 @@
-name: Check published Windows files
+name: Verify Defender job against build 200
 on:
   push:
     branches: [checks/windows-release-integrity]
 permissions:
   contents: read
+  actions: read
 jobs:
-  scan:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+  defender:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      setup: ${{ steps.scan.outputs.setup }}
+      archive: ${{ steps.scan.outputs.archive }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: '50315487677'
     steps:
-      - name: Update Defender and record scan engine
-        shell: pwsh
-        run: |
-          Update-MpSignature -ErrorAction Continue
-          Get-MpComputerStatus | Format-List AMEngineVersion,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
-      - name: Fetch release packages without running them
+      - name: Retrieve tested Windows packages
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for version in 193 195 196 197 198 199; do
-            tag=v1.0.$version
-            if [[ $version == 199 ]] && ! gh release view "$tag" >/dev/null; then continue; fi
-            gh release download "$tag" --dir "packages/$tag"
-            (cd "packages/$tag" && sha256sum -c SHA256SUMS.txt && sha256sum *.exe)
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg repo "$GH_REPO" '
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .path == ".github/workflows/windows.yml" and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")'
+          for name in TVSchedulerPro-Setup-x64 TVSchedulerPro-win-x64; do
+            id=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" |
+              jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id')
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
           done
-      - name: Scan individual downloads including normally excluded archives
+          python - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('TVSchedulerPro-Setup-x64.zip') as z:
+              z.extract('TVSchedulerPro-Setup-x64.exe')
+          PY
+      - name: Require explicit Defender results for installer and archive
+        id: scan
         shell: pwsh
         run: |
-          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
-          if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
+          Update-MpSignature
+          $status = Get-MpComputerStatus
+          $status | Format-List AMEngineVersion,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+          if (!$status.AntivirusEnabled) { throw 'Defender unavailable' }
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          $current = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if ($current) { $scanner = $current.FullName }
-          $target = Join-Path $HOME "Downloads\TVSP-$env:GITHUB_RUN_ID"
-          Copy-Item -Path packages -Destination $target -Recurse
-          $files = @(Get-ChildItem $target -Recurse -File -Include *.exe,*.zip)
-          if ($files.Count -lt 10) { throw "Expected at least five pairs" }
-          $failed = $false
-          foreach ($file in $files) {
-            Write-Host "Checking $($file.FullName)"
+          $packages = @{ setup='TVSchedulerPro-Setup-x64.exe'; archive='TVSchedulerPro-win-x64.zip' }
+          foreach ($key in $packages.Keys) {
+            $file = Get-Item -LiteralPath $packages[$key]
+            if (!$file.Length) { throw 'Empty release package' }
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            # Report-only custom scans include archives and ignore file exclusions on hosted runners.
             $result = & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
+            $code = $LASTEXITCODE
             $result
-            if ($result -match 'skipped' -or !($result -match 'found no threats|no threats|no malware|no threats were found|found 0 threats')) { $failed=$true }
-            if ($LASTEXITCODE -ne 0 -or !(Test-Path $file.FullName)) { $failed=$true }
-          }
-          Get-MpComputerStatus | Format-List AMEngineVersion,AntivirusSignatureVersion
-          Get-MpThreat | Format-List ThreatName,Resources
-          if ($failed -or (Get-MpThreat)) { throw 'Review Defender findings' }
-  history:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Trace DirectShow imports and local changes
-        run: |
-          git log --format="%h %ad %an %s" --date=short --stat -- tools/baseclasses
-          git log --oneline --all -- tools/baseclasses/amfilter.cpp
-          git ls-files tools/baseclasses
-          git log --oneline --all --grep='DirectShow' -i | head -60
+            if ($code -ne 0 -or $result -match 'skipped' -or
+                !($result -match 'found no threats\.') -or (Get-FileHash $file.FullName).Hash -ne $hash) {
+              throw "Defender did not confirm a clean scan for $key"
+            }
+            "$key=$hash" >> $env:GITHUB_OUTPUT
