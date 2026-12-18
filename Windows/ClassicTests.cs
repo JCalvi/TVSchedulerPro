@@ -91,7 +91,7 @@ sealed partial class Classic
                     meta.RefreshArtwork(default,ArtResult);
                     if(!artOutcomes.Contains("Unchanged "+imagePath)||File.ReadAllText(sidecar)!=originalNfo)
                         throw new Exception("Existing Catalyst image must be recognised");
-                    legacy.Element("thumb")!.Remove();
+                    legacy.Element("thumb")?.Remove();
                     legacy.Save(sidecar);
                     meta.RefreshArtwork(default);
                     if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=imagePath)
@@ -106,7 +106,7 @@ sealed partial class Classic
                     var legacyArt=Path.Combine(art,"JohnsLawOrder(AU).jpg");
                     File.WriteAllBytes(legacyArt,[]);
                     legacy.SetElementValue("title","John's Law & Order! (AU)");
-                    legacy.Element("thumb")!.Remove();
+                    legacy.Element("thumb")?.Remove();
                     legacy.Save(sidecar);
                     meta.RefreshArtwork(default);
                     if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=legacyArt)
@@ -114,7 +114,7 @@ sealed partial class Classic
                     var scriptImage=Path.Combine(art,"JohnsLawOrder.jpg");
                     File.WriteAllBytes(scriptImage,[]);
                     legacy.SetElementValue("title","John's Law and Order-2");
-                    legacy.Element("thumb")!.Remove();
+                    legacy.Element("thumb")?.Remove();
                     legacy.Save(sidecar);
                     meta.RefreshArtwork(default);
                     if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=scriptImage)
