@@ -17,7 +17,7 @@ Anyone with repository or signing privileges must use multi-factor authenticatio
 ## Release process
 
 1. The [Windows recorder workflow](.github/workflows/windows.yml) builds the recorder and capture components on a GitHub-hosted runner, tests the interface in Edge and exercises installation, upgrade and removal.
-2. The [release workflow](.github/workflows/release.yml) checks the originating repository, workflow, branch and successful result. It publishes the installer, manual upgrade ZIP and SHA-256 checksums for the tested commit.
+2. The [release workflow](.github/workflows/release.yml) checks the originating repository, workflow, branch and successful result. A read-only job scans the installer and ZIP with Microsoft Defender. Publication requires an explicit clean result for each file. The publishing job verifies both files against the scanned hashes before releasing them with SHA-256 checksums. A scan describes one set of definitions and cannot guarantee the result on another PC.
 3. If signing is introduced, only eligible TVSP binaries built from reviewed project source may be submitted. The approver must verify their origin, product name and version. Upstream binaries must retain their own identity. A signed release must pass signature verification before publication, with checksums calculated from the final files.
 
 ## Verify a download

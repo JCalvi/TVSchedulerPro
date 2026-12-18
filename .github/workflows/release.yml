@@ -15,8 +15,61 @@ permissions:
   contents: write
 concurrency: publish-windows-release-${{ github.event.workflow_run.id || inputs.run_id }}
 jobs:
-  publish:
+  defender:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      setup: ${{ steps.scan.outputs.setup }}
+      archive: ${{ steps.scan.outputs.archive }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+    steps:
+      - name: Retrieve tested Windows packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg repo "$GH_REPO" '
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .path == ".github/workflows/windows.yml" and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")'
+          for name in TVSchedulerPro-Setup-x64 TVSchedulerPro-win-x64; do
+            id=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" |
+              jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id')
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
+          done
+          unzip -p TVSchedulerPro-Setup-x64.zip TVSchedulerPro-Setup-x64.exe > TVSchedulerPro-Setup-x64.exe
+      - name: Require explicit Defender results for installer and archive
+        id: scan
+        shell: pwsh
+        run: |
+          Update-MpSignature
+          $status = Get-MpComputerStatus
+          $status | Format-List AMEngineVersion,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+          if (!$status.AntivirusEnabled) { throw 'Defender unavailable' }
+          $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          $packages = @{ setup='TVSchedulerPro-Setup-x64.exe'; archive='TVSchedulerPro-win-x64.zip' }
+          foreach ($key in $packages.Keys) {
+            $file = Get-Item -LiteralPath $packages[$key]
+            if (!$file.Length) { throw 'Empty release package' }
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            # Report-only custom scans include archives and ignore file exclusions on hosted runners.
+            $result = & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
+            $code = $LASTEXITCODE
+            $result
+            if ($code -ne 0 -or $result -match 'skipped' -or
+                !($result -match 'found no threats\.') -or (Get-FileHash $file.FullName).Hash -ne $hash) {
+              throw "Defender did not confirm a clean scan for $key"
+            }
+            "$key=$hash" >> $env:GITHUB_OUTPUT
+  publish:
+    needs: defender
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -56,7 +109,8 @@ jobs:
           unzip -p TVSchedulerPro-Setup-x64.zip "$setup" > "$setup"
           test -s "$setup"
           unzip -Z1 "$archive" | grep -Fx TVSchedulerPro.exe
-          sha256sum "$setup" "$archive" > SHA256SUMS.txt
+          printf '%s  %s\n' '${{ needs.defender.outputs.setup }}' "$setup" '${{ needs.defender.outputs.archive }}' "$archive" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
           printf 'Windows x64. Run %s to install or use %s for manual upgrades.\n\n[Installation and upgrade guide](%s/%s/blob/%s/Windows/README.md) · [Tested build](%s/%s/actions/runs/%s)\n' \
             "$setup" "$archive" "$GITHUB_SERVER_URL" "$GH_REPO" "$sha" "$GITHUB_SERVER_URL" "$GH_REPO" "$RUN_ID" > notes.md
           base="$GITHUB_SERVER_URL/$GH_REPO"

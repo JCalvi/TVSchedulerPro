@@ -1,0 +1,20 @@
+name: Verify DirectShow source
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/baseclasses/**', '.github/workflows/directshow.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare pinned source and verify permitted include changes
+        run: |
+          git init -q "$RUNNER_TEMP/reference"
+          git -C "$RUNNER_TEMP/reference" fetch --no-tags --depth=1 https://github.com/roman380/Windows-classic-samples.git 3df37088fa2765bb5e1f8071220b492752c56727
+          python3 tools/baseclasses/verify-source.py "$RUNNER_TEMP/reference"
