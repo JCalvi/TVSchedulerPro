@@ -764,6 +764,12 @@ async function verify(){
     await submit('.mapForm button')
     {
       const toggle=page.locator('button.channelLogoButton')
+      async function checkLogoBackground(logo){
+        assert.deepEqual(await logo.evaluate(img=>{
+          const style=getComputedStyle(img)
+          return [style.backgroundColor,style.backgroundImage]
+        }),['rgba(0, 0, 0, 0)','none'],'Channel logos should show the underlying row colour')
+      }
       async function checkLogoButton(on){
         assert.equal(await toggle.textContent(),on?'Hide Logos':'Show Logos')
         assert.equal(await toggle.getAttribute('aria-pressed'),String(on))
@@ -784,6 +790,7 @@ async function verify(){
         await toggle.click()
         const logo=page.locator(selector+' img.channelBadge')
         await logo.first().waitFor({timeout:5000})
+        await checkLogoBackground(logo.first())
         assert.equal(await logo.count(),1)
         assert.match(await logo.first().getAttribute('src'),/ABC%20TV/)
         await page.reload()
@@ -797,6 +804,7 @@ async function verify(){
       assert.match(await logoButton.evaluate(b=>b.nextElementSibling.textContent),/Auto-Scan/i)
       await logoButton.click()
       await page.locator('.channelName img.channelBadge').first().waitFor({timeout:5000})
+      await checkLogoBackground(page.locator('.channelName img.channelBadge').first())
       await page.reload()
       assert.equal(await logoButton.textContent(),'Hide Logos')
       assert.equal(await logoButton.getAttribute('aria-pressed'),'true')
@@ -813,6 +821,7 @@ async function verify(){
       await checkLogoButton(false)
       await toggle.click()
       await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
+      await checkLogoBackground(scheduled.locator('img.channelBadge'))
       await page.reload()
       await checkLogoButton(true)
       await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
@@ -831,6 +840,7 @@ async function verify(){
       await checkLogoButton(true)
       for(const index of [1,2])
         await page.locator('main > section:nth-of-type('+index+') .scheduleChannel img.channelBadge').first().waitFor({timeout:5000})
+      await checkLogoBackground(page.locator('.scheduleChannel img.channelBadge').first())
       await page.reload()
       await checkLogoButton(true)
       await page.goto(base+'/servlet/ScheduleDataRes')
