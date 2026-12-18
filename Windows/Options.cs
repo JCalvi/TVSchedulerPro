@@ -1,11 +1,10 @@
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 sealed partial class Classic
 {
-    static string[] Themes=>Directory.GetDirectories(Path.Combine(Root,"themes"))
-        .Where(p=>File.Exists(Path.Combine(p,"xsl","kb-root.xsl"))).Select(p=>Path.GetFileName(p))
-        .Where(n=>Regex.IsMatch(n,"^[a-zA-Z0-9_-]+$")).Order().ToArray();
+    // Keep the stored calvi ID for existing installations and agent mappings.
+    static readonly string[] Themes=["calvi","estuary"];
+    static string ThemeLabel(string theme)=>theme=="estuary"?"Estuary":"Classic";
     string KeyboardTheme()
     {
         var theme=S.Agents.OrderByDescending(p=>p.Key.Length).FirstOrDefault(p=>agent.Contains(p.Key,StringComparison.OrdinalIgnoreCase)).Value??S.Get("path.theme");
@@ -17,8 +16,10 @@ sealed partial class Classic
         var theme=KeyboardTheme();
         var xml=Q("xml") switch {"root"=>"root","sys-settings"=>"sys-settings",_=>"null"};
         var xsl=Q("xsl")=="kb-buttons"?"kb-buttons":"kb-root";
-        if(theme=="calvi" && xsl=="kb-root") { xml="root"; xsl="kb-buttons"; }
-        return KView(xsl,XElement.Load(Path.Combine(Root,"themes",theme,"xml",xml+".xml")));
+        if(xsl=="kb-root") { xml="root"; xsl="kb-buttons"; }
+        var doc=XElement.Load(Path.Combine(Root,"themes","calvi","xml",xml+".xml"));
+        if(theme=="estuary"&&xml=="root")return EstuaryHome(doc);
+        return KView(xsl,doc);
     }
     static string Checked(bool on)=>on?"checked":"";
     bool Flag(string key)=>Q(key) is "true" or "1" or "on";
@@ -36,8 +37,8 @@ sealed partial class Classic
             case "02":return Html(GeneralPage());
             case "03":return Change(Sys+"?action=02",SaveGeneral);
             case "19":
-                var themeOptions=Options(Themes,s.Get("path.theme","calvi"));
-                var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(p.Value),
+                var themeOptions=string.Concat(Themes.Select(id=>Option(id,ThemeLabel(id),id==s.Get("path.theme","calvi"))));
+                var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(ThemeLabel(p.Value)),
                     Tool(Sys+"?action=37&agent="+U(p.Key),"delete","Remove"))));
                 if(mappings=="")mappings="<tr><td colspan='3' class='emptyState'>No browser theme mappings configured.</td></tr>";
                 return Html(Screen("Theme Options",$"""

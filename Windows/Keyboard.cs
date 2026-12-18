@@ -13,7 +13,7 @@ sealed partial class Classic
     string KView(string sheet,XElement doc,string back=KHome)
     {
         var theme=KeyboardTheme();
-        var key="../themes/"+theme+"/xsl/"+sheet;
+        var key="../themes/calvi/xsl/"+sheet;
         var html=Transform(KSheets.GetOrAdd(key,k=>new(()=>Sheet(k))),doc);
         // Several original list templates omit the confirmation table assumed by kbbuttons.js.
         if(sheet is "kb-buttons" or "kb-schedules" or "kb-list" or "kb-aa-list" or "kb-showfiles" or "kb-showproginfo")
@@ -22,8 +22,7 @@ sealed partial class Classic
             html=html.Replace("</body>","<script>window.Initialize=function(){const home="+Contracts.Text(back)+";"+MenuKeys+"}</script></body>");
         }
         if(sheet=="kb-root") html=html.Replace("<IFRAME ","<IFRAME onload='this.contentWindow.focus()' ",StringComparison.OrdinalIgnoreCase);
-        if(theme=="calvi")
-            html=html.Replace("</head>","""
+        html=html.Replace("</head>","""
                 <style>html{background:url('/themes/calvi/images/background.jpg') center top/cover no-repeat fixed}</style>
                 <script>
                 // Avoid holding Enter or Back across a series of page loads.
@@ -34,6 +33,8 @@ sealed partial class Classic
                 },true);
                 </script></head>
                 """,StringComparison.OrdinalIgnoreCase);
+        if(theme=="estuary")
+            html=html.Replace("</head>","<link rel='stylesheet' href='/css/estuary.css'></head>",StringComparison.OrdinalIgnoreCase);
         return html;
     }
     const string MenuKeys="""

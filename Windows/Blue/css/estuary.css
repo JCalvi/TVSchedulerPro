@@ -1,0 +1,77 @@
+/* Estuary is independent of the desktop colour and density preferences. */
+html:root{
+  --cyan:#1086a4;--panel:#0b1b22ed;--bright:#59d9fb;
+  background:radial-gradient(ellipse at 64% 43%,#0c5967 0%,transparent 66%),
+    linear-gradient(171deg,#02090d,#073449 44%,#042531 60%,#020d15) fixed!important;
+  background-attachment:fixed!important;min-height:100%;color-scheme:dark
+}
+html body{font-family:"Segoe UI",Arial,sans-serif;opacity:1;color:#f3fbff;background:transparent}
+.estuaryHome{display:grid;grid-template-columns:clamp(260px,24vw,510px) 1fr;margin:0;height:100vh;overflow:hidden;font-size:clamp(18px,1.62vw,42px)}
+.estuaryHome *{box-sizing:border-box}
+.estuaryHome aside{background:linear-gradient(145deg,#080c0efc,#101719eb);box-shadow:5px 0 26px #0004;overflow:auto;min-height:0}
+.estuaryHome a{color:inherit;text-decoration:none;outline:0}
+.estuaryBrand{display:flex;align-items:center;gap:.6em;margin:0 7%;height:16vh;min-height:72px;font-size:1.03em;font-weight:600;letter-spacing:-.035em}
+.estuaryBrand span{width:2.2em;height:2.2em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72' fill='none' stroke='%2356a3ed' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M29 54H9Q4 54 4 49V22Q4 17 9 17H55Q60 17 60 22V25M21 62H34M21 5 33 17 45 5'/%3E%3Cg stroke='%23ffb665'%3E%3Ccircle cx='52' cy='49' r='14'/%3E%3Cpath d='M52 42V49L57 53M52 35V30M48 30H56M63 39 66 36'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+.estuaryHome nav a{display:flex;align-items:center;height:clamp(46px,9vh,130px);gap:.76em;font-weight:300;white-space:nowrap}
+.estuaryHome nav a:before{content:"";width:1.25em;height:1.25em;margin-left:7%;mask:var(--symbol) center/contain no-repeat;background:#c2d1d6}
+#item_0{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M5 9 9 10M5 12 9 13M15 10 19 9M15 13 19 12'/%3E%3C/svg%3E")}
+#item_1{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7Q3 5 5 5H19Q21 5 21 7V19Q21 21 19 21H5Q3 21 3 19ZM7 3V7M17 3V7M3 10H21'/%3E%3C/svg%3E")}
+#item_2{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10ZM15 15 21 21'/%3E%3C/svg%3E")}
+#item_3{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3V21M3 12H21'/%3E%3C/svg%3E")}
+#item_4{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10A8 8 0 1 0 19 17M20 4V10H14'/%3E%3C/svg%3E")}
+#item_5{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 14 6 5H18L22 14V18Q22 20 20 20H4Q2 20 2 18ZM2 14H22M6 17H6.5M10 17H10.5'/%3E%3C/svg%3E")}
+#item_6{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2H14L15 5 17 6 20 5 22 9 19.5 11V13L22 15 20 19 17 18 15 19 14 22H10L9 19 7 18 4 19 2 15 4.5 13V11L2 9 4 5 7 6 9 5ZM15.5 12A3.5 3.5 0 1 1 8.5 12A3.5 3.5 0 1 1 15.5 12Z'/%3E%3C/svg%3E")}
+.estuaryHome nav a:hover{background:#17303a}
+.estuaryHome nav a:focus{background:linear-gradient(90deg,#09627b 0 21%,var(--cyan) 21%);color:white}
+.estuaryHome nav a:focus:before{background:white}
+.estuaryHome main{display:grid;grid-template-rows:14vh 1fr 9vh;min-width:0;min-height:0;padding:0 3.4vw}
+.estuaryHome header{display:flex;align-items:center;justify-content:space-between}
+.estuaryHome h1,.estuaryHome time{font-size:1.55em;font-weight:300;letter-spacing:-.03em;margin:0}
+.estuaryHome time{font-size:1.95em;font-weight:200}
+.stations{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2.4vw;align-content:start;overflow:auto;padding:9px;margin:0 -9px;scroll-padding:9px;scrollbar-width:thin;scrollbar-color:#4ea4b0 transparent}
+.station{display:flex;flex-direction:column;min-width:0;box-shadow:0 4px 12px #0005;background:#0b1418ed;--tile:#0d76b5}
+.station:nth-child(7n+2){--tile:#047f82}
+.station:nth-child(7n+3){--tile:#99402a}
+.station:nth-child(7n+4){--tile:#ae153c}
+.station:nth-child(7n+5){--tile:#5261a8}
+.station:nth-child(7n+6){--tile:#197554}
+.station:nth-child(7n+7){--tile:#684794}
+.station span{display:grid;place-items:center;text-align:center;padding:.55em;aspect-ratio:1.28;font-weight:650;letter-spacing:-.035em;font-size:1.22em;overflow-wrap:anywhere;background:linear-gradient(145deg,#ffffff12,#0002),var(--tile)}
+.station div{padding:.65em .7em;position:relative;font-size:.78em}
+.station strong,.station small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:400}
+.station small{color:#bed3dc;margin-top:.35em;font-size:.78em}
+.station progress{position:absolute;top:0;left:0;width:100%;height:3px;appearance:none;border:0}
+.station progress::-webkit-progress-bar{background:#ffffff25}
+.station progress::-webkit-progress-value{background:var(--bright)}
+.station:hover,.station:focus{outline:4px solid var(--bright);background:#095970}
+.estuaryHome footer{display:flex;align-items:center;gap:.65em;color:#bdd4dc;font-size:.72em}
+.estuaryHome kbd{font:inherit;color:white;border:1px solid #ffffff56;background:#07191ec9;padding:.12em .55em;border-radius:4px}
+.estuaryHome kbd:not(:first-child){margin-left:1em}
+@media(max-width:1150px){.stations{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.stations{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.estuaryHome{display:block;overflow:auto}.estuaryHome main{grid-template-rows:auto auto auto}.estuaryHome header{padding:1em 0}.estuaryHome footer{display:none}.stations{overflow:visible}.estuaryHome nav a:focus{background:var(--cyan)}}
+
+/* Share the Classic templates, including grid measurements and remote bindings. */
+body:not(.estuaryHome) :is(td,th)[class]:not(.epgClear){
+  border-color:transparent;border-style:solid;border-width:1px;color:#f0f7fa;background:var(--panel);font-weight:400
+}
+body:not(.estuaryHome) :is(.KBButtonListTable,.KBListTable,.calendarTable){border-spacing:0 2px}
+body:not(.estuaryHome) .PageTitle{font-size:clamp(26px,3vw,68px);font-weight:300;padding:.4em 0}
+body:not(.estuaryHome) td:is(.Button,.ActiveButton){font-size:clamp(21px,2.2vw,54px);text-align:left;padding:.34em .9em}
+body:not(.estuaryHome) td:is(.name,.value,.SystemInfo,.FormInput,.FormInputSelected,.TextR,.TextC,.description){font-size:clamp(18px,1.8vw,42px)}
+body:not(.estuaryHome) :is(td,th):is(.epgChannel,.epgTimes,.calendarTitle,.calendarweek,.name,.TextR){background:#082733;color:#9ae6f6}
+body:not(.estuaryHome) :is(.epgFooter,.epgTableTimes,.epgHeader,#confirm table){background:#06151d}
+body:not(.estuaryHome) td.epgSchedule{background:#1b614e}
+body:not(.estuaryHome) td.epgScheduleRunning{background:#973344}
+body:not(.estuaryHome) td.epgScheduleError{background:#803125}
+body:not(.estuaryHome) td:is(.epgScheduleFinished,.epgScheduleSkipped){background:#344650}
+body:not(.estuaryHome) td:is(.ActiveButton,.ActiveRow,[class$="Selected"]),
+body:not(.estuaryHome) .ActiveRow td,
+body:not(.estuaryHome) tr.ActiveRow,
+body:not(.estuaryHome) td.Button:hover{
+  background:var(--cyan)!important;color:#fff!important;box-shadow:inset 4px 0 var(--bright)
+}
+body:not(.estuaryHome) tr.Row{background:var(--panel)}
+body:not(.estuaryHome) td:is(.itemdata,.itemdataNoWrap){background:transparent}
+body:not(.estuaryHome) .Row td[class]{background:transparent;color:inherit}
+body:not(.estuaryHome) :is(.Row,.ActiveRow) :is(td,span){color:inherit}

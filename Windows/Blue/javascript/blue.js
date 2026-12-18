@@ -111,8 +111,14 @@
     })
     nav.insertAdjacentHTML('beforeend',`<div class="tools">
       <button type="button" aria-pressed="false">Compact</button>
-      <select aria-label="Colour scheme"><option value="">Daylight</option>
-      <option value="blue">Blue</option><option value="dark">Midnight</option><option value="modern">Modern</option></select></div>`)
+      <select aria-label="Colour scheme">
+        <optgroup label="Classic">
+          <option value="">Classic Light</option><option value="blue">Classic Blue</option><option value="dark">Classic Dark</option>
+        </optgroup>
+        <optgroup label="Modern">
+          <option value="modern" selected>Modern Light</option><option value="modern-blue">Modern Blue</option><option value="modern-dark">Modern Dark</option>
+        </optgroup>
+      </select></div>`)
     head.after(nav)
     if(path!=='/'){
       const old=Array.from(document.querySelectorAll('a[href]')).find(a=>
@@ -293,13 +299,16 @@
   }
   const density=nav.querySelector('button'), scheme=nav.querySelector('select')
   function preferences(){
-    let colour='',compact=false
+    let colour='modern',compact=false
     try {
-      colour=localStorage.getItem('tvsp-colour') || ''
+      // The original light scheme deliberately stores an empty string.
+      const saved=localStorage.getItem('tvsp-colour')
+      if(['','blue','dark','modern','modern-blue','modern-dark'].includes(saved)) colour=saved
       compact=localStorage.getItem('tvsp-compact')==='1'
     } catch {}
-    body.classList.toggle('modern',colour==='modern')
-    body.classList.toggle('dark',colour==='dark')
+    body.classList.toggle('modern',colour.startsWith('modern'))
+    body.classList.toggle('dark',colour==='dark'||colour==='modern-blue'||colour==='modern-dark')
+    body.classList.toggle('ocean',colour==='modern-blue')
     body.classList.toggle('blue',colour==='blue')
     body.classList.toggle('compact',compact)
     if(scheme) scheme.value=colour

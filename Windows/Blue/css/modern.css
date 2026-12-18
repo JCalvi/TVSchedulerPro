@@ -15,7 +15,7 @@ body.modern:not(.compact) .brand img{width:72px;height:72px}
 body.modern .clock,body.modern .live{font-weight:500}
 body.modern header small{color:#cddbef}
 body.modern .dot{background:#39c795;box-shadow:0 0 0 4px #39c79522,0 0 12px #39c79555}
-body.modern:not(.blue) nav{background:#fbfcfe;border:1px solid var(--line);border-radius:11px;box-shadow:0 2px 5px #10274012}
+body.modern:not(.blue) nav{background:var(--nav-surface,#fbfcfe);border:1px solid var(--line);border-radius:11px;box-shadow:0 2px 5px #10274012}
 body.modern nav>a{font-weight:500;padding-inline:8px}
 body.modern nav>a img{width:19px;height:19px;margin-right:8px}
 body.modern nav .sel,body.modern .primary{background:#275fd9;color:#fff;border-color:#245ad2;box-shadow:0 1px 2px #153a8324}
@@ -23,7 +23,7 @@ body.modern nav .sel:hover,body.modern .primary:hover{background:#184ebc}
 body.modern :is(nav .sel,.primary) img{filter:brightness(0) invert(1)}
 body.modern .tools :is(select,button){box-shadow:0 1px 3px #1e344915;font-weight:500}
 body.modern:not(.blue) .pageHeading{
-  background:#eaf3fc;border:1px solid #d5e3f1;color:#132940;box-shadow:none;
+  background:var(--title-surface,#eaf3fc);border:1px solid var(--title-border,#d5e3f1);color:var(--title-text,#132940);box-shadow:none;
   transform:none;border-radius:10px
 }
 body.modern .pageHeading h1{font-weight:600;letter-spacing:-.55px}
@@ -32,7 +32,7 @@ body.modern section:hover{transform:none}
 body.modern .band,body.modern main .standardTable thead th,
 body.modern .desktopList .sourcePageHeading,body.modern.legacy td:is(.itemheading,.groupLabel,.systemheading),
 body.modern .desktopList .leafTable>tbody>tr>td:is(.itemheading,.groupLabel,.systemheading){
-  background:#f9fbfd;color:var(--ink);border-color:var(--line);border-bottom:1px solid var(--line)
+  background:var(--band-surface,#f9fbfd);color:var(--ink);border-color:var(--line);border-bottom:1px solid var(--line)
 }
 body.modern .band h2{font-weight:600;gap:9px}
 body.modern .band :is(small,button),body.modern.legacy td:is(.itemheading,.groupLabel,.systemheading) a{color:var(--ink)}
@@ -42,9 +42,9 @@ body.modern .scheduletable td:first-child{color:var(--ink)}
 body.modern .scheduletable td:last-child a:has(img),body.modern .scheduletable td:first-child a:first-child:has(img){
   display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
   width:27px;height:27px;min-width:27px;min-height:27px;
-  border-radius:6px;background:#f5f8fc;border:1px solid #dfe6ee
+  border-radius:6px;background:var(--action-surface,#f5f8fc);border:1px solid var(--line)
 }
-body.modern .scheduletable td a:has(img):hover{background:#dbeafe;border-color:#a8c6f1}
+body.modern .scheduletable td a:has(img):hover{background:var(--hover);border-color:#a8c6f1}
 body.modern .scheduletable td:last-child a+a{margin-left:4px}
 body.modern .scheduletable td a img{height:16px;width:16px;margin:0}
 body.modern .scheduletable td:first-child a+a{margin:0 4px}
@@ -104,3 +104,35 @@ body.modern :is(img[src="/images/back.png"]){content:url("data:image/svg+xml,%3C
 
 body.modern img[src="/images/network.svg"]{filter:brightness(.43) saturate(.6)}
 body.modern img[src="/images/watch.png"]{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 12Q12-2 22.5 12Q12 26 1.5 12Z'/%3E%3Ccircle cx='12' cy='12' r='3.4'/%3E%3C/svg%3E")}
+
+/* Both low-light palettes share the Modern layout and monochrome artwork. */
+body.modern.dark{
+  color-scheme:dark;
+  --page:#12151a;--paper:#20242b;--ink:#f1f4fa;--soft:#b3becd;--line:#39404c;
+  --head:#292f39;--alt:#262b34;--hover:#344965;--accent:#91c4ff;
+  --mast:linear-gradient(110deg,#1c222c,#111419);
+  --nav-surface:var(--paper);--title-surface:var(--head);--title-text:var(--ink);--title-border:var(--line);
+  --band-surface:var(--alt);--action-surface:var(--head);--stripe:var(--alt);
+  --glass-panel:var(--paper);--glass-panel-hover:var(--paper);
+  --glass-border:var(--line);--glass-border-hover:var(--line);
+  --glass-shadow:0 2px 7px #0002;--glass-shadow-hover:var(--glass-shadow);
+  background:var(--page);color:var(--ink)
+}
+body.modern.dark.ocean{
+  --page:#10233c;--paper:#193857;--ink:#f6faff;--soft:#c4d9ed;--line:#365976;
+  --head:#20476d;--alt:#1c4062;--hover:#295c87;--accent:#99d6ff;
+  --mast:linear-gradient(110deg,#12365e,#081b33);
+  --title-surface:#224c76;--band-surface:#204669;
+  background:linear-gradient(#13355a,transparent 460px),var(--page)
+}
+body.modern.dark header{background:var(--mast)}
+body.modern.dark :is(nav,section,.pageHeading,.legacyBar){backdrop-filter:none}
+body.modern.dark :is(nav,main,.legacyBar,.desktopList,.legacyPanel,form) img[src^="/images/"]:not([src*="logo"]),
+body.modern.dark .wakeTimer b:before{filter:brightness(0) invert(1);opacity:.92}
+body.modern.dark .tag.Waiting{background:#184578;color:#d0e8ff}
+body.modern.dark .diskSpace progress,body.modern.dark .diskSpace progress::-webkit-progress-bar{background:var(--line)}
+body.modern.dark :is(input:not([type=submit],[type=button]),select,textarea,option){color:var(--ink);background-color:var(--paper)}
+body.modern.dark .tools button[aria-pressed=true]{background:#245ac4;color:white}
+body.modern.dark nav>a:not(.sel):hover{background:var(--hover);color:var(--ink)}
+body.modern.dark :is(.dataList,.scheduletable,.desktopList) tbody>tr:has(>td:not([colspan])):hover:not(:has(table)){background:var(--hover)}
+body.modern.dark.guide #mainTable .epgTable:nth-child(2) th{background:var(--head)!important}
