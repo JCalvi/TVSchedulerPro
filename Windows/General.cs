@@ -12,7 +12,8 @@ sealed partial class Classic
             new("capture.path.details","Capture Details Path","none"),
             new("capture_tvnfo.path.details","Capture TvShow NFO Details Path","none"),
             new("capture_epnfo.path.details","Capture Episode NFO Details Path","none"),
-            new("capture_art.path.details","Capture NFO Art Details Path","none")]),
+            new("capture_art.path.details","Capture NFO Art Details Path","none"),
+            ToggleSetting(MetadataCleanup.Option,"Automatically remove orphaned capture XML and episode NFO files")]),
         ("Schedule Settings",[
             ToggleSetting("schedule.overlap","Allow Schedule Overlaps"),
             ToggleSetting("epg.showunlinked","Show Unlinked Schedules"),
@@ -62,6 +63,8 @@ sealed partial class Classic
                     key=="security.password"?"<input type='password' name='security.password' autocomplete='new-password' placeholder='Leave blank to keep current password' size='50'>":
                     item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
+                if(key==MetadataCleanup.Option)
+                    input=$"<label><input type='checkbox' name='{key}' value='1' {Checked(s.On(key))}> Enable cleanup</label><br><small>Deletes matching metadata when TVSP deletes a recording. Daily checks allow at least 24 hours after a recording is first found missing. Artwork, tvshow.nfo and repeat history are kept.</small>";
                 if(key=="capture_art.path.details")input+="""
                     <div style="margin-top:8px"><button type="button" id="refreshArt">Refresh NFO artwork</button>
                     <small>Uses saved paths. Scans recording folders and updates matching episode thumbnails.</small>
@@ -107,6 +110,7 @@ sealed partial class Classic
         foreach(var item in General.SelectMany(g=>g.rows))
         {
             string key=item.Key,v=Q(key).Trim();
+            if(key==MetadataCleanup.Option)v=Bit(key);
             if(item.Choices!=null&&!Enumerable.Range(0,item.Choices.Length).Any(i=>Choice(item,i)==v)) throw new InvalidDataException("Check "+item.Label);
             if(item.Max>0) v=Number(key,item.Min,item.Max).ToString();
             if(key=="security.password")

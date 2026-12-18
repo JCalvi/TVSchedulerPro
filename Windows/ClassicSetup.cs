@@ -114,6 +114,7 @@ sealed partial class Classic
             return Change(destination,()=>store.Update(s=>{
                 if(Busy(file)||!Valid())throw new InvalidDataException("Recording changed. No file deleted.");
                 file.Delete();
+                MetadataCleanup.Deleted(s,file.FullName);
                 return s with {Managed=s.Managed.Where(x=>!x.File.Equals(file.FullName,StringComparison.OrdinalIgnoreCase)).ToList()};
             }));
         }

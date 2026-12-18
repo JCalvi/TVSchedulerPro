@@ -76,6 +76,36 @@ sealed partial class Classic
                 RememberEpisode(root,show with {Subtitle=""});
                 var history=System.Xml.Linq.XElement.Load(Path.Combine(root,"safexmltv.xml")).Element("history")!;
                 if((int?)history.Attribute("count")!=3 || !history.Value.Contains("law&order#firstsecond"))throw new Exception("Recording history");
+                var cleanup=meta.SetOptions((MetadataCleanup.Option,"1"));
+                void SweepAt(int hours)=>MetadataCleanup.Sweep(cleanup,root,now.AddHours(hours),()=>cleanup,default);
+                bool Both()=>File.Exists(media+".xml")&&File.Exists(episodeFile);
+                File.Delete(media);
+                MetadataCleanup.Deleted(meta,media);
+                if(!Both())throw new Exception("Cleanup must be opt-in");
+                SweepAt(0);
+                SweepAt(23);
+                if(!Both())throw new Exception("Metadata deleted during grace period");
+                File.WriteAllText(media,"restored");
+                SweepAt(24);
+                File.Delete(media);
+                SweepAt(48);
+                if(!Both())throw new Exception("Restoring recording did not reset grace");
+                var offline=cleanup.SetOptions(("capture.path",root+";"+Path.Combine(root,"offline")));
+                MetadataCleanup.Sweep(offline,root,now.AddHours(73),()=>offline,default);
+                if(!Both())throw new Exception("Cleanup ran with unavailable storage");
+                SweepAt(74);
+                if(File.Exists(media+".xml")||File.Exists(episodeFile)||!File.Exists(jpg)||
+                   !File.Exists(Path.Combine(root,"tvshow.nfo"))||!File.Exists(Path.Combine(root,"safexmltv.xml")))
+                    throw new Exception("External metadata cleanup boundaries");
+                var split=cleanup.SetOptions(("capture.path.details",Path.Combine(root,"XML")));
+                File.WriteAllText(media,"test");
+                split.SaveDetails(timer with {Show=sampleShow,File=media},NullLogger.Instance);
+                var capturePath=Path.Combine(root,"XML","episode.ts.xml");
+                if(!File.Exists(capturePath)||!File.Exists(episodeFile))throw new Exception("Separate metadata folder");
+                File.Delete(media);
+                MetadataCleanup.Deleted(split,media);
+                if(File.Exists(capturePath)||File.Exists(episodeFile))throw new Exception("Immediate metadata cleanup");
+                Console.WriteLine("Recording metadata cleanup, restoration, unavailable storage and 24 hour grace passed");
                 Directory.Delete(root,true);
             }
             Console.WriteLine("General settings, EPG padding, ignored title tolerances and XML/NFO output passed");

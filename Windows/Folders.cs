@@ -38,9 +38,14 @@ sealed partial class Classic
                 for(int i=0;i<files.Length;i++)
                     if(!files[i].Exists||files[i].LinkTarget!=null||files[i].Length!=current[i].Size||files[i].LastWriteTimeUtc!=current[i].Modified)
                         throw new InvalidDataException("A recording changed. Reload the folder.");
-                if(remove&&Directory.EnumerateFileSystemEntries(folder).Except(current.Select(f=>f.File),StringComparer.OrdinalIgnoreCase).Any())
+                var allowed=current.Select(f=>f.File).Concat(current.SelectMany(f=>MetadataCleanup.Candidates(s,f.File).Select(x=>x.Path)));
+                if(remove&&Directory.EnumerateFileSystemEntries(folder).Except(allowed,StringComparer.OrdinalIgnoreCase).Any())
                     throw new InvalidDataException("Folder contains other files or subfolders.");
-                foreach(var file in files)file.Delete();
+                foreach(var file in files)
+                {
+                    file.Delete();
+                    MetadataCleanup.Deleted(s,file.FullName);
+                }
                 if(remove)Directory.Delete(folder,false);
                 return s with {Managed=s.Managed.Except(current).ToList()};
             });

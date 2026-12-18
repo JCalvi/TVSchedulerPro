@@ -22,6 +22,7 @@ partial record State
                 {
                     if(f.Length!=entry.Size||f.LastWriteTimeUtc!=entry.Modified||f.LinkTarget!=null) continue;
                     f.Delete();
+                    MetadataCleanup.Deleted(this,f.FullName);
                     log.Insert(0,$"{DateTime.Now:g} {entry.File}");
                 }
                 remaining.Remove(entry);
