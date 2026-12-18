@@ -10,6 +10,7 @@
 #include <string>
 #include <atomic>
 #include "TrayPower.h"
+#include "TrayIcons.h"
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
 #pragma comment(lib,"advapi32.lib")
@@ -25,7 +26,7 @@ UINT restart;
 bool disableStartup=false,installed=false,keepAwake=false,block=false;
 int last=-1,errors=-1;
 DWORD click=1,twice=1;
-HICON images[36]={};
+HICON images[TrayIcons::count]={};
 TrayPower timer;
 DWORD mode=0;
 HWND warningWindow=nullptr;
@@ -313,12 +314,7 @@ extern "C" int RunTray(){
     GetModuleFileNameW(nullptr,file,32768);
     std::wstring icons(file);
     icons=icons.substr(0,icons.rfind(L'\\')+1)+L"win\\";
-    for(int i=0;i<36;i++){
-        std::wstring name=i==0?L"stopped":i==1?L"running":i<9?L"capturing":i<20?L"pending":L"sleep";
-        int suffix=i<2?0:i<9?i-2:i<20?i-9:i-20;
-        if(suffix)name+=std::to_wstring(suffix);
-        images[i]=static_cast<HICON>(LoadImageW(nullptr,(icons+name+L".ico").c_str(),IMAGE_ICON,16,16,LR_LOADFROMFILE));
-    }
+    for(int i=0;i<TrayIcons::count;i++) images[i]=TrayIcons::load(icons,i);
     mode=read(L"ForceSleep",0);
     if(mode!=3 && mode!=4)mode=0;
     click=read(L"Default",1);

@@ -11,7 +11,7 @@ if (!$HelpersOnly) {
     Check-Build
     $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (!$vs) { throw 'Missing MSVC x64 build tools' }
-    $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\TrayPower.exe checks\TrayPower.cpp && obj\TrayPower.exe && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
+    $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\TrayPower.exe checks\TrayPower.cpp && obj\TrayPower.exe && cl /nologo /EHsc /Foobj\ /Feobj\TrayIcons.exe checks\TrayIcons.cpp && obj\TrayIcons.exe && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
     cmd.exe /d /c $compile
     Check-Build
     dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=$version -o dist
