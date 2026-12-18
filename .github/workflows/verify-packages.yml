@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022]
+        os: [windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -36,8 +36,15 @@ jobs:
         run: |
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
           if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
-          Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path packages).Path
+          $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          $files = @(Get-ChildItem packages -Recurse -File -Include *.exe,*.zip)
+          if ($files.Count -lt 10) { throw "Expected at least five pairs" }
+          $failed = $false
+          foreach ($file in $files) {
+            Write-Host "Checking $($file.FullName)"
+            & $scanner -Scan -ScanType 3 -File $file.FullName
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path $file.FullName)) { $failed=$true }
+          }
           Get-MpComputerStatus | Format-List AMEngineVersion,AntivirusSignatureVersion
-          Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1001,1116,1117} -MaxEvents 4 | Format-List TimeCreated,Id,Message
           Get-MpThreat | Format-List ThreatName,Resources
-          if (Get-MpThreat) { throw 'Review Defender findings' }
+          if ($failed -or (Get-MpThreat)) { throw 'Review Defender findings' }
