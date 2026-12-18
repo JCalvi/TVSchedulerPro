@@ -192,7 +192,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         }
         finally { access.Release(); }
     }
-    string? Free() => store.Current.Tuners.FirstOrDefault(t=>t!=guideTuner && !feeds.Values.Any(f=>f.Tuner==t));
+    bool Available(string t)=>!guideTuners.ContainsKey(t) && !feeds.Values.Any(f=>string.Equals(f.Tuner,t,StringComparison.OrdinalIgnoreCase));
+    string? Free() => store.Current.Tuners.FirstOrDefault(Available);
     async Task ReleaseUnused()
     {
         foreach(var pair in feeds.ToArray())
@@ -223,12 +224,6 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
 
     async Task Start(Job j,CancellationToken ct)
     {
-        if(guideScan!=null)
-        {
-            guideCancel?.Cancel();
-            try { await guideScan; } catch(Exception ex) { log.LogDebug(ex,"Guide scan yielded to recording"); }
-            guideTuner=null;
-        }
         var config=store.Current;
         var c=config.Channels[j.Show.Channel];
         // Never use a previous frequency's GRAPH_RUNNING for a recording.
@@ -241,6 +236,15 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         {
             if(Free()==null)await DropWarmLocked();
             var tuner=Free();
+            if(tuner==null && guideTuners.Count>0)
+            {
+                var victim=guideTuners.Last();
+                victim.Value.Cancel.Cancel();
+                try {await victim.Value.Scan;}
+                catch(Exception ex){log.LogDebug(ex,"Guide tuner yielded to recording");}
+                guideTuners.Remove(victim.Key);
+                tuner=Free();
+            }
             if(tuner==null && live!=null && !active.Values.Any(s=>s.Feed==live.Feed))
             {
                 await StopLiveLocked();

@@ -97,17 +97,25 @@ sealed class BroadcastGuide(IEnumerable<KeyValuePair<string,Channel>> channels)
 
 partial class Recorder
 {
-    string? guideTuner;
-    CancellationTokenSource? guideCancel;
-    Task? guideScan;
+    readonly Dictionary<string,(CancellationTokenSource Cancel,Task Scan)> guideTuners=new(StringComparer.OrdinalIgnoreCase);
+    int scanningGuide;
 
-    static async Task ReadGuideMux(BroadcastGuide decoder,Channel channel,string tuner,CancellationToken token)
+    internal static int GuideReservations(State state,DateTimeOffset now,IEnumerable<Guid> recording,IEnumerable<(int,int)> tuned)
     {
-        await using var graph=await Graph.Start("StreamProducer",token,channel.Frequency,channel.Bandwidth,tuner);
-        using var ring=new LiveRing(graph.Share);
+        var busy=recording.ToHashSet();
+        return state.Jobs.Where(j=>j.Pending && !busy.Contains(j.Id) && j.Start<=now.AddMinutes(10) && j.End>now &&
+                state.Channels.ContainsKey(j.Show.Channel))
+            .Select(j=>state.Channels[j.Show.Channel].Mux).Except(tuned).Count();
+    }
+
+    static async Task ReadGuideMux(BroadcastGuide decoder,Channel channel,string? tuner,string? share,CancellationToken token)
+    {
+        // An independent reader never stops or retunes the recording producer.
+        await using var graph=share==null ? await Graph.Start("StreamProducer",token,channel.Frequency,channel.Bandwidth,tuner!) : null;
+        using var ring=new LiveRing(share ?? graph!.Share);
         var buffer=new byte[65536];
         long deadline=Environment.TickCount64+30000;
-        while(Environment.TickCount64<deadline && !graph.Exited)
+        while(Environment.TickCount64<deadline && graph?.Exited!=true)
         {
             token.ThrowIfCancellationRequested();
             int count=ring.Read(buffer);
@@ -123,51 +131,95 @@ partial class Recorder
                 yield return new(guide,channel);
     }
 
-    internal async Task<byte[]> ScanGuide(State state,CancellationToken ct,Action<int,int,int>? progress=null)
+    internal async Task<byte[]> ScanGuide(State state,CancellationToken ct,Action<int,int,string>? progress=null)
     {
         var tv=new XElement("tv");
         var programmes=new List<XElement>();
         var services=MappedServices(state).ToArray();
         if(services.Length==0)throw new InvalidDataException("Map TVSP channels to EPG data channels before scanning.");
         var frequencies=services.GroupBy(x=>x.Value.Mux).ToArray();
+        if(Interlocked.Exchange(ref scanningGuide,1)!=0)throw new InvalidDataException("A broadcast scan is already running.");
+        var pending=Enumerable.Range(0,frequencies.Length).ToList();
+        var running=new Dictionary<int,(string? Tuner,CancellationTokenSource Cancel,Task Scan)>();
+        var decoders=frequencies.Select(m=>new BroadcastGuide(m)).ToArray();
         int completed=0;
-        foreach(var mux in frequencies)
+        try
         {
-            progress?.Invoke(completed,frequencies.Length,mux.First().Value.Frequency);
-            var decoder=new BroadcastGuide(mux);
-            using var cancel=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cancel.CancelAfter(TimeSpan.FromSeconds(55));
-            Task scan;
-            await access.WaitAsync(ct);
+            while(pending.Count>0 || running.Count>0)
+            {
+                await access.WaitAsync(ct);
+                try
+                {
+                    foreach(var i in pending.ToArray())
+                    {
+                        var mux=frequencies[i];
+                        string? tuner=null,share=null;
+                        if(feeds.TryGetValue(mux.Key,out var feed) && active.Values.Any(a=>a.Feed==feed))
+                            share=feed.Producer.Share;
+                        else
+                        {
+                            var current=store.Current;
+                            var reserved=GuideReservations(current,DateTimeOffset.Now,active.Keys,feeds.Keys);
+                            var free=current.Tuners.Distinct(StringComparer.OrdinalIgnoreCase).Where(Available).ToArray();
+                            if(free.Length<=reserved)continue;
+                            tuner=free[0];
+                        }
+                        var cancel=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        cancel.CancelAfter(TimeSpan.FromSeconds(55));
+                        var scan=Task.Run(()=>ReadGuideMux(decoders[i],mux.First().Value,tuner,share,cancel.Token));
+                        running.Add(i,(tuner,cancel,scan));
+                        if(tuner!=null)guideTuners.Add(tuner,(cancel,scan));
+                        pending.Remove(i);
+                    }
+                }
+                finally {access.Release();}
+                if(running.Count==0)throw new InvalidDataException("No spare tuner or a recording is due. Retry later.");
+                progress?.Invoke(completed,frequencies.Length,string.Join(",",running.Keys.Select(i=>frequencies[i].Key.Item1)));
+                await Task.WhenAny(running.Values.Select(v=>v.Scan));
+                foreach(var (i,work) in running.Where(p=>p.Value.Scan.IsCompleted).ToArray())
+                {
+                    try {await work.Scan;}
+                    catch(Exception ex) when(!ct.IsCancellationRequested && ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
+                    {
+                        log.LogWarning(ex,"Cannot read broadcast guide at {Frequency}",frequencies[i].Key.Item1);
+                    }
+                    await access.WaitAsync();
+                    bool yielded;
+                    try {yielded=work.Tuner!=null && !guideTuners.Remove(work.Tuner);}
+                    finally {access.Release();}
+                    running.Remove(i);
+                    work.Cancel.Dispose();
+                    if(yielded)
+                    {
+                        decoders[i]=new BroadcastGuide(frequencies[i]);
+                        pending.Add(i);
+                    }
+                    else completed++;
+                }
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+        finally
+        {
+            foreach(var work in running.Values)work.Cancel.Cancel();
+            try {await Task.WhenAll(running.Values.Select(v=>v.Scan));}
+            catch(Exception ex){log.LogDebug(ex,"Stopping outstanding guide scans");}
+            await access.WaitAsync();
             try
             {
-                if(guideScan!=null)throw new InvalidDataException("A broadcast scan is already running.");
-                var tuner=Free();
-                if(tuner==null || store.Current.Jobs.Any(j=>j.Pending && !active.ContainsKey(j.Id) && j.Start<=DateTimeOffset.Now.AddSeconds(65) && j.End>DateTimeOffset.Now))
-                    throw new InvalidDataException("No spare tuner or a recording is due. Retry later.");
-                guideTuner=tuner;
-                guideCancel=cancel;
-                guideScan=scan=Task.Run(()=>ReadGuideMux(decoder,mux.First().Value,tuner,cancel.Token));
+                guideTuners.Clear();
+                foreach(var work in running.Values)work.Cancel.Dispose();
+                Interlocked.Exchange(ref scanningGuide,0);
             }
-            finally { access.Release(); }
-            try {await scan;}
-            catch(Exception ex) when(!ct.IsCancellationRequested && ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
-            {
-                log.LogWarning(ex,"Cannot read broadcast guide at {Frequency}",mux.Key.Item1);
-            }
-            finally
-            {
-                await access.WaitAsync();
-                try {guideTuner=null;guideCancel=null;guideScan=null;}
-                finally {access.Release();}
-            }
-            ct.ThrowIfCancellationRequested();
-            foreach(var channel in mux)
-                tv.Add(new XElement("channel",new XAttribute("id","dvb:"+channel.Key),new XElement("display-name",channel.Key)));
-            programmes.AddRange(decoder.Events.Values);
-            completed++;
+            finally {access.Release();}
         }
-        progress?.Invoke(completed,frequencies.Length,0);
+        for(int i=0;i<frequencies.Length;i++)
+        {
+            foreach(var channel in frequencies[i])
+                tv.Add(new XElement("channel",new XAttribute("id","dvb:"+channel.Key),new XElement("display-name",channel.Key)));
+            programmes.AddRange(decoders[i].Events.Values);
+        }
+        progress?.Invoke(completed,frequencies.Length,"0");
         if(programmes.Count==0)throw new InvalidDataException("No broadcast guide events received. Check the tuners, channels and signal.");
         tv.Add(programmes);
         var bytes=Encoding.UTF8.GetBytes(tv.ToString(SaveOptions.DisableFormatting));

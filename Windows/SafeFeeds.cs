@@ -244,7 +244,7 @@ sealed partial class Classic
     }
 
     // FeedLock serialises runs. Progress reads must remain independent of that lock.
-    sealed record ScanStatus(Guid Id,int Completed,int Total,int Frequency);
+    sealed record ScanStatus(Guid Id,int Completed,int Total,string Frequency);
     static volatile ScanStatus? activeGuideScan;
     static IResult ScanUpdate(HttpRequest req)
     {
@@ -305,11 +305,11 @@ sealed partial class Classic
                 }else if(response.ok){
                   const data=await response.text()
                   if(stop!==clear)return
-                  if(/^\d+ \d+ \d+$/.test(data)){
+                  if(/^\d+ \d+ \d+(?:,\d+)*$/.test(data)){
                     misses=0
-                    const [done,total,frequency]=data.split(' ').map(Number)
+                    const [done,total,frequency]=data.split(' ')
                     bar.max=total;bar.value=done
-                    const message=done===total?'Preparing guide preview…':'Scanning '+frequency+' kHz · '+done+' of '+total+' completed'
+                    const message=done===total?'Preparing guide preview…':'Scanning '+frequency.split(',').join(', ')+' kHz · '+done+' of '+total+' completed'
                     if(label.textContent!==message)label.textContent=message
                   }
                 }

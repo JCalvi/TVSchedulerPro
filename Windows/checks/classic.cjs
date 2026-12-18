@@ -402,7 +402,7 @@ async function verify(){
           await route.fulfill({status:303,headers:{location:safeUrl}})
         }else{
           const valid=scanId&&params.get('scanId')===scanId
-          await route.fulfill({contentType:'text/plain',body:valid?(++updates===1?'0 5 191625':'1 5 226500'):'pending'})
+          await route.fulfill({contentType:'text/plain',body:valid?(++updates===1?'0 5 191625':'1 5 226500,177500'):'pending'})
         }
       })
       // Playwright locators wait for pending navigation. Inspect the current document
@@ -421,7 +421,7 @@ async function verify(){
             const bar=row.querySelector('progress')
             return [bar?.value,bar?.max,button.disabled,row.querySelector('.guideScan span')?.textContent]
           })()`})
-        assert.deepEqual(result.value,[1,5,true,'Scanning 226500 kHz · 1 of 5 completed'],JSON.stringify({result,updates,scanId}))
+        assert.deepEqual(result.value,[1,5,true,'Scanning 226500, 177500 kHz · 1 of 5 completed'],JSON.stringify({result,updates,scanId}))
         const shot=await session.send('Page.captureScreenshot',{format:'png'})
         fs.writeFileSync(path.join(out,'BroadcastProgress.png'),Buffer.from(shot.data,'base64'))
       }finally{

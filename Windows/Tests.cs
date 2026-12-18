@@ -195,6 +195,11 @@ static class Tests
         Check(pvrGuide.Single().Title=="News" && pvrGuide.Single().Start==guide.Single().Start.ToUnixTimeSeconds(),"PVR UTC EPG");
         Check(PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.AddHours(3).ToUnixTimeSeconds(),now.AddHours(4).ToUnixTimeSeconds()).Length==0,"PVR EPG time range");
         var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};
+        var imminent= wakeState.Jobs.Single() with {Before=50};
+        var dueJobs=state with {Jobs=[imminent,imminent with {Id=Guid.NewGuid()}]};
+        Check(Recorder.GuideReservations(wakeState,now,[],[])==0,"distant recording leaves tuners free");
+        Check(Recorder.GuideReservations(dueJobs,now,[],[])==1,"reserve one tuner for shared frequency ten minutes ahead");
+        Check(Recorder.GuideReservations(dueJobs,now,[],[channel.Mux])==0,"existing feed covers upcoming recordings");
         Check(WakeTimer.NextWake(wakeState,now)==now.AddMinutes(58).AddSeconds(-45),"V299 wake lead and recording buffer");
         var morning=new DateTimeOffset(new DateTime(2026,12,15,8,0,0,DateTimeKind.Local));
         var dueSlot=morning.LocalDateTime;
