@@ -221,6 +221,9 @@ static class Tests
             wake.Refresh(state);
             Check(wake.Armed==null,"Windows timer cancelled");
         }
+        foreach(var old in new[]{"0","1"})
+        foreach(var watchFlag in new[]{"0","1"})
+            Check(Mail.ReportEnabled(state.SetOptions(("email.send.epgloaded",old),("email.send.xmltv",watchFlag)))==(old=="1"||watchFlag=="1"),"EPG email compatibility");
         var firstScan=new ScanReport();
         var secondScan=new ScanReport();
         state=state.ApplyRules(guide,now,firstScan).ApplyRules(guide,now,secondScan);

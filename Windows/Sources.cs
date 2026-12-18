@@ -181,7 +181,7 @@ partial class Listings
         {
             var file=s.Get("guide.source.file",path);
             if(!State.Local(file)) throw new InvalidDataException("Choose a local file or folder.");
-            if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(report:report); return; }
+            if(Path.GetFullPath(file).Equals(path,StringComparison.OrdinalIgnoreCase)) { Reload(report:report ?? new ScanReport()); return; }
             MergeLocal(Snapshot(file),buffer);
             if(s.On("guide.safe.file"))Classic.SafeProcessFile(store.DataDirectory,s,buffer,ct);
         }

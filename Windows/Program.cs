@@ -250,7 +250,7 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
                 throw new InvalidDataException("No current or future programmes matched your channels. Kept the previous guide.");
             File.WriteAllBytes(path+".tmp",data.ToArray());
             File.Move(path+".tmp",path,true);
-            Publish(tv,shows,File.GetLastWriteTimeUtc(path),report:report,watched:watched);
+            Publish(tv,shows,File.GetLastWriteTimeUtc(path),report:report ?? new ScanReport());
         }
     }
     List<Show> Parse(XElement tv)
@@ -258,16 +258,14 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
         if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
         return ProcessShows(Import.Guide(tv,store.Current));
     }
-    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null,bool watched=false)
+    void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null)
     {
         if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow,report));
         Shows=shows;
         Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
         Error="";
         loaded=stamp;
-        if(watched && report!=null && store.Current.On("email.send.xmltv"))
-            Mail.Notify(store.Current,"xmltv",report.Summary(shows.Count));
-        else if(apply) Mail.Notify(store.Current,"epgloaded",$"{shows.Count} programmes loaded.");
+        if(apply && report!=null) Mail.GuideReport(store.Current,store.DataDirectory,report.Summary(shows.Count));
     }
     public void Reload(bool force=true,bool apply=true,ScanReport? report=null)
     {
@@ -277,6 +275,8 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
             if(!File.Exists(path) || (!force && stamp==loaded)) return;
             using var f=File.OpenRead(path);
             var tv=Import.Xml(f);
+            // A startup cache read or unchanged channel remap is not a guide update.
+            if(loaded!=default && stamp!=loaded)report??=new ScanReport();
             Publish(tv,Parse(tv),stamp,apply,report);
         }
     }

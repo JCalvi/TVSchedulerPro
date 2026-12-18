@@ -21,14 +21,14 @@ sealed partial class Classic
         if(Action=="42") return Change("?action=41",()=>store.Update(x=>{
             Number("email.server.port",1,65535);
             if(Flag("email.auth.enabled")&&!Flag("email.security")) throw new InvalidDataException("Use STARTTLS for authenticated email.");
-            var next=x.SetOptions(EmailText.Select(p=>(p.key,Q(p.key).Trim())).Concat(EmailFlags.Select(p=>(p.key,Bit(p.key)))).ToArray())
+            var next=x.SetOptions(EmailText.Select(p=>(p.key,Q(p.key).Trim())).Concat(EmailFlags.Select(p=>(p.key,p.key=="email.send.epgloaded"?"0":Bit(p.key)))).ToArray())
                 .SetOptions(("email.security",Bit("email.security")));
             return next.SetOptions(("email.auth.password",Password(next,"email.auth.password","email.auth.password","email.server.address","email.server.port","email.auth.user")));
         }));
         string Field(string label,string key,string control)=>
             $"<tr><td><label for='{key}'>{label}</label></td><td>{control}</td></tr>";
         string Toggle(string label,string key)=>Field(label,key,
-            $"<input type='checkbox' id='{key}' name='{key}' value='1' {Checked(s.On(key))}>");
+            $"<input type='checkbox' id='{key}' name='{key}' value='1' {Checked(key=="email.send.xmltv"?Mail.ReportEnabled(s):s.On(key))}>");
         string TextBox(string label,string key,string fallback="")=>Field(label,key,
             $"<input type='text' id='{key}' name='{key}' value='{H(s.Get(key,fallback))}'>");
         var security="<select name='email.security' id='email.security'>"+Option("0","None",s.Int("email.security")==0)+
@@ -44,8 +44,7 @@ sealed partial class Classic
                   {Toggle("Capture Warnings","email.send.onwarning")}
                   {Toggle("Capture Finished","email.send.capfinished")}
                   {Toggle("Weekly Report","email.send.weeklyreport")}
-                  {Toggle("Email on XMLTV update","email.send.xmltv")}
-                  {Toggle("EPG Data Loaded","email.send.epgloaded")}
+                  {Toggle("EPG Update Report","email.send.xmltv")}
                   {Toggle("Free Space Low","email.send.freespacelow")}
                 </tbody></table>
                 <div class="bar band"><h2>Email Server Options</h2>
@@ -87,11 +86,35 @@ static class Mail
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await client.SendMailAsync(message,timeout.Token);
     }
+    internal static bool ReportEnabled(State s)=>s.On("email.send.xmltv") || s.On("email.send.epgloaded");
+    static readonly object reportGate=new();
+    internal static void GuideReport(State s,string directory,string body)
+    {
+        void Log(string status)
+        {
+            try
+            {
+                lock(reportGate)
+                {
+                    var folder=Directory.CreateDirectory(Path.Combine(directory,"Logs"));
+                    File.AppendAllText(Path.Combine(folder.FullName,"EPG-Email.log"),$"{DateTime.Now:yyyy-MM-dd HH:mm:ss} EPG Update Report - {status}{Environment.NewLine}");
+                }
+            }
+            catch(Exception ex) { Console.Error.WriteLine(ex.Message); }
+        }
+        if(!ReportEnabled(s)) { Log("disabled"); return; }
+        Log("queued");
+        _=Task.Run(async ()=>{
+            try { await Send(s,"EPG Update Report",body); Log("accepted by SMTP server"); }
+            catch(SmtpException ex) { Log($"failed - SMTP {ex.StatusCode} ({ex.InnerException?.GetType().Name ?? ex.GetType().Name})"); }
+            catch(Exception ex) { Log($"failed - {ex.GetType().Name}"); }
+        });
+    }
     internal static void Notify(State s,string key,string body)
     {
         if(!s.On("email.send."+key)) return;
         _=Task.Run(async ()=>{
-            try { await Send(s,key=="xmltv"?"XMLTV update and Auto-Add results":key,body); if(s.On("email.debug.enabled")) Console.WriteLine("SMTP accepted "+key); }
+            try { await Send(s,key,body); if(s.On("email.debug.enabled")) Console.WriteLine("SMTP accepted "+key); }
             catch(Exception e) { Console.Error.WriteLine("SMTP "+key+" failed: "+e.Message); }
         });
     }

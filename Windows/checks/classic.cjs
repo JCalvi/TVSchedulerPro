@@ -1204,7 +1204,7 @@ async function verify(){
       fs.renameSync(batchFile+'.part',batchFile)
       for(let n=0;n<150&&!messages.length;n++)await wait(500)
       assert.equal(messages.length,1)
-      assert.match(messages[0],/XMLTV update/)
+      assert.match(messages[0],/EPG Update Report/)
       assert.equal((await readJson('guide?q=Auto')).shows[0].title,'Auto update')
       console.log('Watched XMLTV replacement and SMTP report passed')
     } finally {smtp.close()}
