@@ -1,0 +1,45 @@
+name: Check published Windows files
+on:
+  push:
+    branches: [checks/windows-release-integrity]
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - name: Fetch release packages without running them
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for version in 193 195 196 197 198 199; do
+            tag=v1.0.$version
+            if [[ $version == 199 ]] && ! gh release view "$tag" >/dev/null; then continue; fi
+            gh release download "$tag" --dir "packages/$tag"
+            (cd "packages/$tag" && sha256sum -c SHA256SUMS.txt && sha256sum *.exe)
+          done
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+          if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
+          Update-MpSignature -ErrorAction Continue
+          Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path packages).Path
+          Get-MpThreat | Format-List ThreatName,Resources
+          if (Get-MpThreat) { throw 'Review Defender findings' }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam || test -e /var/lib/clamav/daily.cvd
+          clamscan --version
+          clamscan --recursive packages
