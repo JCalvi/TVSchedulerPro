@@ -65,7 +65,7 @@ sealed partial class Classic
                     <form method="post" action="{Sys}"><input type="hidden" name="action" value="20">
                     <table class="standardTable themeSettingsTable"><tbody>
                     <tr><td>Default Keyboard Theme</td><td><select name="theme">{themeOptions}</select></td></tr>
-                    <tr><td><label for="logoFolder">Estuary channel logo folder</label></td><td>
+                    <tr><td><label for="logoFolder">Channel logo folder</label></td><td>
                     <input type="text" name="logoFolder" id="logoFolder" style="width:min(100%,400px)" placeholder="D:\TV\Logos" value="{H(s.Get("estuary.logos",""))}">
                     <button type="button" id="browseLogos">Browse Folder</button>
                     <div id="logoStatus" role="status"></div>
