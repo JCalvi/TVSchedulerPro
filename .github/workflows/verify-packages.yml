@@ -37,12 +37,16 @@ jobs:
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
           if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          $files = @(Get-ChildItem packages -Recurse -File -Include *.exe,*.zip)
+          $target = Join-Path $HOME "Downloads\TVSP-$env:GITHUB_RUN_ID"
+          Copy-Item -Path packages -Destination $target -Recurse
+          $files = @(Get-ChildItem $target -Recurse -File -Include *.exe,*.zip)
           if ($files.Count -lt 10) { throw "Expected at least five pairs" }
           $failed = $false
           foreach ($file in $files) {
             Write-Host "Checking $($file.FullName)"
-            & $scanner -Scan -ScanType 3 -File $file.FullName
+            $result = & $scanner -Scan -ScanType 3 -File $file.FullName
+            $result
+            if ($result -match 'skipped' -or !($result -match 'found no threats|no threats|no malware|no threats were found|found 0 threats')) { $failed=$true }
             if ($LASTEXITCODE -ne 0 -or !(Test-Path $file.FullName)) { $failed=$true }
           }
           Get-MpComputerStatus | Format-List AMEngineVersion,AntivirusSignatureVersion
