@@ -353,7 +353,8 @@ sealed partial class Classic
             bool broadcast=BroadcastFeed(source);
             var links=broadcast?new Dictionary<string,FeedLink>(StringComparer.OrdinalIgnoreCase):FeedLinks(profile,source);
             FeedData? data=null;
-            string PageUrl(int page)=>FeedRoute+"?source="+U(source)+"&page="+page;
+            bool editing=Q("editMap")=="1" || Action=="map";
+            string PageUrl(int page)=>FeedRoute+"?source="+U(source)+"&page="+page+(editing?"&editMap=1":"");
             int page=Math.Clamp(N("page"),0,999);
             if(post && Action=="map")
             {
@@ -413,7 +414,12 @@ sealed partial class Classic
                 }
             }
             var local=LocalFeed(profile,source);
-            if(local!="" && attempts>0)data=LocalGuide(local,false);
+            if(local!="" && (attempts>0 || editing))
+            {
+                try { data=LocalGuide(local,false); }
+                catch(Exception ex) when(editing && ex is IOException or XmlException or InvalidDataException or UnauthorizedAccessException)
+                { message="Cannot read the local XMLTV guide. Check the path and file contents. Only saved mappings are available."; }
+            }
             if(data==null && days>0 && local=="")
             {
                 try
@@ -438,6 +444,7 @@ sealed partial class Classic
                 <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
             if(local!="" && attempts>0)html.Append($"<p>Local XMLTV file · {H(local)}</p>");
+            else if(local!="" && editing)html.Append($"<p>Local XMLTV file · {H(local)}</p><p>This source is disabled. Editing the channel map leaves it disabled.</p>");
             else if(attempts==0)html.Append("<p>Source disabled. Enable it in EPG Sources and save.</p>");
             else
             {

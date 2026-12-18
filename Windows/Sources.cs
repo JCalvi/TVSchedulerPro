@@ -18,6 +18,7 @@ sealed partial class Classic
             <input type="number" aria-label="Hour" min="0" max="23" name="scheduleHour" value="{H(parts.ElementAtOrDefault(1)??"00")}" required> :
             <input type="number" aria-label="Minute" min="0" max="59" name="scheduleMin" value="{H(parts.ElementAtOrDefault(2)??"00")}" required>
             <label>Before loading {TaskSelect("guide.source.schedule.pretask")}</label>
+            <label>After loading {TaskSelect("guide.source.schedule.posttask")}</label>
             </div>
             <p id="watchOption"><label><input type="checkbox" name="guide.watch" value="1" {Checked(state.On("guide.watch"))}> Reload and run Auto-Add when local files change</label>
             <br><small>Watching replaces daily updates and skips the pre-load task.</small></p>
@@ -42,7 +43,8 @@ sealed partial class Classic
             ("guide.warn.overlap",Bit("warnOverlapEnabled")),("guide.safe.sources",direct?"0":"1"),
             ("guide.safe.file","0"),("guide.source.type",direct?"0":"1"),("guide.enabled",scheduled),
             ("guide.watch",watch?"1":"0"),("guide.source.schedule",time),("guide.sources.revision",(string)profile.Attribute("revision")!),
-            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask"))];
+            ("guide.source.schedule.pretask",Q("guide.source.schedule.pretask")),
+            ("guide.source.schedule.posttask",Q("guide.source.schedule.posttask"))];
     }
 
     // Surface the existing Windows source during upgrade without changing the saved list until Save.
@@ -89,6 +91,15 @@ partial class Listings
     {
         var s=store.Current;
         await TaskQueue.Start(store,s.Get("guide.source.schedule.pretask")).WaitAsync(TimeSpan.FromMinutes(10),ct);
+        await LoadSources(s,ct,report);
+        AfterGuideLoad(s);
+    }
+    void AfterGuideLoad(State state)
+    {
+        _=TaskQueue.Start(store,state.Get("guide.source.schedule.posttask"));
+    }
+    async Task LoadSources(State s,CancellationToken ct,ScanReport? report)
+    {
         using var buffer=new MemoryStream();
         if(s.On("guide.source.type") && s.On("guide.safe.sources"))
         {

@@ -105,6 +105,15 @@ sealed partial class Classic
             new XElement("programme",new XElement("title",title),new XElement("sub-title","Bulletin")));
         engine.Add([BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],0,
             new FeedData(new(){["1"]="One"},[Fixture("News",0),Fixture("News",60),Fixture("Placeholder",120)]),CancellationToken.None);
+        foreach(int days in new[]{0,1})
+        {
+            var settings=new XElement(cfg);
+            settings.SetElementValue("mindays",days);
+            var cutoff=new MergeGuide(settings,new XElement("profile"),sample,now);
+            cutoff.Add([BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],0,
+                new FeedData(new(){["1"]="One"},[Fixture("Current",-75),Fixture("Future",0)]),CancellationToken.None);
+            if(cutoff.Finish(CancellationToken.None).Count!=1+days)throw new Exception("Days to keep boundary");
+        }
         var merged=engine.Finish(CancellationToken.None);
         if(merged.Count!=2 || merged[0].Item.End!=merged[1].Item.Start || merged[0].Item.Title!="Late News" ||
            merged[0].Xml.Element("sub-title")?.Value!="Report" || merged[1].Xml.Element("previously-shown")==null ||

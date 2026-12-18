@@ -18,7 +18,7 @@ sealed partial class Classic
         ("tzdetectupperlimit","Maximum offset (min)",120),("tzlookaheadmaximum","Look ahead (hours)",40),("xmlroll","XML rollover",23),("logdays","Log days",7),("logroll","Log rollover",23)];
     static readonly string[] SafeKeys=["location","sources",..SafeNumbers.Select(n=>n.key),..SafeOther,..SafeRules];
     // Accept these 11.5 keys on input but never write them to the staged profile.
-    static readonly string[] SafeIgnored="charset resolvex validate timezone xmlfile mapfile matchfile repeatfile captures seconds xmlroll logdays logroll repeattag".Split(' ');
+    static readonly string[] SafeIgnored="clipstart charset resolvex validate timezone xmlfile mapfile matchfile repeatfile captures seconds xmlroll logdays logroll repeattag".Split(' ');
     static int SafeMinutes(string value)
     {
         if(value=="")return 0;
@@ -138,6 +138,7 @@ sealed partial class Classic
         {
             config=SafeRead(upload??throw new InvalidDataException("Select config.xml."),"safexmltv_config");
             SafeCheck(config);
+            if(LegacyClip(config))config.SetElementValue("mindays",0);
             config.Elements().Where(e=>SafeIgnored.Contains(e.Name.LocalName)).Remove();
         }
         else if(post)
@@ -152,7 +153,7 @@ sealed partial class Classic
                 string field="cfg_"+key;
                 if(SafeIgnored.Contains(key))continue;
                 var value=key switch {
-                    "clipstart" or "mergedoubles" or "repeatpruneml" or "dcredits"=>form.ContainsKey(field)?"True":"False",
+                    "mergedoubles" or "repeatpruneml" or "dcredits"=>form.ContainsKey(field)?"True":"False",
                     "tzoffset"=>SafeOffset(Q(field)),
                     _=>Q(field).ReplaceLineEndings("\n").Trim()
                 };
@@ -250,9 +251,12 @@ sealed partial class Classic
     static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast"+(name.StartsWith(BroadcastName+" #",StringComparison.Ordinal)?name[BroadcastName.Length..]:""):
         name.Equals("xmltv.net",StringComparison.OrdinalIgnoreCase)?"XMLTV.net":name;
 
+    static bool LegacyClip(XElement config)=>config.Element("clipstart")?.Value.Trim() is "1" or "True" or "true";
+
     string SafeScreen(XElement config,XElement profile,string revision,bool preview)
     {
-        string Value(string key,string fallback="")=>config.Element(key)?.Value.Trim()??fallback;
+        bool clip=LegacyClip(config) || (!config.HasElements && S.On("guide.clip.start"));
+        string Value(string key,string fallback="")=>key=="mindays" && clip?"0":config.Element(key)?.Value.Trim()??fallback;
         string[][] rows=config.HasElements?SafeCheck(config):
             [ [@"epgscan\broadcast","600","1","+All","SubTitle","Full","+0000","NC"],
               ["xmltv.net","180","1","+All","SubTitle","Full","+0000","NC"] ];
@@ -294,7 +298,7 @@ sealed partial class Classic
             string op=S.On("security.captcha")?"preview":broadcast?"scan":FeedAddress(profile,name,Value("location"))!=""?"download":"preview";
             string ActionButton(string opName,string icon,string label)=>$"<button type='button' data-do='{opName}' aria-label='{label}' title='{label}'><img src='/images/{icon}.png' width='23' height='23' alt=''></button>";
             var open=saved && !broadcast
-                ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
+                ?$"<a href='{H(FeedRoute+"?source="+U(name)+"&editMap=1#feedMap")}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
             var mapping=$"""
                 <details><summary>Channel mapping</summary>
                 {open}
@@ -364,10 +368,9 @@ sealed partial class Classic
             <div class="pad">
             <p id="directOption"><label><input name="directFile" type="checkbox" value="1" {Checked(!S.On("guide.source.type")&&!S.On("guide.safe.file"))}> Import the single local guide unchanged</label></p>
             <div class="safeGrid">{Numbers("maxdays","mindays","xmldays","minprog")}</div>
-            <p>Set days to keep to 0 to start at the current time, or 1 to start at midnight today.</p>
+            <p>Set days to keep to 0 for programmes starting now or later (excludes shows already on air), or 1 to keep listings from midnight today.</p>
             <div class="safeChecks">
             {Toggle("repeatpruneml","Remove repeat history for inactive match lists",false)}
-            {Toggle("clipstart","Remove programmes starting before the current time",S.On("guide.clip.start"))}
             {Toggle("mergedoubles","Merge double episodes",S.On("guide.action.name"))}
             {Toggle("dcredits","Append missing credits to programme descriptions",true)}
             </div></div></section>

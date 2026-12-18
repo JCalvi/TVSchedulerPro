@@ -100,7 +100,7 @@ partial class Listings
     async Task CheckInputs(CancellationToken ct)
     {
         var state=store.Current;
-        if(!state.On("guide.watch") || !state.On("guide.safe.sources")){CheckExternal();return;}
+        if(!state.On("guide.watch") || !state.On("guide.safe.sources")){if(CheckExternal())AfterGuideLoad(state);return;}
         var revision=state.Get("guide.sources.revision");
         var paths=Classic.LocalInputs(store.DataDirectory);
         SourceFile[] Files()=>paths.SelectMany(p=>Snapshot(p)).ToArray();
@@ -115,9 +115,9 @@ partial class Listings
         if(checkedCandidate || files.Length==0)return;
         using var buffer=await Classic.SafeDownload(store.DataDirectory,state,ct,broadcastRecorder);
         if(store.Current.Get("guide.sources.revision")!=revision || !files.SequenceEqual(Files()))return;
+        bool same=false;
         lock(gate)
         {
-            bool same=false;
             if(File.Exists(path) && new FileInfo(path).Length==buffer.Length)
             {
                 using var cached=File.OpenRead(path);
@@ -128,6 +128,7 @@ partial class Listings
             WatchError="";
             checkedCandidate=true;
         }
+        if(!same)AfterGuideLoad(state);
     }
     async Task PollExternal(CancellationToken ct)
     {

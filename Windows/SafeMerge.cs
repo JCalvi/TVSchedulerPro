@@ -177,7 +177,7 @@ sealed partial class Classic
                 }
                 result.AddRange(line);
             }
-            if((string?)config.Element("clipstart")=="True")result.RemoveAll(e=>e.Item.Start<now);
+            if(Number("mindays")==0 || LegacyClip(config))result.RemoveAll(e=>e.Item.Start<now);
             if((string?)config.Element("mergedoubles")=="True")
             {
                 for(int i=result.Count-1;i>0;i--)

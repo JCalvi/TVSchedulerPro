@@ -102,6 +102,10 @@ The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) fo
 
 ## EPG Sources
 
+Set **Days to keep including today** to 0 to exclude programmes already underway or 1 to keep listings from midnight today. Older configurations with removal of earlier starts enabled use 0.
+
+The optional **After loading** task starts after a successful guide reload and Auto-Add, including changed watched files. Previews and unchanged watched files skip it. **Edit channel map** can read a disabled local guide without enabling it.
+
 Use **Settings → EPG Sources** for the entire guide. Add local files, folders, broadcast and web feeds in priority order. A single local source can be imported unchanged when there are no additional mappings or output files. Use **Updates** for a daily load and pre-load task, or watch local inputs for changes. Keep destinations outside watched sources. Scheduled or manual reloads update the live guide and run Auto-Add. **Preview merged guide** and **Download XMLTV** leave the current guide untouched. The previous setup link redirects here. On upgrade, review the source list before saving.
 
 **Scan broadcast guide** reads the DVB event information from a spare tuner, once per frequency and bandwidth, for up to 30 seconds of reception per multiplex. During a manual broadcast scan, the progress bar counts completed frequencies and shows the current frequency and elapsed time. Each left-hand TVSP channel selects the physical service. The right-hand EPG data channel is the shared merge key and exported XMLTV ID. For example, ABC HD can supply ABC High Def Melbourne alongside an external provider using that name. TVSP maps the merged result back to ABC HD for recording. A SafeXMLTV reload attempts a scan automatically when broadcast is in the list. Scheduled recordings take priority. An existing usable broadcast cache can supply listings if the tuner is unavailable.
