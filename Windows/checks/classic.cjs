@@ -647,6 +647,7 @@ async function verify(){
     await page.click('nav a[href="/settings.html"]')
     const networkIcon=page.locator('.setting[href*="action=network"] img')
     assert.equal(await networkIcon.getAttribute('src'),'/images/network.svg')
+    await networkIcon.evaluate(i=>i.decode())
     assert.ok(await networkIcon.evaluate(i=>i.naturalWidth>0))
     await page.locator('.setting[href*="action=36"]').filter({hasText:'Watch List'}).click()
     assert.equal(await page.innerText('nav a.sel'),'Settings')
