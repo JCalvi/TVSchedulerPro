@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 
 sealed partial class Classic
 {
-    record Setting(string Key,string Label,string Default="",int Max=0,string[]? Choices=null,int Min=0);
-    static Setting ToggleSetting(string key,string label,bool on=false)=>new(key,label,on?"1":"0",Choices:["False","True"]);
+    record Setting(string Key,string Label,string Default="",int Max=0,string[]? Choices=null,int Min=0,bool Toggle=false);
+    static Setting ToggleSetting(string key,string label,bool on=false)=>new(key,label,on?"1":"0",Toggle:true);
     static readonly (string title,Setting[] rows)[] General=[
         ("Capture Settings",[
             new("capture.deftype","Default Capture Type","2",Choices:["TS-Full","DVR-MS","TS-Mux","Cyberlink MpgMux"]),
@@ -59,12 +59,12 @@ sealed partial class Classic
                 var key=item.Key;
                 var value=s.Get(key,item.Default);
                 if(key=="schedule.buffer.end.epg"&&s.Get("schedule.padding.version")!="2") value="0";
-                string input=item.Choices!=null?"<select name='"+key+"'>"+string.Concat(item.Choices.Select((v,i)=>Option(Choice(item,i),v,Choice(item,i)==value)))+"</select>":
+                var id=key==MetadataCleanup.Option?"cleanupMetadata":key;
+                string input=item.Toggle?$"<input type='checkbox' id='{id}' name='{key}' value='1' {Checked(value is "1" or "true")}>":
+                    item.Choices!=null?"<select name='"+key+"'>"+string.Concat(item.Choices.Select((v,i)=>Option(Choice(item,i),v,Choice(item,i)==value)))+"</select>":
                     key=="security.password"?"<input type='password' name='security.password' autocomplete='new-password' placeholder='Leave blank to keep current password' size='50'>":
                     item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
-                if(key==MetadataCleanup.Option)
-                    input=$"<input type='checkbox' id='cleanupMetadata' name='{key}' value='1' {Checked(s.On(key))}>";
                 if(key=="capture_art.path.details")input=$$"""
                     <div style="display:flex;align-items:center;gap:8px">
                       <input type="text" name="{{key}}" value="{{H(value)}}" style="box-sizing:border-box;flex:0 1 400px;min-width:0">
@@ -95,7 +95,7 @@ sealed partial class Classic
                     </script>
                     """;
                 var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?$"<img src='/images/help.png' width='24' height='24' style='cursor:pointer' onclick=\"showHelp('{key}')\" alt='Help'>":"";
-                var label=key==MetadataCleanup.Option?$"<label for='cleanupMetadata'>{item.Label}</label>":item.Label;
+                var label=item.Toggle?$"<label for='{id}'>{item.Label}</label>":item.Label;
                 html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
@@ -123,7 +123,7 @@ sealed partial class Classic
         foreach(var item in General.SelectMany(g=>g.rows))
         {
             string key=item.Key,v=Q(key).Trim();
-            if(key==MetadataCleanup.Option)v=Bit(key);
+            if(item.Toggle)v=Bit(key);
             if(item.Choices!=null&&!Enumerable.Range(0,item.Choices.Length).Any(i=>Choice(item,i)==v)) throw new InvalidDataException("Check "+item.Label);
             if(item.Max>0) v=Number(key,item.Min,item.Max).ToString();
             if(key=="security.password")
