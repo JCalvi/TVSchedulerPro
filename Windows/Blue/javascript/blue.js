@@ -372,7 +372,7 @@
 
   const listing=find('#nowNext')
   const logoView=guide&&find('#mainTable')?'guide':listing?'now':find('#mapping .mapForm')?'mapping':
-    path.endsWith('/ChannelDataRes')&&find('table.channelList')?'channels':find('#scheduleHeading')?'schedules':null
+    path.endsWith('/ChannelDataRes')&&find('table.channelList')?'channels':find('#scheduleHeading')?'schedules':find('#homeHeading')?'home':null
   let refreshLogos=()=>{}
   if(logoView && !login && !popup && find('meta[name=channel-logos]')){
     const key='tvsp-logos-'+logoView
@@ -409,6 +409,7 @@
       guide:'#mainTable .epgTable:nth-child(2) th:not(:first-child)',
       now:'#nowNext .pair:not(.labels) > b',
       mapping:'main .dataList tbody tr > td:first-child:not([colspan])',
+      home:'.scheduletable .scheduleChannel',
       schedules:'.scheduletable .scheduleChannel',
       channels:'table.channelList .channelName'
     }[logoView]

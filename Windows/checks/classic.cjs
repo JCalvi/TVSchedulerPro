@@ -124,6 +124,7 @@ async function verify(){
     assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),0)
     assert.equal(await page.locator('nav a img[src="/images/ManageFiles.png"]').count(),1)
 
+    assert.equal(await page.locator('#homeHeading .channelLogoButton').count(),0,'No Home toggle without a logo folder')
     assert.equal(await page.locator('#nowNext').count(),0)
     assert.equal(await page.inputValue('nav select'),'modern','Fresh browser defaults to Modern Light')
     await page.selectOption('nav select','blue')
@@ -814,6 +815,29 @@ async function verify(){
       await checkLogoButton(true)
       await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
       await toggle.click()
+      // Use the real schedule markup for both Home sections without requiring a tuner.
+      const table=await scheduled.evaluate(cell=>cell.closest('.scheduletable').outerHTML)
+      await page.goto(base)
+      await checkLogoButton(false)
+      assert.equal(await page.locator('#homeHeading > button.channelLogoButton').count(),1)
+      await page.evaluate(html=>{
+        for(const section of document.querySelectorAll('main > section:nth-of-type(-n+2)')){
+          section.querySelector('.scroll,.pad').outerHTML=html
+        }
+      },table)
+      await toggle.click()
+      await checkLogoButton(true)
+      for(const index of [1,2])
+        await page.locator('main > section:nth-of-type('+index+') .scheduleChannel img.channelBadge').first().waitFor({timeout:5000})
+      await page.reload()
+      await checkLogoButton(true)
+      await page.goto(base+'/servlet/ScheduleDataRes')
+      await checkLogoButton(false)
+      await page.goto(base)
+      await checkLogoButton(true)
+      await toggle.click()
+      assert.equal(await page.locator('.channelBadge').count(),0)
+      console.log('Home logos passed for both sections and independent browser preference')
       if(original)fs.writeFileSync(testImage,original)
       else fs.unlinkSync(testImage)
       for(const [url] of views.reverse()){

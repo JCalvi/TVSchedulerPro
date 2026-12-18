@@ -25,7 +25,7 @@ sealed partial class Classic
         var state=S;
         var now=DateTimeOffset.Now;
         var jobs=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
-        var body=new StringBuilder("<div class='bar pageHeading'><h1>System Status</h1></div>");
+        var body=new StringBuilder("<div class='bar pageHeading' id='homeHeading'><h1>System Status</h1></div>");
         body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
         body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
         body.Append("<section>").Append(Band("disk","Free Space"));
