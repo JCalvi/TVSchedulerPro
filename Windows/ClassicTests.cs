@@ -61,8 +61,8 @@ sealed partial class Classic
                 var media=Path.Combine(root,"episode.ts");
                 File.WriteAllText(media,"test");
                 meta.SaveDetails(timer with {Show=sampleShow,File=media},NullLogger.Instance);
-                var xml=System.Xml.Linq.XElement.Load(media+".xml");
-                if((string?)xml.Element("epg_subtitle")!=sampleShow.Subtitle)throw new Exception("Capture XML");
+                var captureXml=System.Xml.Linq.XElement.Load(media+".xml");
+                if((string?)captureXml.Element("epg_subtitle")!=sampleShow.Subtitle)throw new Exception("Capture XML");
                 string episodeFile=Path.ChangeExtension(media,".nfo");
                 var jpg=Path.Combine(art,"LawOrder.jpg");
                 File.WriteAllBytes(jpg,[]);
