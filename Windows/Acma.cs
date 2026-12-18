@@ -133,6 +133,23 @@ static class Acma
         return b.ToString();
     }
 
+    static string EdgeUserAgent()
+    {
+        int major=150;
+        foreach(var folder in new[]{Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.ProgramFiles})
+        {
+            var exe=Path.Combine(Environment.GetFolderPath(folder),"Microsoft","Edge","Application","msedge.exe");
+            if(!File.Exists(exe))continue;
+            try
+            {
+                int version=System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).ProductMajorPart;
+                if(version>=100){major=version;break;}
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        }
+        return $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36 Edg/{major}.0.0.0";
+    }
+
     public static async Task<string> Refresh(string? directory,CancellationToken ct,IFormFile? file=null,string published="")
     {
         if(!await Gate.WaitAsync(0,ct))return "An update is already running.";
@@ -144,10 +161,11 @@ static class Acma
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
                 {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
             client.DefaultRequestVersion=System.Net.HttpVersion.Version20;
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("TVSchedulerPro/1.0 (+https://github.com/JCalvi/TVSchedulerPro)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd(EdgeUserAgent());
             client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
             async Task<byte[]> Download(string target)
             {
+                    Console.WriteLine($"ACMA requesting {target} with {client.DefaultRequestHeaders.UserAgent.Last()}");
                     try { return await client.GetByteArrayAsync(target,ct); }
                     catch(HttpRequestException ex) when(ex.StatusCode==null)
                     {
@@ -243,6 +261,9 @@ static class Acma
                 """);
         }
         if(Rows(package.ToArray()).Single()!=("Melbourne","GTV8",191625))throw new InvalidDataException("ACMA workbook test failed.");
+        using var probe=new HttpRequestMessage();
+        probe.Headers.UserAgent.ParseAdd(EdgeUserAgent());
+        if(probe.Headers.UserAgent.Last().Product?.Name!="Edg")throw new InvalidDataException("ACMA user agent test failed.");
         var sample=Discover("15 October 2026 <a href='/sites/default/files/2026-10/BroadcastTransmitterExcel.zip'>");
         var clean=Parse(Generate(seed,sample.Date,[("Melbourne","Nine",191625),("Sydney","Test",200000),("Melbourne","Nine",191625)]).Split('\n'));
         if(!Valid(seed) || Version(seed)=="" || !Description(clean).Contains("15 October 2026") || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
