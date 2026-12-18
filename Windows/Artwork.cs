@@ -23,7 +23,7 @@ partial record State
     }
 
     static readonly SemaphoreSlim ArtGate=new(1);
-    internal string RefreshArtwork(CancellationToken ct)
+    internal string RefreshArtwork(CancellationToken ct,Action<string,string,string,string,string>? report=null)
     {
         if(!ArtGate.Wait(0))return "An artwork refresh is already running.";
         try
@@ -49,7 +49,7 @@ partial record State
             var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var root in Paths.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if(!Local(root)||!Directory.Exists(root)){errors++;continue;}
+                if(!Local(root)||!Directory.Exists(root)){errors++;report?.Invoke("Errors",root,"","","Recording folder unavailable");continue;}
                 foreach(var media in Directory.EnumerateFiles(root,"*",options))
                 {
                     ct.ThrowIfCancellationRequested();
@@ -58,10 +58,11 @@ partial record State
                     if(stem.Equals("tvshow",StringComparison.OrdinalIgnoreCase))continue;
                     var file=Path.Combine(sameNfo?Path.GetDirectoryName(media)!:nfo,stem+".nfo");
                     if(!File.Exists(file)||!visited.Add(file))continue;
+                    void Record(string group,string reason,string before="",string after="")=>report?.Invoke(group,file,before,after,reason);
                     try
                     {
                         var info=new FileInfo(file);
-                        if(info.LinkTarget!=null || info.Length>4_194_304){errors++;continue;}
+                        if(info.LinkTarget!=null || info.Length>4_194_304){errors++;Record("Errors","NFO is a link or exceeds 4 MB");continue;}
                         var stamp=info.LastWriteTimeUtc;
                         XDocument doc;
                         using(var reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4194304}))
@@ -72,30 +73,73 @@ partial record State
                         var previous=thumb?.Value??"";
                         string? match=sameArt?PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists):
                             index.GetValueOrDefault("="+title)??index.GetValueOrDefault("~"+ArtKey(title));
-                        if(string.IsNullOrEmpty(match)||title==""){missing++;continue;}
+                        if(string.IsNullOrEmpty(match)||title=="")
+                        {
+                            missing++;
+                            var wanted=sameArt?stem:title;
+                            var reason=title==""?"Missing programme title":match==""?"Multiple matching images":"No matching image";
+                            Record("Unmatched",reason,previous,wanted==""?"":wanted+" ("+string.Join(", ",PictureTypes)+")");
+                            continue;
+                        }
                         if(sameArt)match=Path.GetFileName(match);
                         if(previous.Equals(match,StringComparison.OrdinalIgnoreCase) || episode.Elements("thumb").Skip(1).Any() ||
                             thumb?.HasAttributes==true || (previous!="" &&
                             (previous.Contains("://") || previous.StartsWith(@"\\") ||
                             (!string.Equals(Path.GetFileNameWithoutExtension(previous),stem,StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(ArtKey(Path.GetFileNameWithoutExtension(previous)),ArtKey(title),StringComparison.OrdinalIgnoreCase)))))
-                        {unchanged++;continue;}
+                        {unchanged++;Record("Unchanged",previous.Equals(match,StringComparison.OrdinalIgnoreCase)?"Already matched":"Kept custom artwork",previous,match);continue;}
                         episode.SetElementValue("thumb",match);
                         var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
                         try
                         {
                             doc.Save(temp,SaveOptions.DisableFormatting);
-                            if(File.GetLastWriteTimeUtc(file)!=stamp){errors++;continue;}
+                            if(File.GetLastWriteTimeUtc(file)!=stamp){errors++;Record("Errors","File changed while refreshing");continue;}
                             File.Replace(temp,file,null);
                             changed++;
+                            Record("Updated","Thumbnail updated",previous,match);
                         }
                         finally {File.Delete(temp);}
                     }
-                    catch(Exception ex) when(ex is IOException or XmlException or UnauthorizedAccessException or ArgumentException){errors++;}
+                    catch(Exception ex) when(ex is IOException or XmlException or UnauthorizedAccessException or ArgumentException){errors++;Record("Errors",ex.Message);}
                 }
             }
             return $"{changed} updated · {unchanged} unchanged · {missing} unmatched · {errors} errors";
         }
         finally {ArtGate.Release();}
+    }
+}
+
+sealed partial class Classic
+{
+    static volatile ArtReport? lastArtReport;
+    sealed record ArtReport(string Id,string Body);
+    IResult RunArtworkReport(CancellationToken ct)
+    {
+        var state=S;
+        var groups=new[]{"Errors","Unmatched","Updated","Unchanged"}.ToDictionary(k=>k,_=>new List<string>());
+        var summary=state.RefreshArtwork(ct,(group,file,before,after,reason)=>
+            groups[group].Add($"<tr><td>{H(file)}</td><td>{H(reason)}</td><td>{H(before)}</td><td>{H(after)}</td></tr>"));
+        if(!summary.Contains(" updated · "))return Results.Text(summary);
+        var id=Guid.NewGuid().ToString("N");
+        var body=new System.Text.StringBuilder();
+        body.Append($"<h1>NFO artwork report</h1><section class='pad'><strong>{H(summary)}</strong><p>{DateTime.Now:dd MMM yyyy HH:mm:ss} · Artwork folder {H(state.Get("capture_art.path.details"))}</p>");
+        foreach(var group in groups.Where(g=>g.Value.Count>0))
+            body.Append($"<a style='margin-right:16px' href='#art{group.Key}'>{group.Key} ({group.Value.Count})</a>");
+        body.Append("</section>");
+        foreach(var group in groups.Where(g=>g.Value.Count>0))
+        {
+            body.Append($"<section class='pad' id='art{group.Key}'><h2>{group.Key} ({group.Value.Count})</h2><table class='standardTable' style='table-layout:fixed;width:100%;overflow-wrap:anywhere'><thead><tr><th>NFO file or folder</th><th>Result</th><th>Previous thumbnail</th><th>Matched or expected image</th></tr></thead><tbody>");
+            foreach(var row in group.Value)body.Append(row);
+            body.Append("</tbody></table></section>");
+        }
+        lastArtReport=new(id,body.ToString());
+        return Results.Text(summary+"\n"+id);
+    }
+
+    IResult ArtworkReportPage()
+    {
+        var report=lastArtReport;
+        return Html(Screen("NFO artwork report",report!=null && report.Id==Q("id")?report.Body:
+            "<p>This report has expired. Refresh NFO artwork again in General Options.</p>"));
     }
 }

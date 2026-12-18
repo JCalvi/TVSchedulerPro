@@ -66,7 +66,10 @@ sealed partial class Classic
                 string episodeFile=Path.ChangeExtension(media,".nfo");
                 var jpg=Path.Combine(art,"LawOrder.jpg");
                 File.WriteAllBytes(jpg,[]);
-                if(!meta.RefreshArtwork(default).StartsWith("1 updated") || !meta.RefreshArtwork(default).StartsWith("0 updated"))
+                var artOutcomes=new List<string>();
+                void ArtResult(string group,string path,string before,string after,string reason)=>artOutcomes.Add(group+" "+after);
+                if(!meta.RefreshArtwork(default,ArtResult).StartsWith("1 updated") || !meta.RefreshArtwork(default,ArtResult).StartsWith("0 updated")
+                    || !artOutcomes.SequenceEqual(new[]{"Updated "+jpg,"Unchanged "+jpg}))
                     throw new Exception("Artwork refresh");
                 var episode=System.Xml.Linq.XElement.Load(episodeFile);
                 if((string?)episode.Element("thumb")!=jpg || episode.Elements("director").Count()!=2 ||

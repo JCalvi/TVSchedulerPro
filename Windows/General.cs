@@ -65,7 +65,7 @@ sealed partial class Classic
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
                 if(key==MetadataCleanup.Option)
                     input=$"<label><input type='checkbox' name='{key}' value='1' {Checked(s.On(key))}> Enable cleanup</label><br><small>Deletes matching metadata when TVSP deletes a recording. Daily checks allow at least 24 hours after a recording is first found missing. Artwork, tvshow.nfo and repeat history are kept.</small>";
-                if(key=="capture_art.path.details")input=$"""
+                if(key=="capture_art.path.details")input=$$"""
                     <div style="display:flex;align-items:center;gap:8px">
                       <input type="text" name="{{key}}" value="{{H(value)}}" style="box-sizing:border-box;flex:0 1 400px;min-width:0">
                       <button style="flex:none;max-width:48%;white-space:normal" type="button" id="refreshArt">Refresh NFO artwork</button>
@@ -79,7 +79,17 @@ sealed partial class Classic
                       out.textContent='Checking artwork…'
                       try{
                         const r=await fetch('/servlet/SystemDataRes?action=refreshArt',{method:'POST',headers:{'X-TVSP-Art':'1'}})
-                        out.textContent=r.ok && r.headers.get('content-type')?.startsWith('text/plain')?await r.text():'Refresh failed. Check saved folders and access.'
+                        const result=r.ok && r.headers.get('content-type')?.startsWith('text/plain')?await r.text():'Refresh failed. Check saved folders and access.'
+                        const [summary,id]=result.split('\n')
+                        out.textContent=summary
+                        if(id && /^[a-f0-9]{32}$/.test(id)){
+                          const link=document.createElement('a')
+                          link.href='/servlet/SystemDataRes?action=artReport&id='+id
+                          link.target='_blank'
+                          link.rel='noopener'
+                          link.textContent='View detailed report'
+                          out.append(' · ',link)
+                        }
                       }catch{out.textContent='Could not finish the artwork refresh.'}
                       finally{this.disabled=false}
                     }
