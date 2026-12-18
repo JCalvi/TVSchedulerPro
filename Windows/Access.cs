@@ -100,7 +100,7 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
             return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
         return null;
     }
-    public static bool RemotePage(string path)=>path is "/" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
+    public static bool RemotePage(string path)=>path is "/" or "/servlet/ChannelLogo" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
         "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
 }

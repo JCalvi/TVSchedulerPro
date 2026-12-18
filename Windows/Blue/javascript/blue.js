@@ -371,6 +371,66 @@
   }
 
   const listing=find('#nowNext')
+  const logoView=guide&&find('#mainTable')?'guide':listing?'now':find('#mapping .mapForm')?'mapping':
+    path.endsWith('/ChannelDataRes')&&find('table.channelList')?'channels':null
+  let refreshLogos=()=>{}
+  if(logoView && !login && !popup && find('meta[name=channel-logos]')){
+    const key='tvsp-logos-'+logoView
+    const label=document.createElement('label')
+    label.className='logoToggle'
+    const check=document.createElement('input')
+    check.type='checkbox'
+    try{check.checked=localStorage.getItem(key)==='1'}catch{}
+    label.append(check,'Show logos')
+    if(guide){
+      const back=find('.pageBack')
+      const bar=document.createElement('div')
+      bar.className='guideLogoBar'
+      back.before(bar)
+      bar.append(back,label)
+    }else{
+      const tools=find('.pageHeading .flex')||find('.pageHeading')
+      tools?.append(label)
+    }
+    const selector={
+      guide:'#mainTable .epgTable:nth-child(2) th:not(:first-child)',
+      now:'#nowNext .pair:not(.labels) > b',
+      mapping:'main .dataList tbody tr > td:first-child:not([colspan])',
+      channels:'table.channelList .channelName'
+    }[logoView]
+    // Reuse loaded images when Now & Next replaces its rows every 30 seconds.
+    const images=new Map()
+    function draw(cell,name){
+      if(!name)return
+      let img=images.get(name)
+      if(!img){
+        img=new Image()
+        img.alt=''
+        img.className='channelBadge'
+        images.set(name,img)
+        img.onerror=()=>{img.remove();images.delete(name)}
+        img.src='/servlet/ChannelLogo?channel='+encodeURIComponent(name)
+      }
+      img.onload=()=>{
+        if(check.checked && cell.isConnected)cell.prepend(img)
+      }
+      if(img.complete && img.naturalWidth)img.onload()
+    }
+    refreshLogos=()=>{
+      document.querySelectorAll('img.channelBadge').forEach(img=>img.remove())
+      if(!check.checked)return
+      for(const cell of document.querySelectorAll(selector)){
+        // Calvi emits each word of a channel name in its own dnline.
+        const name=guide?Array.from(cell.querySelectorAll('dnline'),n=>n.textContent).join(' '):cell.textContent
+        draw(cell,name.trim())
+      }
+    }
+    check.onchange=()=>{
+      try{localStorage.setItem(key,check.checked?'1':'0')}catch{}
+      refreshLogos()
+    }
+    refreshLogos()
+  }
   if(listing){
     listing.onclick=e=>{
       const a=e.target.closest('a.programme')
@@ -388,6 +448,7 @@
         if (!fresh) throw Error()
         const selected=listing.contains(document.activeElement) ? document.activeElement.href : null
         listing.replaceChildren(...fresh.childNodes)
+        refreshLogos()
         if(selected) Array.from(listing.querySelectorAll('a')).find(a=>a.href===selected)?.focus({preventScroll:true})
         head.querySelector('.live small').textContent=doc.querySelector('meta[name=recorder]').content
       } catch {listing.querySelector('h2').textContent='Listings may be out of date. Refresh to reconnect.'}

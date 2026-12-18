@@ -4,7 +4,7 @@ using System.Xml.Linq;
 sealed partial class Classic
 {
     // Only serve images named for a configured channel. Never expose a directory route.
-    IResult EstuaryLogo(HttpContext context)
+    IResult ChannelLogo(HttpContext context)
     {
         var state=S;
         var folder=state.Get("estuary.logos","");
@@ -66,7 +66,7 @@ sealed partial class Classic
                 int elapsed=(int)(100*(now-show.Start).TotalSeconds/(show.End-show.Start).TotalSeconds);
                 meter=$"<progress value='{elapsed}' max='100' aria-label='Programme progress'></progress>";
             }
-            var logo=state.Get("estuary.logos","")==""?"":$" data-logo='/servlet/EstuaryLogo?channel={U(name)}'";
+            var logo=state.Get("estuary.logos","")==""?"":$" data-logo='/servlet/ChannelLogo?channel={U(name)}'";
             tiles.Append($"<a class='station' href='{H(url)}'><span{logo}>{H(name)}</span><div>{meter}<strong>{H(title)}</strong>{timing}</div></a>");
         }
         if(tiles.Length==0)tiles.Append("<p>Set up channels in TV Scheduler Pro to see programmes here.</p>");

@@ -9,7 +9,8 @@ sealed partial class Classic
         var running=state.Jobs.Where(Running).Select(j=>j.Show.Title).ToArray();
         var status=running.Length==0?"Ready":"Recording "+string.Join(", ",running);
         var viewport=html.Contains("name=\"viewport\"")?"":"<meta name='viewport' content='width=device-width,initial-scale=1'>";
-        return html.Insert(end,viewport+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/blue.js'></script>");
+        var logos=state.Get("estuary.logos","")==""?"":"<meta name='channel-logos' content='available'>";
+        return html.Insert(end,viewport+logos+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/blue.js'></script>");
     }
 
     static string Screen(string title,string body,string scripts="")=>
