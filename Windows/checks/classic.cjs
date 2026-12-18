@@ -175,8 +175,15 @@ async function verify(){
     assert.ok(await page.locator('body.modern').count())
     assert.equal(await background('main .band'),'rgb(249, 251, 253)')
     assert.equal(await background('.pageHeading'),'rgb(234, 243, 252)')
-    assert.ok(await page.locator('nav a img,.brand img').evaluateAll(images=>images.length===8 &&
+    assert.ok(await page.locator('nav a img').evaluateAll(images=>images.length===7 &&
       images.every(i=>getComputedStyle(i).content.includes('data:image/svg+xml'))))
+    assert.ok(await page.locator('.brand img').evaluate(i=>getComputedStyle(i).content.includes('/images/tvsp.svg')))
+    await page.evaluate(async()=>{
+      const mark=new Image()
+      mark.src='/images/tvsp.svg'
+      await mark.decode()
+      if(!mark.naturalWidth || !mark.naturalHeight)throw Error('Missing TVSP brand artwork')
+    })
     for(const bar of await page.locator('.diskSpace progress').all()){
       assert.ok(await bar.isVisible())
       assert.ok(await bar.evaluate(e=>e.max>0 && e.position>=0 && e.position<=1))
@@ -1002,6 +1009,7 @@ async function verify(){
     await submit('input[type=submit]')
     await page.goto(base+'/servlet/ApplyTransformRes?xml=null&xsl=kb-root')
     assert.equal(await page.locator('.station [data-logo]').count(),0)
+    assert.ok(await page.locator('.estuaryBrand span').evaluate(i=>getComputedStyle(i).backgroundImage.includes('/images/tvsp.svg')))
     await capture('EstuaryHome')
     await page.keyboard.press('ArrowRight')
     assert.equal(await page.locator('.station:focus').count(),1)
