@@ -16,6 +16,7 @@
     <NativeLibrary Include="$(MSBuildProjectDirectory)\obj\NativeServices.lib" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
     <EmbeddedResource Include="index.html" />
     <Content Include="Artwork/tvsp.svg" Link="Classic/images/tvsp.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

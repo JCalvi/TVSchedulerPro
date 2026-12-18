@@ -5,6 +5,8 @@ using System.Xml.Linq;
 using System.Xml;
 
 #if NATIVE_PREVIEW
+if(args is ["--authorise-launch"]) { Environment.ExitCode=QuickLaunch.Authorise(); return; }
+if(args is ["--kb" or "--main"]) { Environment.ExitCode=await QuickLaunch.Open(args[0]=="--kb"); return; }
 if(args is ["--copy-key"]) { Environment.ExitCode=Tray.CopyAccessKey(); return; }
 if(args is ["-register" or "-unregister"]) { Environment.ExitCode=Tray.Register(args[0]=="-register"); return; }
 if(args is ["-open_home" or "-open_config"]) { Environment.ExitCode=await Tray.Shortcut(args[0]=="-open_config"); return; }
@@ -47,6 +49,7 @@ if(listener.CertificateFailed)
 using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("TVSchedulerPro.index.html")!);
 var page=reader.ReadToEnd();
 var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+var launcher=new QuickLaunch();
 var accessVersion=store.Current.Access;
 var credentials=store.Current.WebCredentials;
 app.Use(async (ctx,next)=>{
@@ -86,6 +89,38 @@ app.Use(async (ctx,next)=>{
     if(req.IsHttps && !Listener.RemotePage(path)) { ctx.Response.StatusCode=403; return; }
     var settings=store.Current;
     if(settings.On("security.accesslog")) AccessLog.Record(req);
+    if(path is "/launch" or "/launch/challenge" or "/launch/redeem")
+    {
+        if(req.IsHttps || ctx.Connection.LocalPort!=listener.LocalPort || req.Host.Value!=$"localhost:{listener.LocalPort}")
+        {ctx.Response.StatusCode=403;return;}
+        if(path=="/launch" && HttpMethods.IsGet(req.Method))
+        {
+            ctx.Response.Headers["Referrer-Policy"]="no-referrer";
+            ctx.Response.Headers["Content-Security-Policy"]="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'";
+            ctx.Response.ContentType="text/html; charset=utf-8";
+            await ctx.Response.WriteAsync(QuickLaunch.Page);
+            return;
+        }
+        if(!HttpMethods.IsPost(req.Method)||settings.On("security.authentication"))
+        {ctx.Response.StatusCode=403;return;}
+        var generation=session;
+        if(path=="/launch/challenge" && req.Headers["X-TVSP-Launch"]=="1" && !req.Headers.ContainsKey("Origin"))
+        {
+            var nonce=launcher.Issue(generation);
+            if(nonce=="")ctx.Response.StatusCode=429;
+            else await ctx.Response.WriteAsync(nonce);
+            return;
+        }
+        if(path=="/launch/redeem" && req.Headers.Origin.ToString()==$"http://{req.Host}" &&
+            launcher.Redeem(req.Headers["X-TVSP-Ticket"].ToString(),listener.LocalPort,token,generation))
+        {
+            ctx.Response.Cookies.Append("tvsp-session",generation,new CookieOptions {Path="/",HttpOnly=true,SameSite=SameSiteMode.Strict});
+            ctx.Response.StatusCode=204;
+            return;
+        }
+        ctx.Response.StatusCode=403;
+        return;
+    }
     bool headerAuth=req.Headers["X-TVSP"].ToString()==token&&settings.VerifyWebLogin(req);
     if(path.StartsWith("/api/pvr/",StringComparison.OrdinalIgnoreCase) && !headerAuth)
     { ctx.Response.StatusCode=401; return; }

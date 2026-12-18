@@ -156,3 +156,11 @@ Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checke
 Running Producers shows buffer usage for each recording. The percentage is the unread part of the 50 MiB tuner buffer for that reader. The capture log includes 30-second peaks, early warnings at 75%, and the number of packets skipped if a reader falls behind. A recovered overrun can leave a gap in the recording. Other recordings sharing the tuner keep their own read positions.
 
 Disk errors identify the failed operation and Windows error number. The writer retries short writes, updates progress only after confirmed writes, and checks final truncation and flushing before success. A failed capture can leave its last progress file for diagnosis. A stopped tuner and a recording reader receiving no new data are reported separately. Use the schedule log to inspect failures and retry history. Update the recorder and both native filters together.
+
+## Local quick launch
+
+Run `"C:\Program Files\TVSP Windows\TVSchedulerPro.exe" --kb` for the keyboard interface in fullscreen Microsoft Edge kiosk mode. Use `--main` for the home page in the default browser. Both use the running service's port. Start the shortcut as the signed-in desktop user.
+
+On first use approve Windows elevation with the same account. Only the authorisation helper needs elevation. It reads the protected access file and saves a derived sign-in secret protected by Windows DPAPI under that user's HKCU\Software\TVSPWindows\Launcher key. Approve this only for a trusted account. Programs running as that user can then obtain full local TVSP browser access. If a different administrator supplies credentials the original user will still need manual login. Separate web username/password authentication continues to require manual login.
+
+Each launch signs a random local challenge. The browser receives only a single-use 30-second proof in a fragment which is immediately cleared. No permanent key is passed on the command line. After an access key change run `TVSchedulerPro.exe --authorise-launch` elevated as the original user to renew approval. To remove the saved credential delete the Launcher registry key for that user. Rotate the recorder access key to invalidate all derived credentials.

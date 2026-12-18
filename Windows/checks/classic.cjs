@@ -77,6 +77,26 @@ async function verify(){
     assert.equal((await fetch(base+'/api/pvr/v1/recordings/00000000-0000-0000-0000-000000000000/stream',{headers:{'X-TVSP':key}})).status,404)
     console.log('Published authenticated PVR channels, EPG, timers and recordings routes passed')
     browser=await chromium.launch({channel:'msedge',headless:true})
+    const hmac=(secret,value)=>require('node:crypto').createHmac('sha256',secret).update(value).digest()
+    for(const dest of ['kb','main']){
+      const challenge=await fetch(base+'/launch/challenge',{method:'POST',headers:{'X-TVSP-Launch':'1'}})
+      assert.equal(challenge.status,200)
+      const id=await challenge.text()
+      assert.match(id,/^[0-9A-F]{64}$/)
+      const signature=hmac(hmac(key,'TVSP local quick launch v1'),'localhost:8420/'+id).toString('hex').toUpperCase()
+      const proof=id+'.'+signature
+      const redeem=(token,origin)=>fetch(base+'/launch/redeem',{method:'POST',headers:{'X-TVSP-Ticket':token,Origin:origin}})
+      assert.equal((await redeem(proof,'http://untrusted.invalid')).status,403)
+      assert.equal((await redeem(id+'.'+'0'.repeat(64),base)).status,403)
+      const launch=await browser.newPage()
+      await launch.goto(base+'/launch#'+dest+'/'+proof,{waitUntil:'commit'})
+      await launch.waitForURL(base+(dest==='kb'?'/servlet/ApplyTransformRes?xml=null&xsl=kb-root':'/'),{timeout:12000})
+      assert.equal(await launch.locator('#login').count(),0)
+      assert.ok((await launch.context().cookies()).some(c=>c.name==='tvsp-session'&&c.httpOnly&&c.sameSite==='Strict'))
+      assert.equal((await redeem(proof,base)).status,403)
+      await launch.close()
+    }
+    console.log('Local quick launch passed for KB and main including replay and origin rejection')
     const page=await browser.newPage({viewport:{width:1440,height:900}})
     page.setDefaultTimeout(10000)
     const errors=[]

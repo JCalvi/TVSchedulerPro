@@ -69,6 +69,14 @@ static class Tray
         return TrayShortcut(port,config?1:0);
     }
 
+    public static async Task<int> ActivePort()=>BitConverter.ToInt32(await ReadStatus(CancellationToken.None));
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr owner,string message,string title,uint style);
+    public static int LaunchError()
+    {
+        MessageBoxW(IntPtr.Zero,"Could not open TV Scheduler Pro. Check that the recorder service is running, the browser is installed and Windows approval was accepted.","TV Scheduler Pro",16);
+        return 1;
+    }
     public static bool StartAtLogin => Registry.GetValue(@"HKEY_CURRENT_USER\Software\TVSPWindows\Tray","SkipStartup",0) is not 1;
     public static int Register(bool enabled)
     {
