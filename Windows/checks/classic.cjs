@@ -11,7 +11,15 @@ const out = path.resolve('classic-previews')
 const stamp = ms => new Date(ms).toISOString().slice(0,19).replace(/[-T:]/g,'')+' +0000'
 async function verify(){
   assert.equal(process.env.GITHUB_ACTIONS,'true')
-  assert.equal(fs.existsSync(data),false,'Refusing to overwrite existing data')
+  // Native helper tests run first and can now create the Windows Logs directory.
+  if(fs.existsSync(data)){
+    assert.deepEqual(fs.readdirSync(data),['Logs'],'Refusing to overwrite existing data')
+    const logs=path.join(data,'Logs')
+    assert.ok(fs.lstatSync(data).isDirectory() && fs.lstatSync(logs).isDirectory())
+    for(const file of fs.readdirSync(logs,{withFileTypes:true}))
+      assert.ok(file.isFile() && file.name.endsWith('.log'),'Unexpected native log entry')
+    console.log('Native helper logs isolated under Windows data root')
+  }
   fs.mkdirSync(out,{recursive:true})
   let service = spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
   let browser
