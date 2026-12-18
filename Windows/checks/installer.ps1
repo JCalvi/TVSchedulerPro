@@ -38,6 +38,10 @@ function Confirm-Recorder {
     if (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Startup\TV Scheduler Pro Windows.lnk")) { throw 'Startup shortcut missing' }
 }
 Invoke-SetupTest $setup 'install'
+$welcome = "Installer welcome: Setup will install TV Scheduler Pro Windows v1.0.$env:GITHUB_RUN_NUMBER and"
+if (!(Select-String -LiteralPath "$env:RUNNER_TEMP\install.log" -SimpleMatch $welcome -Quiet)) {
+    throw "Installer welcome text does not show the expected version"
+}
 Confirm-Recorder
 $key=(Get-FileHash "$root\access.txt").Hash
 Set-Content "$root\keep.txt" 'fixture'

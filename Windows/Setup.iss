@@ -3,11 +3,12 @@
 #ifndef BuildNumber
 #define BuildNumber "0"
 #endif
+#define VersionText "1.0." + BuildNumber
 [Setup]
 AppId=TVSPWindows
 AppName={#Name}
-AppVersion=1.0.{#BuildNumber}
-VersionInfoVersion=1.0.{#BuildNumber}.0
+AppVersion={#VersionText}
+VersionInfoVersion={#VersionText}.0
 DefaultDirName={autopf}\TVSP Windows
 DisableWelcomePage=no
 DisableDirPage=yes
@@ -44,8 +45,9 @@ Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized
 [Messages]
-WelcomeLabel2=Setup will install TV Scheduler Pro Windows and its tray icon on your computer.%n%nIf you are upgrading, wait for recordings to finish before continuing. Setup will restart the recording service.
-FinishedLabel=Right-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.
+SetupWindowTitle=Setup - {#Name} v{#VersionText}
+WelcomeLabel2=Setup will install {#Name} v{#VersionText} and its tray icon on your computer.%n%nIf you are upgrading, wait for recordings to finish before continuing. Setup will restart the recording service.
+FinishedLabel={#Name} v{#VersionText} has been installed.%n%nRight-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.
 [Code]
 const
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\TVSPWindows';
@@ -200,4 +202,9 @@ begin
   if not StopRecorder then RaiseException('Cannot stop TVSPWindows.');
   if HasService and not Control('delete TVSPWindows') then RaiseException('Cannot remove TVSPWindows.');
   RemoveOwnedFilters(True, True);
+end;
+
+procedure InitializeWizard;
+begin
+  Log('Installer welcome: ' + WizardForm.WelcomeLabel2.Caption);
 end;
