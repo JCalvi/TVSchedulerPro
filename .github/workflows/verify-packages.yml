@@ -36,7 +36,15 @@ jobs:
         run: |
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
           if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use only a disposable hosted runner' }
+          # Include paths and file types that the build image normally excludes from scans.
+          $pref = Get-MpPreference
+          if ($pref.ExclusionPath) { Remove-MpPreference -ExclusionPath $pref.ExclusionPath }
+          if ($pref.ExclusionExtension) { Remove-MpPreference -ExclusionExtension $pref.ExclusionExtension }
+          Get-MpComputerStatus | Format-List AMRunningMode,AntivirusEnabled,AMServiceEnabled
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          $current = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if ($current) { $scanner = $current.FullName }
           $target = Join-Path $HOME "Downloads\TVSP-$env:GITHUB_RUN_ID"
           Copy-Item -Path packages -Destination $target -Recurse
           $files = @(Get-ChildItem $target -Recurse -File -Include *.exe,*.zip)
