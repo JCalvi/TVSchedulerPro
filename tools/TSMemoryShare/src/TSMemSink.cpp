@@ -28,7 +28,7 @@
 
 #include "Guids.h"
 #include "TSMemSink.h"
-#include "SharedMem.h"
+#include "CaptureRing.h"
 #include "shlobj.h"
 
 //
@@ -113,7 +113,9 @@ STDMETHODIMP CTSMemSinkPin::Receive(IMediaSample *pSample)
         return hr;
     }
 
-    return m_pDump->Write(pbData, pSample->GetActualDataLength());
+    LONG length=pSample->GetActualDataLength();
+    if(length<0 || length>pSample->GetSize())return E_INVALIDARG;
+    return m_pDump->Write(pbData,length);
 }
 
 //
@@ -187,7 +189,7 @@ CTSMemSinkFilter::~CTSMemSinkFilter()
 {
     delete m_pPin;
     delete m_pPosition;
-    delete m_pShareName;
+    delete[] m_pShareName;
 
 	if(m_hFile != INVALID_HANDLE_VALUE)
 	{
@@ -314,6 +316,8 @@ STDMETHODIMP CTSMemSinkFilter::Run(REFERENCE_TIME tStart)
 		if(createResult != 0)
 		{
 			LogString("Error creating shared memory\r\n");
+            captureMessage("ERROR:Buffer mapping creation failed\r\n");
+            return E_FAIL;
 		}
 	}
 	else
@@ -503,36 +507,18 @@ HRESULT CTSMemSinkFilter::Write(PBYTE pbData, LONG lDataLength)
 	// get state change lock
 	CAutoLock cObjectLock(&m_Lock);
 
-	if(isOpen() == FALSE)
-	{
-		LogString("Share not open: dropping data\r\n");
-		//MessageBox(NULL, "Share not open: dropping data", "TS Sink : Error!", MB_OK);
-		return S_OK;
-	}
+	if(!isOpen())return S_FALSE;
+    if(!lDataLength)return S_OK;
+    if(!CaptureRing::publish(getSharedMemory(),pbData,lDataLength)){
+        captureMessage("ERROR:Buffer invalid tuner sample or cursor\r\n");
+        return E_FAIL;
+    }
+    if(!SetEvent(sharedDataReady())){
+        captureMessage("ERROR:Buffer notification failed\r\n");
+        return E_FAIL;
+    }
 
-	SHARED_DATA *data  = getSharedMemory();
-
-	if((data->currentPointer + lDataLength) < shareDataSize)
-	{
-		memcpy((void*)(data->data + data->currentPointer), pbData, lDataLength);
-		data->currentPointer += lDataLength;
-	}
-	else
-	{
-		int firstCopy = shareDataSize - data->currentPointer;
-		memcpy((void*)(data->data + data->currentPointer), pbData, firstCopy);
-
-		// now start from the beginning again
-		int dataLeft = lDataLength - firstCopy;
-		memcpy((void*)(data->data), (pbData + firstCopy), dataLeft);
-
-		data->currentPointer = dataLeft;
-		data->loopCount++;
-
-		LogString("Share Full: Rolling over (%d)\r\n", data->loopCount);
-	}
-
-	if(lDataLength > 0)
+    if(lDataLength > 0)
 	{
 		GetLocalTime(&lastData);
 	}

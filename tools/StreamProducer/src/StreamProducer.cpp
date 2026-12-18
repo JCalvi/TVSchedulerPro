@@ -186,7 +186,7 @@ int _tmain(int argc, _TCHAR* argv[])
 	if(FAILED(hr))
 	{
 		log("Building capture graph failed with (0x%x)\r\n", hr);
-		printf("Building capture graph failed with (0x%x)\r\n", hr);
+		printf("ERROR:Tuner graph build failed with (0x%x)\r\n", hr);
 		fflush(stdout);
 		delete producer;
 		closeLogFile();
@@ -200,7 +200,9 @@ int _tmain(int argc, _TCHAR* argv[])
 	hr = producer->runGraph();
 	if(FAILED(hr))
 	{
-		log("RunGraph failed (0x%x)\r\n", hr);
+		printf("ERROR:Tuner graph start failed (0x%x)\r\n", hr);
+        fflush(stdout);
+        log("RunGraph failed (0x%x)\r\n", hr);
 		delete producer;
 		closeLogFile();
 		return -4;
@@ -265,6 +267,8 @@ int _tmain(int argc, _TCHAR* argv[])
 		if(isDataFlowing == FALSE)
 		{
 			returnCode = -7;
+            printf("ERROR:Tuner stopped delivering transport data\r\n");
+            fflush(stdout);
 			log("Data not flowing\r\n");
 			break;
 		}

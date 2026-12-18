@@ -361,6 +361,8 @@ int _tmain(int argc, _TCHAR* argv[])
 		if(isDataFlowing == FALSE)
 		{
 			returnCode = -7;
+            printf("ERROR:Buffer reader stopped receiving data\r\n");
+            fflush(stdout);
 			log("Data not flowing\r\n");
 			break;
 		}
@@ -391,8 +393,12 @@ int _tmain(int argc, _TCHAR* argv[])
 
 	// stop and exit
 
-	consumer->stopGraph();
-	printf("GRAPH_STOPPED\r\n");
+	hr=consumer->stopGraph();
+    if(FAILED(hr)){
+        printf("ERROR:Recording graph stop failed (0x%x)\r\n",hr);
+        if(!returnCode)returnCode=-9;
+    }
+    printf("GRAPH_STOPPED\r\n");
 	fflush(stdout);
 
 	delete consumer;

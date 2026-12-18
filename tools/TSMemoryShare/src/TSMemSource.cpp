@@ -24,7 +24,7 @@
 #include <strsafe.h>
 #include "TSMemSource.h"
 #include "Guids.h"
-#include "SharedMem.h"
+#include "CaptureRing.h"
 #include "TSMemSourceInterface.h"
 
 #include "shlobj.h"
@@ -244,7 +244,7 @@ CTSMemSourceFilter::CTSMemSourceFilter(IUnknown *pUnk, HRESULT *phr)
 			: CSource(NAME("TSMemoryShareFilter"), pUnk, CLSID_TSMemSourceFilter),
 			m_pShareName(0),
 			m_fileCurrentPos(-1),
-			m_loopCount(-1),
+			
 			m_hFile(INVALID_HANDLE_VALUE),
 			dataFlowing(FALSE),
 			fallBehindCount(0),
@@ -281,7 +281,7 @@ CTSMemSourceFilter::CTSMemSourceFilter(IUnknown *pUnk, HRESULT *phr)
 CTSMemSourceFilter::~CTSMemSourceFilter()
 {
     delete m_pPin;
-	delete m_pShareName;
+	delete[] m_pShareName;
 
 	if(m_hFile != INVALID_HANDLE_VALUE)
 	{
@@ -309,14 +309,15 @@ STDMETHODIMP CTSMemSourceFilter::set_ShareName(LPCOLESTR pszShareName)
 
 STDMETHODIMP CTSMemSourceFilter::get_IsDataFlowing(BOOL *isDataFlowing)
 {
-	*isDataFlowing = dataFlowing;
+	*isDataFlowing=InterlockedCompareExchange(&dataFlowing,0,0);
 
 	return NOERROR;
 }
 
 STDMETHODIMP CTSMemSourceFilter::get_SignalData(long *quality, long *strength)
 {
-	if(isOpen())
+	CAutoLock lock(&m_Lock);
+    if(isOpen())
 	{
 		SHARED_DATA *data = getSharedMemory();
 
@@ -331,7 +332,7 @@ STDMETHODIMP CTSMemSourceFilter::get_SignalData(long *quality, long *strength)
 
 STDMETHODIMP CTSMemSourceFilter::get_FallBehindCount(int *count)
 {
-	*count = fallBehindCount;
+	*count=InterlockedCompareExchange(&fallBehindCount,0,0);
 	return S_OK;
 }
 
@@ -363,22 +364,15 @@ CBasePin* CTSMemSourceFilter::GetPin(int n)
 //
 STDMETHODIMP CTSMemSourceFilter::Stop()
 {
-	CAutoLock cAutoLockShared(&m_Lock);
-
-	LogString("Closing shared memory\r\n");
-
-	closeSharedMemory();
-
-	LogString("Filter Stopped\r\n");
-
-	return CSource::Stop();
+    InterlockedExchange(&stopping,1);
+    // Never join the streaming thread while holding its copy lock.
+    HRESULT hr=CSource::Stop();
+    CAutoLock lock(&m_Lock);
+    closeSharedMemory();
+    m_fileCurrentPos=-1;
+    return hr;
 }
 
-//
-// Pause
-//
-// Overridden to open the dump file
-//
 STDMETHODIMP CTSMemSourceFilter::Pause()
 {
 	CAutoLock cAutoLockShared(&m_Lock);
@@ -389,7 +383,7 @@ STDMETHODIMP CTSMemSourceFilter::Pause()
 		if(!WideCharToMultiByte(CP_ACP, 0, m_pShareName, -1, convertedShareName, MAX_PATH, 0, 0))
 		{
 			LogString("Shared memory name not valid.\r\n");
-			return ERROR_INVALID_NAME;
+			return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
 		}
 
 		LogString("Opening shared memory (%s)\r\n", convertedShareName);
@@ -399,9 +393,11 @@ STDMETHODIMP CTSMemSourceFilter::Pause()
 		if(openResult != 0)
 		{
 			LogString("Could not open shared memory.\r\n");
-			return S_FALSE;
-		}
-		dataFlowing = TRUE;
+			captureMessage("ERROR:Buffer unable to open tuner mapping\r\n");
+            return E_FAIL;
+        }
+        InterlockedExchange(&stopping,0);
+        InterlockedExchange(&dataFlowing,TRUE);
 	}
 	else
 	{
@@ -428,7 +424,7 @@ STDMETHODIMP CTSMemSourceFilter::Run(REFERENCE_TIME tStart)
 		if(!WideCharToMultiByte(CP_ACP, 0, m_pShareName, -1, convertedShareName, MAX_PATH, 0, 0))
 		{
 			LogString("Shared memory name not valid.\r\n");
-			return ERROR_INVALID_NAME;
+			return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
 		}
 
 		LogString("Opening shared memory (%s)\r\n", convertedShareName);
@@ -438,9 +434,11 @@ STDMETHODIMP CTSMemSourceFilter::Run(REFERENCE_TIME tStart)
 		if(openResult != 0)
 		{
 			LogString("Could not open shared memory.\r\n");
-			return S_FALSE;
-		}
-		dataFlowing = TRUE;
+			captureMessage("ERROR:Buffer unable to open tuner mapping\r\n");
+            return E_FAIL;
+        }
+        InterlockedExchange(&stopping,0);
+        InterlockedExchange(&dataFlowing,TRUE);
 	}
 	else
 	{
@@ -453,115 +451,67 @@ STDMETHODIMP CTSMemSourceFilter::Run(REFERENCE_TIME tStart)
 }
 
 // Fill the buffer with data
-HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *pSample)
+HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
 {
-	BYTE *pData;
-    long cbData;
-
-    CheckPointer(pSample, E_POINTER);
-
-    CAutoLock cAutoLockShared(&m_Lock);
-
-	if(isOpen() == FALSE)
-	{
-		LogString("Shared mem not open, closing source.\r\n");
-		dataFlowing = FALSE;
-		return S_FALSE;
-	}
-
-	SHARED_DATA *data = getSharedMemory();
-
-    pSample->GetPointer(&pData);
-    cbData = pSample->GetSize();
-
-	__int64 curMemPtr = data->currentPointer;
-	__int64 loopCount = data->loopCount;
-
-	if(m_fileCurrentPos == -1)
-	{
-		m_fileCurrentPos = curMemPtr;
-	}
-
-	if(m_loopCount == -1)
-	{
-		m_loopCount = loopCount;
-	}
-
-	// detect overlapping, this is where our source graph is lagging behind the sink graph by a full buffer
-	// we need to log this, for now that is all we can do.
-	BOOL overlapDetected = FALSE;
-	if(!overlapDetected && curMemPtr > m_fileCurrentPos && loopCount > m_loopCount)
-		overlapDetected = TRUE;
-	if(!overlapDetected && curMemPtr < m_fileCurrentPos && loopCount > (m_loopCount + 1))
-		overlapDetected = TRUE;
-
-	if(overlapDetected)
-	{
-		fallBehindCount++;
-		LogString("We have been overlapped, this is very bad, our source graph is running to slow.\r\n");
-	}
-
-
-	int bufferSize = 188 * 16;
-	__int64 endPoint = m_fileCurrentPos + bufferSize;
-	int count = 0;
-
-	while(true)
-	{
-		// get the current mem writer pointer
-		curMemPtr = data->currentPointer;
-		loopCount = data->loopCount;
-
-		// if this read will not wrap around to beginning we are just going to read a full block of data
-		if(endPoint < shareDataSize)
-		{
-			// if there is enough data available read it and return
-			if(endPoint < curMemPtr || curMemPtr < m_fileCurrentPos)
-			{
-				count = 0;
-
-				memcpy(pData, (void*)(data->data + m_fileCurrentPos), bufferSize);
-
-				m_fileCurrentPos += bufferSize;
-				m_loopCount = loopCount;
-				return S_OK;
-			}
-		}
-		// we need to read a wrapped block of data
-		else
-		{
-			if(curMemPtr < m_fileCurrentPos)
-			{
-				LogString("Reading Split data.\r\n");
-
-				__int64 dataAvailable01 = shareDataSize - m_fileCurrentPos;
-				__int64 dataAvailable02 = curMemPtr;
-
-				if((dataAvailable01 + dataAvailable02) > bufferSize)
-				{
-					count = 0;
-
-					memcpy(pData, (void*)(data->data + m_fileCurrentPos), (int)dataAvailable01);
-					memcpy((pData + dataAvailable01), (void*)(data->data), (int)(bufferSize - dataAvailable01));
-
-					m_fileCurrentPos = (bufferSize - dataAvailable01);
-					m_loopCount = loopCount;
-					return S_OK;
-				}
-			}
-		}
-
-		LogString("Not enough data, waiting for more data.\r\n");
-		// if not enough data sleep for 1 sec, if we have waited 30 seconds close source
-		if(count++ > 30)
-		{
-			LogString("Waited to long, exiting\r\n");
-			// exit after 30 seconds with no new data
-			dataFlowing = FALSE;
-			return S_FALSE;
-		}
-		Sleep(1000);
-	}
+    CheckPointer(sample,E_POINTER);
+    BYTE* dest=NULL;
+    HRESULT hr=sample->GetPointer(&dest);
+    if(FAILED(hr))return hr;
+    if(!dest || sample->GetSize()<CaptureRing::block)return E_FAIL;
+    bool lost=false;
+    const ULONGLONG deadline=GetTickCount64()+30000;
+    while(!InterlockedCompareExchange(&stopping,0,0)){
+        CAutoLock lock(&m_Lock);
+        if(!isOpen())return S_FALSE;
+        SHARED_DATA* ring=getSharedMemory();
+        if(m_fileCurrentPos<0)m_fileCurrentPos=CaptureRing::head(ring);
+        int used=0;
+        const LONG64 before=m_fileCurrentPos;
+        auto result=CaptureRing::read(ring,m_fileCurrentPos,dest,used);
+        const auto now=GetTickCount64();
+        if(used>peak)peak=used;
+        if(!nextReport)nextReport=now+30000;
+        bool warning=!high && used>=75;
+        if(warning || now>=nextReport){
+            char line[128];
+            sprintf_s(line,"%sBuffer %d%% full, peak %d%%\r\n",warning?"WARNING:":"BUFFER:",used,peak);
+            captureMessage(line);
+            high=used>=75;
+            peak=0;
+            nextReport=now+30000;
+        }
+        if(used<50)high=false;
+        if(result==CaptureRing::copied){
+            hr=sample->SetActualDataLength(CaptureRing::block);
+            if(FAILED(hr))return hr;
+            return sample->SetDiscontinuity(lost?TRUE:FALSE);
+        }
+        if(result==CaptureRing::invalid || now>=deadline){
+            captureMessage(result==CaptureRing::invalid?"ERROR:Buffer invalid cursor\r\n":"ERROR:Buffer no new tuner data for 30 seconds\r\n");
+            InterlockedExchange(&dataFlowing,FALSE);
+            return S_FALSE;
+        }
+        if(result==CaptureRing::overrun){
+            InterlockedIncrement(&fallBehindCount);
+            char line[128];
+            sprintf_s(line,"WARNING:Buffer overrun, skipped %lld TS packets, resuming\r\n",(m_fileCurrentPos-before)/188);
+            captureMessage(line);
+            lost=true;
+            continue;
+        }
+        // Reset before rechecking so a producer wakeup cannot be lost between
+        // the initial observation and registration. Bound stop latency and
+        // handle another reader resetting the shared manual event.
+        HANDLE ready=sharedDataReady();
+        if(!ResetEvent(ready))break;
+        if(CaptureRing::head(ring)-m_fileCurrentPos>=CaptureRing::block)continue;
+        if(WaitForSingleObject(ready,100)==WAIT_FAILED)break;
+    }
+    if(!InterlockedCompareExchange(&stopping,0,0)){
+        captureMessage("ERROR:Buffer notification wait failed\r\n");
+        InterlockedExchange(&dataFlowing,FALSE);
+    }
+    return S_FALSE;
 }
 
 HRESULT CTSMemSourceFilter::LogString(char *sz,...)

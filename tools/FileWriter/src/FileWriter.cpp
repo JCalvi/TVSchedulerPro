@@ -28,6 +28,8 @@
 
 #include "FileWriterUIDs.h"
 #include "FileWriter.h"
+#include "../../CaptureIO.h"
+#include <string>
 #include "RegStore.h"
 
 // Setup data
@@ -116,10 +118,9 @@ STDMETHODIMP CDumpFilter::Stop()
 {
     CAutoLock cObjectLock(m_pLock);
 
-    if (m_pDump)
-        m_pDump->CloseFile();
-    
-    return CBaseFilter::Stop();
+    HRESULT closed=m_pDump?m_pDump->CloseFile():S_OK;
+    HRESULT stopped=CBaseFilter::Stop();
+    return FAILED(closed)?closed:stopped;
 }
 
 
@@ -132,11 +133,8 @@ STDMETHODIMP CDumpFilter::Pause()
 {
     CAutoLock cObjectLock(m_pLock);
 
-    if (m_pDump)
-    {
-        m_pDump->OpenFile();
-    }
-
+    HRESULT hr=m_pDump?m_pDump->OpenFile():E_UNEXPECTED;
+    if(FAILED(hr))return hr;
     return CBaseFilter::Pause();
 }
 
@@ -150,9 +148,8 @@ STDMETHODIMP CDumpFilter::Run(REFERENCE_TIME tStart)
 {
     CAutoLock cObjectLock(m_pLock);
 
-    if (m_pDump)
-        m_pDump->OpenFile();
-
+    HRESULT hr=m_pDump?m_pDump->OpenFile():E_UNEXPECTED;
+    if(FAILED(hr))return hr;
     return CBaseFilter::Run(tStart);
 }
 
@@ -247,7 +244,9 @@ STDMETHODIMP CDumpInputPin::Receive(IMediaSample *pSample)
         return hr;
     }
 
-    return m_pDump->Write(pbData, pSample->GetActualDataLength());
+    LONG length=pSample->GetActualDataLength();
+    if(length<0 || length>pSample->GetSize())return E_INVALIDARG;
+    return m_pDump->Write(pbData,length);
 }
 
 //
@@ -285,6 +284,8 @@ CDump::CDump(LPUNKNOWN pUnk, HRESULT *phr) :
     m_pPin(NULL),
     m_pPosition(NULL),
     m_hFile(INVALID_HANDLE_VALUE),
+    m_hInfoFile(INVALID_HANDLE_VALUE),
+    writeResult(S_OK),
     m_pFileName(0),
 	currentPosition(0),
 	currentFileLength(0),
@@ -346,9 +347,9 @@ STDMETHODIMP CDump::SetFileName(LPCOLESTR pszFileName,const AM_MEDIA_TYPE *pmt)
     // Is this a valid filename supplied
 
     CheckPointer(pszFileName,E_POINTER);
-    if(wcslen(pszFileName) > MAX_PATH)
+    if(wcslen(pszFileName) >= MAX_PATH)
 	{
-        return ERROR_FILENAME_EXCED_RANGE;
+        return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
 	}
 
     // Take a copy of the filename
@@ -363,9 +364,8 @@ STDMETHODIMP CDump::SetFileName(LPCOLESTR pszFileName,const AM_MEDIA_TYPE *pmt)
 
     // Create the file then close it
     HRESULT hr = OpenFile();
-    CloseFile();
-
-    return hr;
+    HRESULT closed=CloseFile();
+    return FAILED(hr)?hr:closed;
 
 } // SetFileName
 
@@ -412,7 +412,7 @@ CDump::~CDump()
     delete m_pPin;
     delete m_pFilter;
     delete m_pPosition;
-    delete m_pFileName;
+    delete[] m_pFileName;
 }
 
 
@@ -494,222 +494,88 @@ STDMETHODIMP CDump::NonDelegatingQueryInterface(REFIID riid, void ** ppv)
 //
 HRESULT CDump::OpenFile()
 {
-    char pFileName[MAX_PATH];
-
-    // Is the file already opened
-    if (m_hFile != INVALID_HANDLE_VALUE)
-	{
-        return NOERROR;
+    CAutoLock lock(&m_Lock);
+    if(m_hFile!=INVALID_HANDLE_VALUE)return writeResult;
+    if(!m_pFileName)return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
+    const DWORD flags=fileBuffering?FILE_ATTRIBUTE_NORMAL:FILE_FLAG_WRITE_THROUGH;
+    auto create=[flags](LPCWSTR path){
+        return CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,NULL,CREATE_ALWAYS,flags,NULL);
+    };
+    currentPosition=currentFileLength=0;
+    writeResult=S_OK;
+    m_hFile=create(m_pFileName);
+    if(m_hFile==INVALID_HANDLE_VALUE)return CaptureIO::error("open recording",GetLastError());
+    if(chunkReserve==1 && currentEndPointer==1){
+        m_hInfoFile=create((std::wstring(m_pFileName)+L".info").c_str());
+        if(m_hInfoFile==INVALID_HANDLE_VALUE){
+            writeResult=CaptureIO::error("open progress file",GetLastError());
+            return CloseFile();
+        }
     }
-
-    // Has a filename been set yet
-    if (m_pFileName == NULL)
-	{
-        return ERROR_INVALID_NAME;
+    if(writeLogFile){
+        m_hLogFile=create((std::wstring(m_pFileName)+L".writer.log").c_str());
+        if(m_hLogFile!=INVALID_HANDLE_VALUE)WriteLogLine("Log file started\r\n");
     }
-
-    // Convert the UNICODE filename if necessary
-
-    if(!WideCharToMultiByte(CP_ACP, 0, m_pFileName, -1, pFileName, MAX_PATH, 0, 0))
-        return ERROR_INVALID_NAME;
-
-	// work out the rile flags to use
-	DWORD fileCreateFlags = 0;
-
-	if(fileBuffering == 0)
-		fileCreateFlags = fileCreateFlags | FILE_FLAG_WRITE_THROUGH;
-
-    m_hFile = CreateFile((LPCTSTR) pFileName,   // The filename
-                         GENERIC_WRITE,         // File access
-                         FILE_SHARE_READ,       // Share access
-                         NULL,                  // Security
-                         CREATE_ALWAYS,         // Open flags
-                         fileCreateFlags,			// More flags
-                         NULL);                 // Template
-
-
-    if (m_hFile == INVALID_HANDLE_VALUE) 
-    {
-        DWORD dwErr = GetLastError();
-        return HRESULT_FROM_WIN32(dwErr);
-    }
-
-	if(currentEndPointer == 1 && chunkReserve == 1)
-	{
-		TCHAR infoFile[MAX_PATH];
-		StringCchCopy(infoFile, MAX_PATH, pFileName);
-		StringCchCat(infoFile, MAX_PATH, ".info");
-
-		m_hInfoFile = CreateFile((LPCTSTR) infoFile,
-			GENERIC_WRITE,
-			FILE_SHARE_READ,
-			NULL,
-			CREATE_ALWAYS,
-			fileCreateFlags,
-			NULL);
-	}
-
-	if(writeLogFile)
-	{
-		TCHAR logFile[MAX_PATH];
-		StringCchCopy(logFile, MAX_PATH, pFileName);
-		StringCchCat(logFile, MAX_PATH, ".writer.log");
-
-		m_hLogFile = CreateFile((LPCTSTR) logFile,
-			GENERIC_WRITE,
-			FILE_SHARE_READ,
-			NULL,
-			CREATE_ALWAYS,
-			fileCreateFlags,
-			NULL);
-
-		WriteLogLine("Log file started\r\n");
-	}
-
     return S_OK;
+}
 
-} // Open
-
-
-//
-// CloseFile
-//
-// Closes any dump file we have opened
-//
 HRESULT CDump::CloseFile()
 {
-    // Must lock this section to prevent problems related to
-    // closing the file while still receiving data in Receive()
     CAutoLock lock(&m_Lock);
-
-    if (m_hFile == INVALID_HANDLE_VALUE)
-	{
-        return NOERROR;
+    if(m_hFile==INVALID_HANDLE_VALUE)return writeResult;
+    auto keepFirst=[&](HRESULT hr){if(SUCCEEDED(writeResult))writeResult=hr;};
+    if(chunkReserve==1 && (currentFileLength || FAILED(writeResult)))
+        keepFirst(CaptureIO::resize(m_hFile,currentPosition,"final truncation"));
+    if(currentPosition && !FlushFileBuffers(m_hFile))
+        keepFirst(CaptureIO::error("final flush",GetLastError()));
+    if(!CloseHandle(m_hFile))keepFirst(CaptureIO::error("close recording",GetLastError()));
+    m_hFile=INVALID_HANDLE_VALUE;
+    if(m_hLogFile!=INVALID_HANDLE_VALUE){
+        CloseHandle(m_hLogFile);
+        m_hLogFile=INVALID_HANDLE_VALUE;
     }
+    if(m_hInfoFile!=INVALID_HANDLE_VALUE){
+        if(!CloseHandle(m_hInfoFile))keepFirst(CaptureIO::error("close progress file",GetLastError()));
+        m_hInfoFile=INVALID_HANDLE_VALUE;
+        // Preserve the last confirmed offset for diagnosis on failed captures.
+        if(SUCCEEDED(writeResult))DeleteFileW((std::wstring(m_pFileName)+L".info").c_str());
+    }
+    return writeResult;
+}
 
-
-	if(chunkReserve == 1)
-	{
-		LARGE_INTEGER li;
-		li.QuadPart = currentPosition;
-
-		SetFilePointer(
-			m_hFile,
-			li.LowPart,
-			&li.HighPart,
-			FILE_BEGIN);
-
-		SetEndOfFile(m_hFile);
-
-		currentPosition = 0;
-		currentFileLength = 0;
-	}
-
-
-	CloseHandle(m_hFile);
-	m_hFile = INVALID_HANDLE_VALUE; // Invalidate the file 
-
-	if(writeLogFile)
-	{
-		CloseHandle(m_hLogFile);
-	}
-
-	if(currentEndPointer == 1 && chunkReserve == 1)
-	{
-		if (m_hInfoFile != INVALID_HANDLE_VALUE)
-		{
-			CloseHandle(m_hInfoFile);
-			m_hInfoFile = INVALID_HANDLE_VALUE;
-		}
-
-		char pFileName[MAX_PATH];
-		if(!WideCharToMultiByte(CP_ACP, 0, m_pFileName, -1, pFileName, MAX_PATH, 0, 0))
-			return ERROR_INVALID_NAME;
-
-		TCHAR infoFile[MAX_PATH];
-		StringCchCopy(infoFile, MAX_PATH, pFileName);
-		StringCchCat(infoFile, MAX_PATH, ".info");
-
-		DeleteFile(infoFile);
-	}
-
-    return NOERROR;
-
-} // Open
-
-//
-// Write
-//
-// Write raw data to the file
-//
-HRESULT CDump::Write(PBYTE pbData, LONG lDataLength)
+HRESULT CDump::Write(PBYTE pbData,LONG length)
 {
     CAutoLock lock(&m_Lock);
-	// If the file has already been closed, don't continue
-    if (m_hFile == INVALID_HANDLE_VALUE)
-	{
-        return S_FALSE;
+    if(FAILED(writeResult))return writeResult;
+    if(m_hFile==INVALID_HANDLE_VALUE)return S_FALSE;
+    if(!length)return S_OK;
+    if(!pbData || length<0)return writeResult=E_INVALIDARG;
+
+    const LONGLONG end=currentPosition+length;
+    if(end>currentFileLength){
+        const LONGLONG next=currentFileLength+(growBy>0?growBy:100000000);
+        const LONGLONG target=next>end?next:end;
+        if(flushBeforeReserve==1){
+            if(!FlushFileBuffers(m_hFile))return writeResult=CaptureIO::error("flush before reserve",GetLastError());
+            if(m_hInfoFile!=INVALID_HANDLE_VALUE && !FlushFileBuffers(m_hInfoFile))
+                return writeResult=CaptureIO::error("flush progress",GetLastError());
+        }
+        if(chunkReserve==1){
+            writeResult=CaptureIO::resize(m_hFile,target,"reserve space");
+            if(FAILED(writeResult))return writeResult;
+            writeResult=CaptureIO::seek(m_hFile,currentPosition,"restore position");
+            if(FAILED(writeResult))return writeResult;
+        }
+        currentFileLength=target;
     }
-
-	HRESULT hr = S_OK;
-	LARGE_INTEGER li;
-
-	// do the reserve chunk is needed
-
-	if((lDataLength + currentPosition) > currentFileLength)
-	{
-		// increase the length of the file by growFile
-		currentFileLength = currentFileLength + growBy;
-
-		if(flushBeforeReserve == 1)
-		{
-			FlushFileBuffers(m_hFile);
-
-			if(currentEndPointer == 1)
-				FlushFileBuffers(m_hInfoFile);
-		}
-
-		if(chunkReserve == 1)
-		{
-			li.QuadPart = currentFileLength;
-
-			SetFilePointer(
-				m_hFile,
-				li.LowPart,
-				&li.HighPart,
-				FILE_BEGIN);
-
-			SetEndOfFile(m_hFile);
-
-			li.QuadPart = currentPosition;
-
-			SetFilePointer(
-				m_hFile,
-				li.LowPart,
-				&li.HighPart,
-				FILE_BEGIN);
-		}
-	}
-
-	DWORD written = 0;
-	WriteFile(m_hFile, pbData, lDataLength, &written, NULL);
-
-	currentPosition = currentPosition + lDataLength;
-
-	// only write to end pointer file if it is needed
-	if(currentEndPointer == 1 && chunkReserve == 1)
-	{
-		li.QuadPart = 0;
-		SetFilePointer(
-				m_hInfoFile,
-				li.LowPart,
-				&li.HighPart,
-				FILE_BEGIN);
-
-		WriteFile(m_hInfoFile, &currentPosition, sizeof(__int64), &written, NULL);
-	}
-
-    return S_OK;
+    writeResult=CaptureIO::write(m_hFile,pbData,length,currentPosition,"write recording");
+    if(SUCCEEDED(writeResult) && m_hInfoFile!=INVALID_HANDLE_VALUE){
+        writeResult=CaptureIO::seek(m_hInfoFile,0,"seek progress");
+        LONGLONG offset=0;
+        if(SUCCEEDED(writeResult))writeResult=CaptureIO::write(m_hInfoFile,
+            reinterpret_cast<const BYTE*>(&currentPosition),sizeof(currentPosition),offset,"publish progress");
+    }
+    return writeResult;
 }
 
 void CDump::WriteLogLine(TCHAR *sz, ...)

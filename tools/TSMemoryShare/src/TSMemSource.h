@@ -89,9 +89,12 @@ private:
 	CCritSec m_Lock;
 	HANDLE m_hFile;
 	__int64 m_fileCurrentPos;
-	__int64 m_loopCount;
-	BOOL dataFlowing;
-	int fallBehindCount;
+	volatile LONG stopping=0;
+    volatile LONG dataFlowing;
+    volatile LONG fallBehindCount;
+    int peak=0;
+    bool high=false;
+    ULONGLONG nextReport=0;
 
     // Overridden to say what interfaces we support where
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void ** ppv);

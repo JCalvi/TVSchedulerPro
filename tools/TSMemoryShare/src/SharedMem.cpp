@@ -21,93 +21,43 @@
 
 #include "SharedMem.h"
 
-static HANDLE shared_handle = INVALID_HANDLE_VALUE;
-static SHARED_DATA *shared_mem = NULL;
+#include <string>
 
-int createSharedMemory(char *pShareName)
+static HANDLE shared_handle=NULL,ready=NULL;
+static SHARED_DATA *shared_mem=NULL;
+
+HANDLE sharedDataReady(){return ready;}
+
+static int attach(const char* name,bool producer)
 {
-	SECURITY_ATTRIBUTES SA_ShMem;
-	PSECURITY_DESCRIPTOR pSD_ShMem;
-
-	pSD_ShMem = (PSECURITY_DESCRIPTOR)LocalAlloc(LPTR, SECURITY_DESCRIPTOR_MIN_LENGTH);
-
-	if (pSD_ShMem == NULL)
-		return -1;
-	if (!InitializeSecurityDescriptor(pSD_ShMem, SECURITY_DESCRIPTOR_REVISION))
-		return -2;
-	if (!SetSecurityDescriptorDacl(pSD_ShMem, TRUE, (PACL)NULL, FALSE))
-		return -3;
-
-	SA_ShMem.nLength = sizeof(SA_ShMem);
-	SA_ShMem.lpSecurityDescriptor = pSD_ShMem;
-	SA_ShMem.bInheritHandle = TRUE;
-
-	shared_handle = CreateFileMapping(INVALID_HANDLE_VALUE, &SA_ShMem, PAGE_READWRITE, 0, sizeof(SHARED_DATA), pShareName);
-
-	if (shared_handle == NULL)
-	{
-		return -4;
-	}
-
-	shared_mem = (SHARED_DATA*)MapViewOfFile(shared_handle, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(SHARED_DATA));
-
-	if (shared_mem == NULL)
-	{
-		CloseHandle(shared_handle);
-		return -5;
-	}
-
-	memset(shared_mem, 0, sizeof(SHARED_DATA));
-
-	return 0;
+    // The service starts both helpers under the same identity. Use its default
+    // object ACL, and never reinitialise a mapping an older reader still owns.
+    std::string eventName=std::string(name)+".data";
+    if(producer){
+        ready=CreateEventA(NULL,TRUE,FALSE,eventName.c_str());
+        if(!ready)return -1;
+        shared_handle=CreateFileMappingA(INVALID_HANDLE_VALUE,NULL,PAGE_READWRITE,0,sizeof(SHARED_DATA),name);
+        if(!shared_handle || GetLastError()==ERROR_ALREADY_EXISTS){closeSharedMemory();return -2;}
+    }else{
+        shared_handle=OpenFileMappingA(FILE_MAP_ALL_ACCESS,FALSE,name);
+        if(!shared_handle)return -3;
+        ready=OpenEventA(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,eventName.c_str());
+        if(!ready){closeSharedMemory();return -4;}
+    }
+    // New page-file mappings are zero initialized by Windows.
+    shared_mem=(SHARED_DATA*)MapViewOfFile(shared_handle,FILE_MAP_ALL_ACCESS,0,0,sizeof(SHARED_DATA));
+    if(!shared_mem){closeSharedMemory();return -5;}
+    return 0;
 }
 
-int openSharedMemory(char *pShareName)
-{
-   shared_handle = OpenFileMapping(FILE_MAP_ALL_ACCESS, FALSE, pShareName);
-
-   if (shared_handle == NULL) 
-   { 
-      return -1;
-   } 
-
-   shared_mem = (SHARED_DATA*)MapViewOfFile(shared_handle, FILE_MAP_ALL_ACCESS,  0, 0, sizeof(SHARED_DATA)); 
-
-   if (shared_mem == NULL) 
-   { 
-      return -2;
-   }
-
-   return 0;
+int createSharedMemory(char* name){return attach(name,true);}
+int openSharedMemory(char* name){return attach(name,false);}
+void closeSharedMemory(){
+    if(shared_mem)UnmapViewOfFile(shared_mem);
+    if(shared_handle)CloseHandle(shared_handle);
+    if(ready)CloseHandle(ready);
+    shared_mem=NULL;
+    shared_handle=ready=NULL;
 }
-
-void closeSharedMemory()
-{
-	if (shared_mem != NULL)
-	{
-		UnmapViewOfFile(shared_mem);
-	}
-
-	if (shared_handle != NULL)
-	{
-		CloseHandle(shared_handle);
-	}
-
-	shared_mem = NULL;
-	shared_handle = INVALID_HANDLE_VALUE;
-
-}
-
-SHARED_DATA* getSharedMemory()
-{
-	return shared_mem;
-}
-
-BOOL isOpen()
-{
-	if(shared_mem != NULL && shared_handle != INVALID_HANDLE_VALUE)
-		return TRUE;
-	else
-		return FALSE;
-
-}
+SHARED_DATA* getSharedMemory(){return shared_mem;}
+BOOL isOpen(){return shared_mem!=NULL;}

@@ -54,6 +54,9 @@ foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.e
     }
 }
 if (!$HelpersOnly) {
+    $checks = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\CaptureChecks.exe checks\CaptureChecks.cpp ..\tools\TSMemoryShare\src\SharedMem.cpp && obj\CaptureChecks.exe'
+    cmd.exe /d /c $checks
+    Check-Build
     & .\dist\TVSchedulerPro.exe --update-stations
     Check-Build
     if (!(Select-String -Path dist/Classic/stationdata.list -Pattern '^acma\.published=' -Quiet)) {

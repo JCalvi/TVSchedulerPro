@@ -11,6 +11,8 @@ sealed class Graph : IAsyncDisposable
     public bool Exited => process.HasExited;
     public bool Clean {get;private set;}
     public Guid? RecordingId;
+    public volatile string Failure="";
+    public volatile string BufferStatus="";
     public string Signal {get;private set;} = "";
     Graph(Process p) => process=p;
 
@@ -100,9 +102,12 @@ sealed class Graph : IAsyncDisposable
         {
         while(await process.StandardOutput.ReadLineAsync() is string line)
         {
+            if(line.StartsWith("ERROR:") && Failure=="")Failure=line[6..].Trim();
+            if(line.StartsWith("BUFFER:") || line.StartsWith("WARNING:Buffer "))
+                BufferStatus=line[(line.IndexOf(':')+1)..].Trim();
             if(line=="RETUNE_OK"||line=="RETUNE_FAILED")reply?.TrySetResult(line=="RETUNE_OK");
             if(line.Trim()=="GRAPH_RUNNING")ready.TrySetResult(true);
-            if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:"))) CaptureHistory.Write(id,line);
+            if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:")||line.StartsWith("BUFFER:")||line.StartsWith("ERROR:"))) CaptureHistory.Write(id,line);
             if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
             else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
         }
@@ -129,7 +134,8 @@ sealed class Graph : IAsyncDisposable
                 if(!Exited) process.Kill(true);
                 await drain.WaitAsync(TimeSpan.FromSeconds(2));
             }
-            catch(Exception ex) { Console.Error.WriteLine(ex); }
+            catch(Exception ex) { Clean=false;Console.Error.WriteLine(ex); }
+            if(Failure!="")Clean=false;
             process.Dispose();
         }
     }
@@ -141,6 +147,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     record Session(Feed Feed,Graph Consumer,int Mode)
     {
         long last=-1,changed=Environment.TickCount64,checkedAt;
+        bool progressSeen;
         public bool Stalled(string path)
         {
             // FileWriter reserves disk space in chunks. Its .info sidecar
@@ -150,13 +157,14 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             checkedAt=now;
             try
             {
-                if(!File.Exists(path+".info"))return false;
+                if(!File.Exists(path+".info"))return progressSeen && now-changed>=60000;
+                progressSeen=true;
                 using var stream=File.Open(path+".info",FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
                 long position=stream.Length>=8?new BinaryReader(stream).ReadInt64():0;
                 if(position!=last){last=position;changed=now;}
                 return now-changed>=60000;
             }
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { return false; }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { return progressSeen && now-changed>=60000; }
         }
     }
     readonly Dictionary<(int,int),Feed> feeds=new();
@@ -172,7 +180,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             return feeds.Select(pair=>{
                 var feed=pair.Value;
                 var titles=active.Where(x=>x.Value.Feed==feed).Select(x=>
-                    jobs.TryGetValue(x.Key,out var j)?j.Show.Channel+" · "+j.Show.Title:x.Key.ToString()).ToArray();
+                    jobs.TryGetValue(x.Key,out var j)?j.Show.Channel+" · "+j.Show.Title+
+                    (x.Value.Consumer.BufferStatus is {Length:>0} buffer?" · "+buffer:""):x.Key.ToString()).ToArray();
                 return new ProducerInfo(feed.Producer.Id,feed.Tuner,pair.Key.Item1,pair.Key.Item2,
                     feed.Producer.Exited?"Stopped":"Running",titles);
             }).ToArray();
@@ -306,12 +315,19 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         {
             var j=store.Current.Jobs.First(x=>x.Id==id);
             var stalled=j.Pending && j.End>DateTimeOffset.Now && s.Stalled(j.File);
-            var failed=stalled || s.Consumer.Exited || s.Feed.Producer.Exited;
+            var consumerExited=s.Consumer.Exited;
+            var failed=stalled || consumerExited || s.Consumer.Failure!="" ||
+                s.Feed.Producer.Exited || s.Feed.Producer.Failure!="";
             if(!failed && j.Pending && j.End>DateTimeOffset.UtcNow) continue;
             active.Remove(id);
             await s.Consumer.DisposeAsync();
             var ok=!failed && s.Consumer.Clean && File.Exists(j.File) && new FileInfo(j.File).Length>0;
-            var reason=stalled?"No FileWriter progress for 60 seconds":s.Feed.Producer.Exited?"Tuner producer stopped":failed?"Consumer stopped or lost data":"No usable output";
+            var reason=s.Consumer.Failure!=""?s.Consumer.Failure:
+                s.Feed.Producer.Failure!=""?s.Feed.Producer.Failure:
+                s.Feed.Producer.Exited?"Tuner producer stopped":
+                stalled?"No FileWriter progress for 60 seconds":
+                consumerExited?"Recording consumer exited unexpectedly":
+                !s.Consumer.Clean?"Recording consumer failed to close cleanly":"No usable output";
             store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished"}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
             CaptureHistory.Write(id,ok?"Closed "+j.File:reason+" "+j.File);
             if(!ok && j.Pending)

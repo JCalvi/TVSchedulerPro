@@ -149,3 +149,10 @@ Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro 
 The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
 
 Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checked-in artwork including the 1024 px PNG. The classic v299 sources are independent.
+
+
+## Recording diagnostics
+
+Running Producers shows buffer usage for each recording. The percentage is the unread part of the 50 MiB tuner buffer for that reader. The capture log includes 30-second peaks, early warnings at 75%, and the number of packets skipped if a reader falls behind. A recovered overrun can leave a gap in the recording. Other recordings sharing the tuner keep their own read positions.
+
+Disk errors identify the failed operation and Windows error number. The writer retries short writes, updates progress only after confirmed writes, and checks final truncation and flushing before success. A failed capture can leave its last progress file for diagnosis. A stopped tuner and a recording reader receiving no new data are reported separately. Use the schedule log to inspect failures and retry history. Update the recorder and both native filters together.
