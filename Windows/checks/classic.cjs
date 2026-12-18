@@ -195,7 +195,9 @@ async function verify(){
     assert.equal(await page.inputValue('nav select'),'modern')
     assert.ok(await page.locator('body.modern').count())
     assert.equal(await background('main .band'),'rgb(249, 251, 253)')
-    assert.equal(await background('.pageHeading'),'rgb(234, 243, 252)')
+    assert.equal(await background('.pageHeading'),'rgb(232, 235, 241)')
+    assert.equal(await page.locator('.pageHeading').first().evaluate(e=>getComputedStyle(e).backgroundImage),
+      'linear-gradient(105deg, rgb(237, 240, 246), rgb(228, 231, 237))')
     assert.ok(await page.locator('nav a img').evaluateAll(images=>images.length===7 &&
       images.every(i=>getComputedStyle(i).content.includes('data:image/svg+xml'))))
     assert.ok(await page.locator('.brand img').evaluate(i=>getComputedStyle(i).content.includes('/images/tvsp.svg')))

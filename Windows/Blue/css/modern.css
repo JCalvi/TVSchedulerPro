@@ -23,7 +23,7 @@ body.modern nav .sel:hover,body.modern .primary:hover{background:#184ebc}
 body.modern :is(nav .sel,.primary) img{filter:brightness(0) invert(1)}
 body.modern .tools :is(select,button){box-shadow:0 1px 3px #1e344915;font-weight:500}
 body.modern:not(.blue) .pageHeading{
-  background:var(--title-surface,#eaf3fc);border:1px solid var(--title-border,#d5e3f1);color:var(--title-text,#132940);box-shadow:none;
+  background:var(--title-surface,linear-gradient(105deg,#edf0f6,#e4e7ed) #e8ebf1);border:1px solid var(--title-border,#ced3dc);color:var(--title-text,#132940);box-shadow:none;
   transform:none;border-radius:10px
 }
 body.modern .pageHeading h1{font-weight:600;letter-spacing:-.55px}
