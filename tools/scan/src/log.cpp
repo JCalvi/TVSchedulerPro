@@ -20,6 +20,7 @@
 */
 
 
+#include "../../ProgramDataPaths.h"
 #include "log.h"
 #include <stdio.h>
 #include "shlobj.h"
@@ -33,7 +34,7 @@ void getAllUserPath(char *buff, int buffLen)
 	HRESULT hr = SHGetFolderPath(NULL, CSIDL_COMMON_APPDATA, NULL, 0, szPath);
 	if (SUCCEEDED(hr))
 	{
-		_snprintf(buff, buffLen, "%s\\TV Scheduler Pro\\", szPath);
+		_snprintf(buff, buffLen, "%s" TVSP_DATA_ROOT, szPath);
 	}
 	else
 	{
@@ -48,7 +49,7 @@ void getAllUserPath(char *buff, int buffLen)
 	HRESULT hr = SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_CREATE, NULL, &wszPath);
 	if (SUCCEEDED(hr))
 	{
-		_snprintf(buff, buffLen, "%s\\TV Scheduler Pro\\", wszPath);
+		_snprintf(buff, buffLen, "%s" TVSP_DATA_ROOT, wszPath);
 	}
 	else
 	{
@@ -62,7 +63,7 @@ void openLogFile(char *logFile)
 	getAllUserPath(buff, MAX_PATH);
 
 	std::string logPath(buff);
-	logPath.append("log");
+	logPath.append(TVSP_LOG_DIR);
 
 	SHCreateDirectoryEx(NULL, logPath.c_str(), NULL);
 	//CreateDirectory(, NULL);

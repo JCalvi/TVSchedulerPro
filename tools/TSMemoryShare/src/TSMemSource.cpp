@@ -19,6 +19,7 @@
 * If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "../../ProgramDataPaths.h"
 #include <streams.h>
 #include <strsafe.h>
 #include "TSMemSource.h"
@@ -600,7 +601,7 @@ HRESULT CTSMemSourceFilter::OpenLogFile(char *logFile)
 	if (SUCCEEDED(hr))
 	{
 		StringCchCat(logPath, MAX_PATH, buffer);
-		StringCchCat(logPath, MAX_PATH, "\\TV Scheduler Pro\\log");
+		StringCchCat(logPath, MAX_PATH, TVSP_LOG_PATH);
 		SHCreateDirectoryEx(NULL, logPath, NULL);
 	}
 

@@ -32,12 +32,26 @@ if (!$HelpersOnly) {
 }
 msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
-msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
-Check-Build
+$previousCL = $env:CL
+try {
+    $env:CL = "$previousCL /DTVSP_WINDOWS_HOST"
+    msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
+    Check-Build
+} finally {
+    $env:CL = $previousCL
+}
 New-Item -Type Directory -Force dist/win | Out-Null
 Copy-Item "../tools/Tray/src/*.ico" dist/win/
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
+    $bytes = [IO.File]::ReadAllBytes((Resolve-Path "dist/win/$file").Path)
+    $strings = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
+    if ($strings.Contains('\TV Scheduler Pro\') -or $strings.Contains('\TVSchPro\SBETemp')) {
+        throw "Legacy data path in $file"
+    }
+    if ($file -in 'scan.exe','StreamProducer.exe','StreamConsumer.exe' -and !$strings.Contains('\TV Scheduler Pro Windows\Logs')) {
+        throw "Missing Windows log path in $file"
+    }
 }
 if (!$HelpersOnly) {
     & .\dist\TVSchedulerPro.exe --self-test

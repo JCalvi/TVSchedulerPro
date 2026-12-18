@@ -137,3 +137,5 @@ Titles use Title Case. Times use XMLTV timestamps converted to recorder local ti
 Under **Sources**, add a row per file. Name each input, choose **File or folder** and browse to a local .xml or .xmltv file. Reorder inputs using the arrows. Without a map, file inputs use existing TVSP channel IDs or display names. Explicit mappings limit the feed to those channels.
 
 Under **Destinations**, add zero or more full local XMLTV filenames. An EPG reload reads all inputs before writing the finished XMLTV to each destination. Select **Replace existing XMLTV** to update an existing guide, including a source file, or to refresh an output repeatedly. Each file is staged before replacement. Different output files may commit separately. Use a separate destination to avoid feeding merged results back into future runs. Preview, download, standalone file processing and saving settings never write these destinations.
+
+Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro Windows\Logs`. Stream buffer temporary files use `SBETemp` under the same Windows data root.

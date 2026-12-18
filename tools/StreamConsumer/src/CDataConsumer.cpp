@@ -19,6 +19,7 @@
 * If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "../../ProgramDataPaths.h"
 #include "CDataConsumer.h"
 #include "shlobj.h"
 
@@ -256,7 +257,7 @@ HRESULT CDataConsumer::setupDVRMSCapture()
 	hr = SHGetFolderPathW(NULL, CSIDL_COMMON_APPDATA, NULL, 0, appDataPathTEMP);
 	if (SUCCEEDED(hr))
 	{
-		StringCchPrintfW(appDataPath, MAX_PATH, L"%s\\TVSchPro\\SBETemp", appDataPathTEMP);
+		StringCchPrintfW(appDataPath, MAX_PATH, L"%s" TVSP_SBE_PATH, appDataPathTEMP);
 		int result = SHCreateDirectoryExW(NULL, appDataPath, NULL);
 		log("SHCreateDirectoryExW Result: %d\r\n", result);
 	}

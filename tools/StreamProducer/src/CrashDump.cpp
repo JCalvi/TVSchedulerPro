@@ -19,6 +19,7 @@
 * If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "../../ProgramDataPaths.h"
 #include "CrashDump.h"
 #include <stdio.h>
 #include "shlobj.h"
@@ -34,14 +35,14 @@ LONG WINAPI MyUnHandleExceptionFilter(struct _EXCEPTION_POINTERS *lpExceptionInf
 
 	char allUserPath[MAX_PATH] = {0};
 	HRESULT hr = SHGetFolderPath(NULL, CSIDL_COMMON_APPDATA, NULL, 0, allUserPath);
-	_snprintf(szFileName, MAX_PATH, "%s\\TV Scheduler Pro\\log\\", allUserPath);
+	_snprintf(szFileName, MAX_PATH, "%s" TVSP_LOG_PATH "\\", allUserPath);
 
 	SHCreateDirectoryEx(NULL, szFileName, NULL);
 
     GetLocalTime( &stLocalTime );
 
     _snprintf( szFileName, MAX_PATH,
-		"%s\\TV Scheduler Pro\\log\\producer-crash-%04d%02d%02d-%02d%02d%02d-%ld-%ld.dmp", 
+		"%s" TVSP_LOG_PATH "\\producer-crash-%04d%02d%02d-%02d%02d%02d-%ld-%ld.dmp", 
 		allUserPath,
         stLocalTime.wYear, stLocalTime.wMonth, stLocalTime.wDay, 
         stLocalTime.wHour, stLocalTime.wMinute, stLocalTime.wSecond, 
