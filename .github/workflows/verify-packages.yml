@@ -62,3 +62,4 @@ jobs:
               throw "Defender did not confirm a clean scan for $key"
             }
             "$key=$hash" >> $env:GITHUB_OUTPUT
+          }
