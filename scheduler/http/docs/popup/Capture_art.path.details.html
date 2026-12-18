@@ -13,21 +13,18 @@
 <tr>
 <td valign="top">
 
-<b>Capture Details Art Path</b><br>
-      This option allows TV Scheduler Pro to write to an NFO file a thumb tag containing image location details, this info can 
-      be used to populate 3rd party TV viewing and playback tool (especially Kodi) with info about what TV Scheduler Pro has captured.<br>
-      Note: The tag takes the name from the capture epg title and strips out spaces and special characters and adds .jpg as the extension<br>
-      e.g. an epg title of "American Dad!:  Special Episodes" would tag the art as "&lt;thumb&gt;Path to Folder\AmericanDadSpecialEpisodes.jpg&lt;/thumb&gt;"<br><p>
-
-Options available:<br>
+<b>Capture NFO Art Details Path</b>
+<p>Choose where Kodi should look for each programme’s thumbnail.</p>
 <ul>
-<li>none = No thumb tag written</li>
-<li>same = Thumb tag is written to point to the same location as the captured file</li>
-<li>path = a path specifying where you want the thumb tags to point. Allows a common images folder</li>
+<li><b>none</b> leaves the thumbnail out of new episode NFO files.</li>
+<li><b>same</b> uses an image beside the recording with the same filename stem.</li>
+<li><b>Folder path</b> uses a shared image folder. For example, Catalyst can use Catalyst.jpg. TVSP also recognises filenames from v299 and xml2nfo.</li>
 </ul>
-  </tr>
+<p><b>Refresh NFO artwork</b> uses the saved paths. Save any changes first. TVSP scans recording folders and updates matching thumbnails in existing episode NFO files. It supports JPG, JPEG, PNG and WebP images.</p>
+<p>Choose <b>View detailed report</b> after a scan to see which images matched and why files were updated or skipped.</p>
+</td></tr>
 </table>
-
 <br><br>
+</center>
 </body>
 </html>

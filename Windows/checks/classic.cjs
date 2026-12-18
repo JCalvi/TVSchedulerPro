@@ -736,6 +736,19 @@ async function verify(){
     assert.ok(artButtonBox.x>=artPathBox.x+artPathBox.width &&
       Math.abs(artButtonBox.y+artButtonBox.height/2-artPathBox.y-artPathBox.height/2)<3,
       'Refresh NFO artwork must sit to the right of the path on the same row')
+    assert.doesNotMatch(await page.innerText('body'),/Enable cleanup|Uses saved paths|Daily checks allow/)
+    const cleanupBox=page.getByRole('checkbox',{name:'Automatically remove orphaned capture XML and episode NFO files'})
+    const oldCheck=await cleanupBox.isChecked()
+    await page.locator('label[for="cleanupMetadata"]').click()
+    assert.equal(await cleanupBox.isChecked(),!oldCheck)
+    await cleanupBox.click()
+    for(const [key,phrase] of [['capture_art.path.details','View detailed report'],['capture.cleanup.metadata','at least 24 hours']]){
+      const row=page.locator('tr').filter({has:page.locator('input[name="'+key+'"]')}).last()
+      const [popup]=await Promise.all([page.waitForEvent('popup'),row.locator('[onclick*="showHelp"]').first().click()])
+      await popup.locator('body.helpPage').waitFor()
+      assert.ok((await popup.innerText('body')).includes(phrase))
+      await popup.close()
+    }
     await page.locator('#refreshArt').click()
     await page.waitForFunction(()=>document.querySelector('#artResult')?.textContent.includes('Save an available') || document.querySelector('#artResult')?.textContent.includes('updated'),null,{timeout:6000})
     await page.goto(sys+'41')

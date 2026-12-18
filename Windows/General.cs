@@ -64,13 +64,12 @@ sealed partial class Classic
                     item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
                 if(key==MetadataCleanup.Option)
-                    input=$"<label><input type='checkbox' name='{key}' value='1' {Checked(s.On(key))}> Enable cleanup</label><br><small>Deletes matching metadata when TVSP deletes a recording. Daily checks allow at least 24 hours after a recording is first found missing. Artwork, tvshow.nfo and repeat history are kept.</small>";
+                    input=$"<input type='checkbox' id='cleanupMetadata' name='{key}' value='1' {Checked(s.On(key))}>";
                 if(key=="capture_art.path.details")input=$$"""
                     <div style="display:flex;align-items:center;gap:8px">
                       <input type="text" name="{{key}}" value="{{H(value)}}" style="box-sizing:border-box;flex:0 1 400px;min-width:0">
                       <button style="flex:none;max-width:48%;white-space:normal" type="button" id="refreshArt">Refresh NFO artwork</button>
                     </div>
-                    <small style="display:block;margin-top:5px">Uses saved paths. Scans recording folders and updates matching episode thumbnails.</small>
                     <div role="status" id="artResult"></div>
                     <script>
                     document.getElementById('refreshArt').onclick=async function(){
@@ -96,7 +95,8 @@ sealed partial class Classic
                     </script>
                     """;
                 var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?$"<img src='/images/help.png' width='24' height='24' style='cursor:pointer' onclick=\"showHelp('{key}')\" alt='Help'>":"";
-                html.Append($"<tr><td align='left'>{item.Label}</td><td>{input}</td><td>{help}</td></tr>");
+                var label=key==MetadataCleanup.Option?$"<label for='cleanupMetadata'>{item.Label}</label>":item.Label;
+                html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
         return Template("serverproperties",("usingCAPTCHA","false"),("properties",html));
