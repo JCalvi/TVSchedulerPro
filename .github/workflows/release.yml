@@ -1,0 +1,60 @@
+name: Publish Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows recorder run ID on main (from the run URL)
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: [.github/workflows/release.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-windows-release
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[release-run '))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Verify build, download tested packages and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$MESSAGE" =~ ^\[release-run\ ([0-9]+)\] ]]
+            RUN_ID="${BASH_REMATCH[1]}"
+          fi
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          export GH_REPO="$GITHUB_REPOSITORY"
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          jq -e --arg repo "$GH_REPO" '
+            .head_repository.full_name == $repo and .head_branch == "main" and
+            .path == ".github/workflows/windows.yml" and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")
+          ' <<< "$run"
+          sha=$(jq -r .head_sha <<< "$run")
+          version="1.0.$(jq -r .run_number <<< "$run")"
+          tag="v$version"
+          setup=TVSchedulerPro-Setup-x64.exe
+          archive=TVSchedulerPro-win-x64.zip
+          for name in TVSchedulerPro-Setup-x64 TVSchedulerPro-win-x64; do
+            id=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" |
+              jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id')
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
+            unzip -tq "$name.zip"
+          done
+          unzip -p TVSchedulerPro-Setup-x64.zip "$setup" > "$setup"
+          test -s "$setup"
+          unzip -Z1 "$archive" | grep -Fx TVSchedulerPro.exe
+          sha256sum "$setup" "$archive" > SHA256SUMS.txt
+          printf 'Windows x64. Run %s to install or use %s for manual upgrades.\n\n[Installation and upgrade guide](%s/%s/blob/%s/Windows/README.md) · [Tested build](%s/%s/actions/runs/%s)\n' \
+            "$setup" "$archive" "$GITHUB_SERVER_URL" "$GH_REPO" "$sha" "$GITHUB_SERVER_URL" "$GH_REPO" "$RUN_ID" > notes.md
+          gh release create "$tag" --target "$sha" --title "TV Scheduler Pro $version" \
+            --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
+          gh release view "$tag" --json url,assets,isDraft
