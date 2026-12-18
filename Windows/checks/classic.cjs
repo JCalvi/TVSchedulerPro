@@ -728,6 +728,11 @@ async function verify(){
     assert.ok(await page.getByRole('button',{name:'Send Test Email'}).isVisible())
     assert.equal(await page.locator('form.testEmail').getAttribute('method'),'post')
     await page.goto(sys+'02')
+    const artPathBox=await page.locator('input[name="capture_art.path.details"]').boundingBox()
+    const artButtonBox=await page.locator('#refreshArt').boundingBox()
+    assert.ok(artButtonBox.x>=artPathBox.x+artPathBox.width &&
+      Math.abs(artButtonBox.y+artButtonBox.height/2-artPathBox.y-artPathBox.height/2)<3,
+      'Refresh NFO artwork must sit to the right of the path on the same row')
     await page.locator('#refreshArt').click()
     await page.waitForFunction(()=>document.querySelector('#artResult')?.textContent.includes('Save an available') || document.querySelector('#artResult')?.textContent.includes('updated'),null,{timeout:6000})
     await page.goto(sys+'41')

@@ -65,10 +65,13 @@ sealed partial class Classic
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
                 if(key==MetadataCleanup.Option)
                     input=$"<label><input type='checkbox' name='{key}' value='1' {Checked(s.On(key))}> Enable cleanup</label><br><small>Deletes matching metadata when TVSP deletes a recording. Daily checks allow at least 24 hours after a recording is first found missing. Artwork, tvshow.nfo and repeat history are kept.</small>";
-                if(key=="capture_art.path.details")input+="""
-                    <div style="margin-top:8px"><button type="button" id="refreshArt">Refresh NFO artwork</button>
-                    <small>Uses saved paths. Scans recording folders and updates matching episode thumbnails.</small>
-                    <div role="status" id="artResult"></div></div>
+                if(key=="capture_art.path.details")input=$"""
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <input type="text" name="{{key}}" value="{{H(value)}}" style="box-sizing:border-box;flex:0 1 400px;min-width:0">
+                      <button style="flex:none;max-width:48%;white-space:normal" type="button" id="refreshArt">Refresh NFO artwork</button>
+                    </div>
+                    <small style="display:block;margin-top:5px">Uses saved paths. Scans recording folders and updates matching episode thumbnails.</small>
+                    <div role="status" id="artResult"></div>
                     <script>
                     document.getElementById('refreshArt').onclick=async function(){
                       const out=document.getElementById('artResult')
