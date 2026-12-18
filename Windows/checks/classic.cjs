@@ -728,21 +728,31 @@ async function verify(){
     await page.selectOption('select[name=epgChannel]','0')
     await submit('.mapForm button')
     {
-      const toggle=page.getByRole('checkbox',{name:'Show logos',exact:true})
+      const toggle=page.locator('button.channelLogoButton')
+      async function checkLogoButton(on){
+        assert.equal(await toggle.textContent(),on?'Hide Logos':'Show Logos')
+        assert.equal(await toggle.getAttribute('aria-pressed'),String(on))
+        assert.equal(await toggle.evaluate(b=>b.classList.contains('primary')),on)
+        assert.ok(await toggle.evaluate(b=>{
+          if(b.closest('.guideLogoBar'))
+            return Math.abs(b.getBoundingClientRect().right-document.querySelector('nav').getBoundingClientRect().right)<1
+          return b.closest('.flex') ? !b.previousElementSibling : b.previousElementSibling?.matches('h1')
+        }))
+      }
       const views=[[epg+'04','.dataList td'],[epg+'12&scrollto=-1','#mainTable th'],
         [epg+'now','#nowNext b']]
       for(const [url,selector] of views){
         await page.goto(url)
         await toggle.waitFor({timeout:5000})
-        assert.equal(await toggle.isChecked(),false,url)
+        await checkLogoButton(false)
         assert.equal(await page.locator('.channelBadge').count(),0)
-        await toggle.check()
+        await toggle.click()
         const logo=page.locator(selector+' img.channelBadge')
         await logo.first().waitFor({timeout:5000})
         assert.equal(await logo.count(),1)
         assert.match(await logo.first().getAttribute('src'),/ABC%20TV/)
         await page.reload()
-        assert.ok(await toggle.isChecked())
+        await checkLogoButton(true)
         await logo.first().waitFor({timeout:5000})
       }
       await page.goto(base+'/servlet/ChannelDataRes')
@@ -765,19 +775,19 @@ async function verify(){
       const testImage=path.join(logoDir,scheduledName+'.png')
       const original=fs.existsSync(testImage)?fs.readFileSync(testImage):null
       fs.writeFileSync(testImage,logoBytes)
-      assert.equal(await toggle.isChecked(),false)
-      await toggle.check()
+      await checkLogoButton(false)
+      await toggle.click()
       await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
       await page.reload()
-      assert.ok(await toggle.isChecked())
+      await checkLogoButton(true)
       await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
-      await toggle.uncheck()
+      await toggle.click()
       if(original)fs.writeFileSync(testImage,original)
       else fs.unlinkSync(testImage)
       for(const [url] of views.reverse()){
         await page.goto(url)
-        assert.ok(await toggle.isChecked())
-        await toggle.uncheck()
+        await checkLogoButton(true)
+        await toggle.click()
         assert.equal(await page.locator('.channelBadge').count(),0)
       }
       console.log('Individual browser channel logo switches and text fallback passed')
