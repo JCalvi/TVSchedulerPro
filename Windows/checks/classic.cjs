@@ -219,6 +219,8 @@ async function verify(){
       await page.uncheck('[name=cfg_repeatpruneml]')
       await page.check('[name=cfg_dcredits]')
       await page.click('#safeAdvanced > summary')
+      await page.locator('#safeAdvanced').evaluate(el=>el.scrollIntoView({block:'start'}))
+      await capture('GuideAdvanced')
       assert.equal(await page.inputValue('[name=cfg_tzoffset]'),'-90')
       await page.fill('[name=cfg_tzoffset]','45')
       await page.locator('#safeProcessing').evaluate(el=>el.scrollIntoView({block:'start'}))
@@ -251,8 +253,13 @@ async function verify(){
       fs.writeFileSync(path.join(folder,'nested','duplicate.xml'),captureRecord)
       fs.writeFileSync(path.join(folder,'unrelated.xml'),'<tv/>')
       fs.writeFileSync(path.join(folder,'ignore.ts'),'ignored')
-      await page.setInputFiles('#recordingFolder',folder)
+      await page.locator('details:has(#recordingFolder) > summary').click()
+      const folderDialog=page.waitForEvent('filechooser')
+      await page.click('#chooseRecordingFolder')
+      await (await folderDialog).setFiles(folder)
       await page.waitForFunction(()=>document.querySelector('#folderStatus').textContent.includes('3 XML files · 1 unique episode keys · 1 skipped'))
+      await page.locator('#chooseRecordingFolder').evaluate(el=>el.scrollIntoView({block:'center'}))
+      await capture('RepeatFolder')
       await page.setInputFiles('input[name=captureXml]',[
         file('capture.xml','<capture><epg_title>Title</epg_title><epg_subtitle>Episode 1</epg_subtitle></capture>'),
         file('joined.xml','<capture><epg_title>Series</epg_title><epg_subtitle>One / Two</epg_subtitle></capture>')])

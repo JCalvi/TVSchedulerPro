@@ -375,11 +375,12 @@ sealed partial class Classic
             {Toggle("dcredits","Append missing credits to programme descriptions",true)}
             </div></div></section>
             <section class="pad"><details id="safeAdvanced"><summary>Advanced settings</summary>
+            <div class="advancedOptions">
             <label><input name="warnOverlapEnabled" type="checkbox" value="1" {Checked(S.On("guide.warn.overlap"))}> Warn when EPG items overlap</label>
             <label>Programme search URL <input type="text" name="searchURL" value="{H(S.Get("guide.search.url"))}"></label>
-            <p>Use Windows local time. Adjust programme times only if your listings need correction.</p>
+            </div>
             <div class="safeGrid">
-            <label>Global guide adjustment (minutes)<input required type="number" min="-1439" max="1439" name="cfg_tzoffset" value="{SafeMinutes(Value("tzoffset"))}"></label>
+            <label>Global guide adjustment (minutes)<input required type="number" min="-1439" max="1439" name="cfg_tzoffset" value="{SafeMinutes(Value("tzoffset"))}"><small>TVSP uses Windows local time. Adjust only if listings are incorrect.</small></label>
             {Numbers("mround","mindur","maxdur")}</div>
             <details><summary>Gap and overlap repair</summary>
             <div class="safeGrid">{Numbers("repmaxgapmin","repmaxgappct","repmaxolapmin","repmaxolappct","remmaxolappct","remmaxoltmpct")}</div></details>
@@ -391,13 +392,17 @@ sealed partial class Classic
             {Rule("prereplace","Replacements before merging")}{Rule("postreplace","Replacements after merging")}
             {Rule("overrunners","Programmes that often overrun")}{Rule("channelpairs","Fill empty channels from another channel")}</div></details></section>
             <section class="pad"><details><summary>Repeat history · {repeats} saved entries</summary>
-            <p>Recorded titles and episode subtitles mark repeats in the merged guide. Select a folder to scan XML files in it and its subfolders. Only episode keys are submitted when you save.</p>
-            <label>Recording XML folder <input type="file" id="recordingFolder" webkitdirectory multiple></label>
-            <p id="folderStatus" role="status"></p>
-            {(repeats>0?$"<a href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a>":"")}
-            <p>Importing repeatlist.txt replaces saved history. Folder and file selections add unique episodes.</p>
-            <div class="safeGrid"><label>Replace from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
-            <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label></div>
+            <p>Recorded titles and episode subtitles mark repeats. Files and folders add unique episodes when you save.</p>
+            <div class="safeGrid">
+            <label>Add capture XML files (up to 500, 16 MB total)<input type="file" name="captureXml" accept=".xml" multiple></label>
+            <div>Scan capture XML folder and subfolders
+            <div class="flex folderChoice"><button type="button" id="chooseRecordingFolder">Choose folder…</button>
+            <input type="file" id="recordingFolder" webkitdirectory multiple hidden>
+            <span id="folderName"></span></div>
+            <small>Only episode keys are sent to TVSP.</small>
+            <div id="folderStatus" role="status"></div></div></div>
+            <div class="safeGrid"><label>Replace history from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
+            {(repeats>0?$"<a href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a>":"")}</div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
             <section class="dataList" id="safeDestinations">{Band("source","Destinations")}
             <div class="pad bar"><span>Save copies of the finished guide when the guide reloads. Leave empty for TVSP only.</span>
@@ -415,6 +420,12 @@ sealed partial class Classic
 
     const string SafeAssets="""
         <style>
+        #safeAdvanced .advancedOptions{display:grid;gap:16px;margin-top:18px}
+        #safeAdvanced .advancedOptions label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        #safeAdvanced input[name=searchURL]{flex:1 1 320px;max-width:640px}
+        #safeAdvanced>.safeGrid{align-items:start;border-top:1px solid var(--line);padding-top:16px}
+        #safeAdvanced small{font-weight:400;line-height:1.4}
+        #safeSetup .folderChoice{margin-block:6px;overflow-wrap:anywhere}
         #safeSetup .safeChecks{display:grid;gap:10px;margin-top:14px}
         #safeSetup .safeChecks label{display:flex;align-items:center;gap:8px}
         #safeSetup details details{margin-top:16px}
@@ -474,12 +485,15 @@ sealed partial class Classic
           const status=document.getElementById('folderStatus'), save=edit.querySelector('input[type=submit]')
           let historyFile=null
           edit.addEventListener('formdata',e=>{if(historyFile)e.formData.set('folderHistory',historyFile)})
+          const chooseFolder=document.getElementById('chooseRecordingFolder')
+          chooseFolder.onclick=()=>folder.click()
           folder.onchange=async()=>{
+            document.getElementById('folderName').textContent=folder.files[0]?.webkitRelativePath.split('/')[0]||''
             const files=Array.from(folder.files).filter(f=>/\.xml$/i.test(f.name))
             historyFile=null
             const keys=new Set()
             let skipped=0,done=0
-            save.disabled=folder.disabled=true
+            chooseFolder.disabled=save.disabled=folder.disabled=true
             try{
               for(const f of files){
                 if(done++%25===0)status.textContent='Scanning '+done+' of '+files.length+' XML files…'
@@ -501,7 +515,7 @@ sealed partial class Classic
               }
               if(keys.size)historyFile=new File(['\uFEFF',Array.from(keys).join('\n')],'folder.txt',{type:'text/plain'})
               status.textContent=files.length+' XML files · '+keys.size+' unique episode keys · '+skipped+' skipped. Save configuration to add these entries.'
-            }finally{save.disabled=folder.disabled=false}
+            }finally{chooseFolder.disabled=save.disabled=folder.disabled=false}
           }
           let changed=false
           const outputs=document.getElementById('outputRows'), addDest=document.getElementById('addDestination')
