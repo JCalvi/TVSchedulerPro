@@ -6,17 +6,11 @@ The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectSho
 
 ## Download
 
-[**Download the latest successful Windows build**](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml?query=is%3Asuccess)
+[**Windows x64 installer**](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) · [Manual upgrade ZIP](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-win-x64.zip) · [Release notes and SHA-256 checksums](https://github.com/JCalvi/TVSchedulerPro/releases/latest)
 
-Open the latest successful run and choose the appropriate artifact:
+Test a recording on your hardware before relying on unattended operation.
 
-| Artifact | Description |
-| --- | --- |
-| **TVSchedulerPro-Setup-x64** | Recommended Windows installer |
-| **TVSchedulerPro-win-x64** | ZIP package for manual installation or upgrades |
-| **Classic-interface** | Screenshots from automated browser tests |
-
-Sign in to GitHub to download workflow artifacts. These are development builds; verify recordings on your own hardware before relying on unattended operation.
+[Development builds](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml?query=is%3Asuccess) require GitHub sign-in. The Classic-interface artifact contains browser test screenshots.
 
 ## Features
 
@@ -39,7 +33,7 @@ Sign in to GitHub to download workflow artifacts. These are development builds; 
 
 ## Installation
 
-1. Download and extract the Windows installer artifact.
+1. Download the Windows x64 installer.
 2. Run `TVSchedulerPro-Setup-x64.exe` as an administrator.
 3. Open TV Scheduler Pro from the Windows tray or visit [http://localhost:8420/](http://localhost:8420/).
 4. If prompted, use **Copy Access Key** from the tray menu.
