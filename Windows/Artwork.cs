@@ -33,6 +33,7 @@ partial record State
             if(!sameArt && (!Local(art)||!Directory.Exists(art)))return "Save an available artwork folder or same first.";
             if(!sameNfo && (!Local(nfo)||!Directory.Exists(nfo)))return "Save an available episode NFO folder or same first.";
             var options=new EnumerationOptions{RecurseSubdirectories=true,IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint|FileAttributes.System|FileAttributes.Hidden};
+            var pictures=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var index=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             if(!sameArt)
             {
@@ -40,6 +41,7 @@ partial record State
                 {
                     ct.ThrowIfCancellationRequested();
                     if(!PictureTypes.Contains(Path.GetExtension(file),StringComparer.OrdinalIgnoreCase))continue;
+                    pictures.Add(Path.GetFullPath(file));
                     var stem=Path.GetFileNameWithoutExtension(file);
                     foreach(var key in new[]{"="+stem,"~"+ArtKey(stem)})
                         if(!index.TryAdd(key,file))index[key]="";
@@ -68,12 +70,32 @@ partial record State
                         using(var reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4194304}))
                             doc=XDocument.Load(reader,LoadOptions.PreserveWhitespace);
                         if(doc.Root is not {} episode || episode.Name!="episodedetails")continue;
-                        var title=PictureName((string?)episode.Element("showtitle")??(string?)episode.Element("title")??"");
+                        var title=PictureName((string?)episode.Element("showtitle")??"");
+                        if(title=="" || title.Equals("TV Recordings",StringComparison.OrdinalIgnoreCase))
+                        {
+                            var dated=Regex.Match(stem,@"^\(\d{4}-\d\d-\d\d \d\d[-.]\d\d\)\s+(.+)$");
+                            title=dated.Success?dated.Groups[1].Value:PictureName((string?)episode.Element("title")??"");
+                            if(title.Equals("TV Recordings",StringComparison.OrdinalIgnoreCase))title="";
+                        }
                         var thumb=episode.Element("thumb");
                         var previous=thumb?.Value??"";
+                        // Respect a working thumbnail even if the NFO uses a collection title.
+                        var existing=previous.Trim();
+                        if(existing!="" && PictureTypes.Contains(Path.GetExtension(existing),StringComparer.OrdinalIgnoreCase))
+                        {
+                            if(!Path.IsPathRooted(existing) && existing==Path.GetFileName(existing))
+                                existing=Path.Combine(Path.GetDirectoryName(media)!,existing);
+                            if(Local(existing) && (pictures.Contains(Path.GetFullPath(existing)) ||
+                                (string.Equals(Path.GetDirectoryName(existing),Path.GetDirectoryName(media),StringComparison.OrdinalIgnoreCase) && File.Exists(existing))))
+                            {
+                                unchanged++;
+                                Record("Unchanged","Existing thumbnail found",previous,existing);
+                                continue;
+                            }
+                        }
                         string? match=sameArt?PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists):
                             index.GetValueOrDefault("="+title)??index.GetValueOrDefault("~"+ArtKey(title));
-                        if(string.IsNullOrEmpty(match)||title=="")
+                        if(string.IsNullOrEmpty(match)||(!sameArt && title==""))
                         {
                             missing++;
                             var wanted=sameArt?stem:title;

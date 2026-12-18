@@ -74,6 +74,31 @@ sealed partial class Classic
                 var episode=System.Xml.Linq.XElement.Load(episodeFile);
                 if((string?)episode.Element("thumb")!=jpg || episode.Elements("director").Count()!=2 ||
                     (string?)episode.Element("tagline")!=sampleShow.Subtitle)throw new Exception("Episode NFO");
+                {
+                    var catalyst=Path.Combine(root,"(2021-08-10 20-27) Catalyst.ts");
+                    var sidecar=Path.ChangeExtension(catalyst,".nfo");
+                    var imagePath=Path.Combine(art,"Catalyst.jpg");
+                    File.WriteAllText(catalyst,"test");
+                    File.WriteAllBytes(imagePath,[]);
+                    File.WriteAllBytes(Path.Combine(art,"TV Recordings.jpg"),[]);
+                    var legacy=new System.Xml.Linq.XElement("episodedetails",
+                        new System.Xml.Linq.XElement("showtitle","TV Recordings"),
+                        new System.Xml.Linq.XElement("title","Episode"),
+                        new System.Xml.Linq.XElement("thumb",imagePath));
+                    legacy.Save(sidecar);
+                    var originalNfo=File.ReadAllText(sidecar);
+                    artOutcomes.Clear();
+                    meta.RefreshArtwork(default,ArtResult);
+                    if(!artOutcomes.Contains("Unchanged "+imagePath)||File.ReadAllText(sidecar)!=originalNfo)
+                        throw new Exception("Existing Catalyst image must be recognised");
+                    legacy.Element("thumb")!.Remove();
+                    legacy.Save(sidecar);
+                    meta.RefreshArtwork(default);
+                    if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=imagePath)
+                        throw new Exception("Use dated recording filename for generic collection");
+                    File.Delete(sidecar);
+                    File.Delete(catalyst);
+                }
                 RememberEpisode(root,sampleShow);
                 RememberEpisode(root,sampleShow);
                 RememberEpisode(root,show with {Subtitle=""});
