@@ -114,6 +114,26 @@ sealed partial class Classic
                 new FeedData(new(){["1"]="One"},[Fixture("Current",-75),Fixture("Future",0)]),CancellationToken.None);
             if(cutoff.Finish(CancellationToken.None).Count!=1+days)throw new Exception("Days to keep boundary");
         }
+        {
+            var paired=duplicate with {Mapping=new(){["a"]="One",["HD"]="Two"}};
+            var expected=start.LocalDateTime.AddHours(1).ToString("HHmm",System.Globalization.CultureInfo.InvariantCulture);
+            var settings=XElement.Parse($"<config><tzdetect>^News$::{expected}::a</tzdetect><channelpairs>a::HD</channelpairs></config>");
+            var pairedEngine=new MergeGuide(settings,new XElement("profile"),paired,now);
+            string[] row=["test","30","1","+All","SubTitle","Full","+0000","TTC"];
+            pairedEngine.Add(row,0,new FeedData(new(){["1"]="a"},[Fixture("News",0),Fixture("Film",120)]),CancellationToken.None);
+            pairedEngine.Add(row,1,new FeedData(new(){["1"]="HD"},[Fixture("Existing",200)]),CancellationToken.None);
+            var entries=pairedEngine.Finish(CancellationToken.None);
+            if(entries.Count!=4 || entries.Count(x=>x.Item.Title=="News" && x.Item.Start==start.AddHours(1))!=2 ||
+                entries.Any(x=>x.Item.Channel=="HD" && x.Item.Title=="Film") ||
+                (string?)entries.Single(x=>x.Item.Channel=="HD" && x.Item.Title=="News").Xml.Attribute("channel")!="HD")
+                throw new Exception("Reference correction or channel pair overlap protection");
+            settings.Element("tzdetect")!.Value+=";;^Film$::"+start.LocalDateTime.AddHours(2).ToString("HHmm",System.Globalization.CultureInfo.InvariantCulture)+"::a";
+            var tie=new MergeGuide(settings,new XElement("profile"),paired,now);
+            tie.Add(row,0,new FeedData(new(){["1"]="a"},[Fixture("News",0),Fixture("Film",120)]),CancellationToken.None);
+            if(tie.Finish(CancellationToken.None).Any(x=>x.Item.Title=="News" && x.Item.Start!=start))
+                throw new Exception("Conflicting references shifted the guide");
+            Console.WriteLine("Reference time correction, conflicting votes and gap-only channel pairs passed");
+        }
         var merged=engine.Finish(CancellationToken.None);
         if(merged.Count!=2 || merged[0].Item.End!=merged[1].Item.Start || merged[0].Item.Title!="Late News" ||
            merged[0].Xml.Element("sub-title")?.Value!="Report" || merged[1].Xml.Element("previously-shown")==null ||

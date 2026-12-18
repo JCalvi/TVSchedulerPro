@@ -102,6 +102,8 @@ The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) fo
 
 ## EPG Sources
 
+Reference programmes such as `^Midday Report$::1200::ABC1` compare local starts on mapped EPG channels within the look-ahead period. A majority of eligible matches must agree on a correction per source. Channel pairs such as `Seven::Seven HD` copy only complete, unoccupied slots after merging. Separate entries with `;;`. Either rule enables processing for single-file inputs. Leave both blank to disable them.
+
 Set **Days to keep including today** to 0 to exclude programmes already underway or 1 to keep listings from midnight today. Older configurations with removal of earlier starts enabled use 0.
 
 The optional **After loading** task starts after a successful guide reload and Auto-Add, including changed watched files. Previews and unchanged watched files skip it. **Edit channel map** can read a disabled local guide without enabling it.
@@ -122,7 +124,7 @@ The preview accepts up to 64 sources, 1 MB per XML upload and 4 MB for history. 
 
 New configurations start with **EPG from Broadcast** and **XMLTV.net**. EPGScan directories become one broadcast source using the first enabled entry's settings. Select all broadcast XMLTV files together to replace the collection (up to 64 files, 64 MB combined). Reload old per-network files once after upgrading. Use **+ Web** or **+ File or folder** and the arrows to set priority, highest first. Save to persist this order. With cache days above zero, open **Preview merged guide** to see totals, skipped feeds and the winning source for each programme. **Download XMLTV** rebuilds the guide from the current cache. No live listings are changed.
 
-Listings compete by tuned channel and rounded start. TVSP match list hits win against non-hits. SubTitle compares subtitle length then description length. Description prefers longer descriptions. Match only inserts hits. Empty fills vacant slots or takes an exclusive match. Ties keep the higher priority source. The merge applies date and duration limits, exclusions, per-programme pre/post XML replacements, title case, repeat marking and small gap and overlap repair. Unresolved overlaps prefer match hits and then source priority. Reference time detection, channel copying, overrunners and pruning saved history are not applied.
+Listings compete by tuned channel and rounded start. TVSP match list hits win against non-hits. SubTitle compares subtitle length then description length. Description prefers longer descriptions. Match only inserts hits. Empty fills vacant slots or takes an exclusive match. Ties keep the higher priority source. The merge applies date and duration limits, exclusions, per-programme pre/post XML replacements, title case, repeat marking and small gap and overlap repair. Unresolved overlaps prefer match hits and then source priority. Overrunner adjustments and automatic history pruning remain inactive.
 
 Under each source's options enter a public HTTP or HTTPS XMLTV address without credentials. The Melbourne xmltv.net entry defaults to the provider's Melbourne URL. Save configuration and open **Downloads and mapping**. Choose a source and click **Open source**. Click **Download XMLTV**, or choose **Load file** for an existing XMLTV or gzip file, including EPGScan output. Without a URL, use a file. Zero attempts disables refresh. Downloads use up to five attempts and the source timeout (zero disables the timeout, otherwise at most 24 hours per attempt). Use public feeds only. Addresses are stored in the local profile.
 

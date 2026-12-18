@@ -35,7 +35,8 @@ sealed partial class Classic
         if(watch && profile.Elements("output").Any(o=>paths.Any(p=>p.Equals(o.Value,StringComparison.OrdinalIgnoreCase) ||
             Directory.Exists(p) && Path.TrimEndingDirectorySeparator(p).Equals(Path.GetDirectoryName(o.Value),StringComparison.OrdinalIgnoreCase))))
             throw new InvalidDataException("Choose destinations outside the watched files and folders.");
-        bool direct=rows.Length==1 && paths.Length==1 && !profile.Elements("output").Any() &&
+        var config=profile.Element("safexmltv_config")!;
+        bool direct=string.IsNullOrWhiteSpace((string?)config.Element("tzdetect")) && string.IsNullOrWhiteSpace((string?)config.Element("channelpairs")) && rows.Length==1 && paths.Length==1 && !profile.Elements("output").Any() &&
             !profile.Elements("map").Any() && Flag("directFile");
         string scheduled=watch?"0":Bit("scheduleImportEnabled");
         var time=$"{scheduled}:{Number("scheduleHour",0,23):00}:{Number("scheduleMin",0,59):00}";

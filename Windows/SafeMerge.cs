@@ -47,6 +47,33 @@ sealed partial class Classic
     static string GuideTitle(string title)=>CultureInfo.CurrentCulture.TextInfo.ToTitleCase(title.ToLowerInvariant());
     static string GuideDate(DateTimeOffset time)=>time.UtcDateTime.ToString("yyyyMMddHHmmss",CultureInfo.InvariantCulture)+" +0000";
 
+    static IEnumerable<string[]> GuideRows(XElement config,string key)=>
+        ((string?)config.Element(key)??"").Split(";;",StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
+            .Select(line=>line.Split("::",StringSplitOptions.TrimEntries));
+    static List<(Regex title,int minute,string channel)> GuideReferences(XElement config)
+    {
+        var rules=new List<(Regex,int,string)>();
+        foreach(var f in GuideRows(config,"tzdetect"))
+        {
+            if(f.Length!=3 || f.Any(string.IsNullOrEmpty) || !TimeOnly.TryParseExact(f[1],"HHmm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var time))
+                throw new InvalidDataException("Use title::HHmm::EPG channel for each reference programme.");
+            try { rules.Add((new Regex(f[0],RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(150)),time.Hour*60+time.Minute,f[2])); }
+            catch(ArgumentException){throw new InvalidDataException("Invalid reference programme title pattern.");}
+        }
+        return rules;
+    }
+    static List<(string from,string to)> GuidePairs(XElement config)
+    {
+        var pairs=new List<(string,string)>();
+        foreach(var f in GuideRows(config,"channelpairs"))
+        {
+            if(f.Length!=2 || f.Any(string.IsNullOrEmpty) || f[0].Equals(f[1],StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Use two different EPG names for a channel pair, for example Seven::Seven HD.");
+            pairs.Add((f[0],f[1]));
+        }
+        return pairs;
+    }
+
     sealed class MergeGuide(XElement config,XElement profile,State state,DateTimeOffset now)
     {
         readonly Dictionary<(string,long),Listing> slots=new();
@@ -80,6 +107,61 @@ sealed partial class Classic
             return result;
         }
 
+        // Compare mapped local wall times. A tie or a majority of on-time shows means no shift.
+        int ReferenceShift(FeedData feed,Dictionary<string,FeedLink> links,int shift,int global,CancellationToken ct)
+        {
+            var refs=GuideReferences(config);
+            if(refs.Count==0)return 0;
+            var votes=new Dictionary<int,int>();
+            var until=now.AddHours(Math.Min(Number("tzlookaheadmaximum"),8760));
+            foreach(var show in feed.Shows)
+            {
+                ct.ThrowIfCancellationRequested();
+                if(!links.TryGetValue(show.Id,out var link))continue;
+                var start=show.Start.AddMinutes(FeedShift(link,shift,global));
+                if(start<now || start>until)continue;
+                var channel=EpgIdentity(state,link.Target);
+                foreach(var rule in refs)
+                {
+                    if(!channel.Equals(rule.channel,StringComparison.OrdinalIgnoreCase) || !rule.title.IsMatch(show.Title))continue;
+                    var local=start.LocalDateTime;
+                    int delta=(rule.minute-local.Hour*60-local.Minute+2160)%1440-720;
+                    if(Math.Abs(delta)>Number("tzdetectupperlimit"))continue;
+                    if(Math.Abs(delta)<Number("tzdetectlowerlimit"))delta=0;
+                    votes[delta]=votes.GetValueOrDefault(delta)+1;
+                    break;
+                }
+            }
+            var best=votes.OrderByDescending(x=>x.Value).FirstOrDefault();
+            return best.Value>votes.Values.Sum()/2?best.Key:0;
+        }
+
+        void FillPairs(List<Listing> result,CancellationToken ct)
+        {
+            var pairs=GuidePairs(config);
+            if(pairs.Count==0)return;
+            var originals=result.ToLookup(x=>x.Item.Channel,StringComparer.OrdinalIgnoreCase);
+            foreach(var (from,to) in pairs)
+            {
+                var target=EpgIdentity(state,to);
+                var source=EpgIdentity(state,from);
+                if(TunedChannel(state,target)=="" || target.Equals(source,StringComparison.OrdinalIgnoreCase))continue;
+                var occupied=result.Where(x=>x.Item.Channel.Equals(target,StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Item.Start).ToArray();
+                int i=0;
+                foreach(var entry in originals[source])
+                {
+                    ct.ThrowIfCancellationRequested();
+                    while(i<occupied.Length && occupied[i].Item.End<=entry.Item.Start)i++;
+                    if(i<occupied.Length && occupied[i].Item.Start<entry.Item.End)continue;
+                    if(result.Count>=300000)throw new InvalidDataException("Channel pairs exceed 300,000 programmes.");
+                    var xml=new XElement(entry.Xml);
+                    xml.SetAttributeValue("channel",target);
+                    result.Add(entry with {Item=entry.Item with {Channel=target},Xml=xml});
+                }
+            }
+            result.Sort((a,b)=>a.Item.Start!=b.Item.Start?a.Item.Start.CompareTo(b.Item.Start):string.CompareOrdinal(a.Item.Channel,b.Item.Channel));
+        }
+
         public void Add(string[] row,int priority,FeedData feed,CancellationToken ct)
         {
             var links=FeedLinks(profile,row[0]);
@@ -108,6 +190,7 @@ sealed partial class Classic
             int min=Number("mindur"),max=Number("maxdur");
             long interval=TimeSpan.TicksPerMinute*(long)Number("mround");
             int shift=SafeMinutes(row[6]),global=SafeMinutes((string?)config.Element("tzoffset")??"");
+            int correction=ReferenceShift(feed,links,shift,global,ct);
             foreach(var raw in feed.Shows)
             {
                 ct.ThrowIfCancellationRequested();
@@ -116,7 +199,7 @@ sealed partial class Classic
                 string channel=EpgIdentity(state,link.Target);
                 string tuned=TunedChannel(state,channel);
                 if(tuned=="")continue;
-                int offset=FeedShift(link,shift,global);
+                int offset=FeedShift(link,shift,global)+correction;
                 var start=raw.Start.AddMinutes(offset);
                 var end=raw.End.AddMinutes(offset);
                 double duration=(end-start).TotalMinutes;
@@ -219,6 +302,7 @@ sealed partial class Classic
                 xml.SetAttributeValue("start",GuideDate(item.Start));
                 xml.SetAttributeValue("stop",GuideDate(item.End));
             }
+            FillPairs(result,ct);
             return result;
         }
     }
