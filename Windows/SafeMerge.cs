@@ -284,6 +284,8 @@ sealed partial class Classic
             int days=(int?)config.Element("xmldays")??7,minimum=(int?)config.Element("minprog")??10;
             var engine=new MergeGuide(config,profile,state,DateTimeOffset.Now);
             long total=0;
+            FeedData? broadcastData=null;
+            bool scanned=false;
             for(int i=0;i<rows.Length;i++)
             {
                 var row=rows[i];
@@ -292,8 +294,14 @@ sealed partial class Classic
                 string name=row[0],url=FeedAddress(profile,name,location),path=FeedCache(directory,location,name,url);
                 FeedData? data=null;
                 var local=LocalFeed(profile,name);
+                if(BroadcastFeed(name) && scanned)
+                {
+                    if(broadcastData!=null)engine.Add(row,i,broadcastData,ct);
+                    continue;
+                }
                 if(BroadcastFeed(name) && recorder!=null)
                 {
+                    scanned=true;
                     try
                     {
                         var bytes=await recorder.ScanGuide(state,ct);
@@ -330,6 +338,7 @@ sealed partial class Classic
                     total+=new FileInfo(path).Length;
                     data=CachedFeed(path,days,minimum,true);
                 }
+                if(BroadcastFeed(name))broadcastData=data;
                 if(data==null)continue;
                 if(total>128L*1024*1024)throw new InvalidDataException("Combined XMLTV sources exceed 128 MB.");
                 engine.Add(row,i,data,ct);

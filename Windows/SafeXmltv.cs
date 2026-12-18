@@ -66,11 +66,12 @@ sealed partial class Classic
             if(config.Element(key) is XElement el && (!int.TryParse(el.Value,out int number)||number<0||(key.EndsWith("pct") && number>100)))
                 throw new InvalidDataException($"Invalid value for {title}.");
         // All legacy EPGScan directories belong to a single broadcast source.
+        if(rows.All(r=>!BroadcastFeed(r[0]) || r[0]==BroadcastName || r[0].StartsWith(BroadcastName+" #",StringComparison.Ordinal)))return rows;
         var broadcast=rows.Where(r=>BroadcastFeed(r[0])).ToArray();
         if(broadcast.Length==0)return rows;
         var shared=(string[])(broadcast.FirstOrDefault(r=>int.Parse(r[2])>0)??broadcast[0]).Clone();
         shared[0]=BroadcastName;
-        shared[2]="1";
+        shared[2]=int.Parse(shared[2])>0?"1":"0";
         shared[6]="+0000";
         return rows.Where(r=>!BroadcastFeed(r[0])||ReferenceEquals(r,broadcast[0]))
             .Select(r=>BroadcastFeed(r[0])?shared:r).ToArray();
@@ -158,29 +159,37 @@ sealed partial class Classic
                 config.Add(new XElement(key,value));
             }
             var lines=new List<string>();
+            int broadcasts=0;
             foreach(var id in form["row"])
             {
                 if(id==null||!int.TryParse(id,out _))throw new InvalidDataException("Invalid source row.");
                 var values=Enumerable.Range(0,8).Select(i=>Q($"s{id}_{i}").Trim()).ToArray();
                 values[3]="+All"; // The old per-machine filter is not used by the recorder.
                 values[5]="Full";
-                if(BroadcastFeed(values[0]))
+                bool broadcast=Q("kind"+id)=="broadcast";
+                if(broadcast)
                 {
-                    if(values[0]!=BroadcastName || !form.ContainsKey("broadcastMethod"))
-                        throw new InvalidDataException("Use EPG from Broadcast for broadcast listings.");
-                    values[4]=Q("broadcastMethod");
-                    values[2]="1";
+                    values[0]=++broadcasts==1?BroadcastName:BroadcastName+" #"+broadcasts;
+                    values[1]="600";
+                    values[6]="0";
                 }
+                else if(BroadcastFeed(values[0]))throw new InvalidDataException("Choose EPG from Broadcast in the Input list.");
+                bool local=Q("kind"+id)=="file";
+                if(broadcast || local)values[2]="1";
+                var attempts=values[2];
+                if(!int.TryParse(attempts,out int tries)||tries<1)throw new InvalidDataException("Enter at least one attempt.");
+                if(Q("enabled"+id)=="0")values[2]="0";
                 values[6]=SafeOffset(values[6]);
                 values[7]="TTC";
                 if(values.Any(v=>v.Contains("::")||v.Contains(';')))throw new InvalidDataException("Source values cannot contain :: or ;.");
                 lines.Add(string.Join("::",values));
                 var name=values[0];
-                bool local=!BroadcastFeed(name) && Q("kind"+id)=="file";
-                var address=local?"":Q("url"+id).Trim();
+                var address=local||broadcast?"":Q("url"+id).Trim();
                 if(address!="")FeedUri(address);
                 updated.Add(new XElement("feed",new XAttribute("for",name),
+                    values[2]=="0"?new XAttribute("attempts",tries):null,
                     local?new XAttribute("file",InputPath(Q("filePath"+id).Trim())):null,address));
+                if(broadcast)continue;
                 var mapUpload=form.Files.GetFile("map"+id);
                 if(mapUpload is {Length:>0})updated.Add(SafeMap(mapUpload,name));
                 else if(!form.ContainsKey("clear"+id))
@@ -239,7 +248,7 @@ sealed partial class Classic
 
     const string BroadcastName=@"epgscan\broadcast";
     static bool BroadcastFeed(string name)=>name.Replace('/','\\').StartsWith("epgscan\\",StringComparison.OrdinalIgnoreCase);
-    static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast":
+    static string SourceLabel(string name)=>BroadcastFeed(name)?"EPG from Broadcast"+(name.StartsWith(BroadcastName+" #",StringComparison.Ordinal)?name[BroadcastName.Length..]:""):
         name.Equals("xmltv.net",StringComparison.OrdinalIgnoreCase)?"XMLTV.net":name;
 
     string SafeScreen(XElement config,XElement profile,string revision,bool preview)
@@ -251,25 +260,22 @@ sealed partial class Classic
         if(!preview)rows=UpgradeSource(S,profile,rows);
         string Settings(string id,string[] f)
         {
+            bool broadcast=BroadcastFeed(f[0]);
+            var saved=profile.Elements("feed").FirstOrDefault(e=>(string?)e.Attribute("for")==f[0]);
+            string tries=int.Parse(f[2])>0?f[2]:((int?)saved?.Attribute("attempts")??1).ToString();
             string Input(int i,string label,string type="text")=>
-                $"<input aria-label='{label}' name='s{id}_{i}' type='{type}' {(type=="number"?"min='0'":"")} required maxlength='200' value='{H(f[i])}'>";
-            if(BroadcastFeed(f[0]))return $"""
-                <input type="hidden" name="row" value="{id}">
-                <input type="hidden" name="s{id}_0" value="{BroadcastName}">
-                <input type="hidden" name="s{id}_1" value="{H(f[1])}">
-                <input type="hidden" name="s{id}_2" value="{H(f[2])}">
-                <input type="hidden" name="s{id}_6" value="{SafeMinutes(f[6])}">
-                """;
+                $"<input aria-label='{label}' name='s{id}_{i}' type='{type}' {(type=="number"?i==2?"min=1":"min=0":"")} required maxlength='200' value='{H(i==2?tries:i==0&&broadcast?"":f[i])}'>";
             var map=profile.Elements("map").FirstOrDefault(m=>(string?)m.Attribute("for")==f[0])?.Element("channelmap");
             var count=map?.Elements().Count()??0;
             var local=LocalFeed(profile,f[0]);
             return $"""
-                <input type="hidden" name="row" value="{id}">
-                <details class="sourceEditor"><summary>{(local!=""?"File or folder":FeedAddress(profile,f[0],Value("location"))!=""?"Web":"Web or upload")} · {count} channel{(count==1?"":"s")} mapped</summary>
-                <label>Source name {Input(0,"Source name")}</label>
-                <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",local=="")}{Option("file","File or folder",local!="")}</select></label>
+                <details class="sourceEditor"><summary>{(broadcast?"Broadcast":local!=""?"File or folder":FeedAddress(profile,f[0],Value("location"))!=""?"Web":"Web or upload")} · {count} channel{(count==1?"":"s")} mapped</summary>
+                <div class="sourceFields">
+                <label>Input <select class="inputKind" name="kind{id}">{Option("web","Web or upload",!broadcast&&local=="")}{Option("file","File or folder",local!="")}{Option("broadcast","EPG from Broadcast",broadcast)}</select></label>
+                <label class="externalName">Source name {Input(0,"Source name")}</label>
+                </div>
                 <div class="filePath"><input aria-label="Input XMLTV path" type="text" name="filePath{id}" value="{H(local)}" placeholder="Full path to file or folder">
-                <div class="flex"><button type="button" data-pick>Browse File…</button><button type="button" data-pick="folder">Browse Folder…</button></div>
+                <button type="button" data-pick>Browse File…</button><button type="button" data-pick="folder">Browse Folder…</button>
                 <small class="pickerStatus" role="status"></small></div>
                 <div class="flex timing"><label>Timeout (s) {Input(1,"Timeout","number")}</label>
                 <label>Attempts {Input(2,"Attempts","number")}</label>
@@ -283,10 +289,14 @@ sealed partial class Classic
         {
             var name=first[0];
             var broadcast=BroadcastFeed(name);
-            var method=broadcast?"broadcastMethod":$"s{id}_4";
-            var open=!preview && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name)
+            var method=$"s{id}_4";
+            bool enabled=int.Parse(first[2])>0;
+            bool saved=!preview && revision!="" && profile.Elements("feed").Any(feed=>(string?)feed.Attribute("for")==name);
+            string op=S.On("security.captcha")?"preview":broadcast?"scan":FeedAddress(profile,name,Value("location"))!=""?"download":"preview";
+            string ActionButton(string opName,string icon,string label)=>$"<button type='button' data-do='{opName}' aria-label='{label}' title='{label}'><img src='/images/{icon}.png' width='23' height='23' alt=''></button>";
+            var open=saved
                 ?$"<a href='{H(FeedRoute+"?source="+U(name))}'>Edit channel map</a>":"Save configuration to open the mapping editor.";
-            var mapping=broadcast?"TVSP channel mapping":$"""
+            var mapping=$"""
                 <details><summary>Channel mapping</summary>
                 {open}
                 <label>Import channelmap.xml <input type="file" name="map{id}" accept=".xml"></label>
@@ -294,13 +304,17 @@ sealed partial class Classic
                 </details>
                 """;
             return $"""
-                <tr><td><span class="position"></span></td>
+                <tr data-saved="{(saved?"1":"0")}" data-source="{H(name)}" data-operation="{op}">
+                <td><input type="hidden" name="row" value="{id}"><input type="hidden" class="enabled" name="enabled{id}" value="{(enabled?1:0)}">
+                <span class="position"></span></td>
                 <td><strong class="sourceLabel">{H(name==""?"New source":SourceLabel(name))}</strong>{settings}</td>
                 <td><select aria-label="Merge method" name="{method}">{string.Concat(new[]{"SubTitle","Description","Match","Empty"}.Select(v=>Option(v,v,v.Equals(first[4],StringComparison.OrdinalIgnoreCase))))}</select></td>
-                <td>{mapping}</td>
-                <td><button type="button" data-do="up" aria-label="Move up">↑</button>
-                <button type="button" data-do="down" aria-label="Move down">↓</button>
-                <button type="button" data-do="remove">Remove</button></td></tr>
+                <td><span class="automatic">TVSP channel mapping</span>{mapping}</td>
+                <td><div class="sourceActions">
+                {ActionButton("toggle",enabled?"tick":"stop",enabled?"Disable":"Enable")}
+                {ActionButton("run","RunTask","Run Now")}
+                {ActionButton("up","up01","Move up")}{ActionButton("down","down01","Move down")}{ActionButton("remove","delete","Remove")}
+                </div></td></tr>
                 """;
         }
         var items=string.Concat(rows.Select((f,i)=>Row(i.ToString(),f,Settings(i.ToString(),f))));
@@ -326,15 +340,16 @@ sealed partial class Classic
             <div id="safeSetup">
             {(status!=""?$"<p role='status'>{H(status)}</p>":"")}
             <form method="post" action="{SafeRoute}" enctype="multipart/form-data" id="profileImport"></form>
+            <form id="sourceRun" method="post" action="{FeedRoute}">
+            <input type="hidden" name="revision" value="{H(revision)}"><input type="hidden" name="source"></form>
             <form method="post" action="{Epg}?action=17" enctype="multipart/form-data" id="safeEdit">
             <input name="revision" type="hidden" value="{revision}">
             <section class="dataList">{Band("source",$"Sources · {rows.Length}")}
             <div class="pad bar"><label>Location <input name="cfg_location" required value="{H(Value("location","melbourne"))}"></label>
-            <div class="flex"><button type="button" id="restoreBroadcast" hidden>+ EPG from Broadcast</button>
-            <button type="button" id="addLocal">+ File or folder</button><button type="button" id="safeAdd">+ Web</button></div></div>
+            <button type="button" id="safeAdd">+ Add source</button></div>
             <div class="scroll"><table class="standardTable"><thead><tr><th>Priority</th><th>Source</th><th>Method</th><th>Channels</th><th>Actions</th></tr></thead>
             <tbody id="safeRows">{items}</tbody></table></div>
-            <div class="pad">Use the arrows to set priority. The first source has highest priority. Set attempts to 0 to disable a feed. Removing or renaming a source drops its saved map.
+            <div class="pad">Use the arrows to set priority. The first source has highest priority. Save changes to apply enabled sources. Run Now previews one saved source without updating the live guide. Removing or renaming a source drops its saved map.
             <details id="importOptions"><summary>Import configuration</summary>
             <div class="flex"><label>SafeXMLTV 11.5 config.xml <input form="profileImport" name="file" type="file" accept=".xml" required></label>
             <button form="profileImport" type="submit">Preview import</button></div></details>
@@ -344,7 +359,6 @@ sealed partial class Classic
             <b>Match</b> requires an exclusive match.<br>
             <b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p>
             <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
-            <template id="broadcastTemplate">{Row("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"],Settings("INDEX",[BroadcastName,"600","1","+All","SubTitle","Full","+0000","TTC"]))}</template>
             <template id="safeTemplate">{template}</template>
             {ScheduleFields()}
             <section id="safeProcessing">{Band("epg","Guide processing")}
@@ -433,7 +447,23 @@ sealed partial class Classic
         #safeSetup #safeDestinations th:last-child{width:128px}
         #safeSetup #safeDestinations input[type=text],#safeSetup .filePath input{flex:1;min-width:165px}
         #scheduleFields input[type=number]{width:78px}
-        #safeSetup .filePath input{margin-block:8px}
+        #safeSetup .filePath{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;margin-top:10px}
+        #safeSetup .pickerStatus{grid-column:1/-1}
+        #safeSetup .sourceFields{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+        #safeSetup .sourceActions{display:flex;justify-content:flex-end;gap:4px}
+        #safeSetup .sourceActions button{display:grid;place-items:center;min-width:32px;min-height:32px;padding:3px;background:transparent;box-shadow:none;border:0}
+        #safeSetup .sourceActions button:hover{background:var(--line)}
+        #safeSetup .sourceActions button:disabled{opacity:.35}
+        #safeSetup .sourceActions img{pointer-events:none}
+        #safeRows tr.inactive .sourceLabel{opacity:.55;text-decoration:line-through}
+        #safeSetup table:has(#safeRows){display:block;min-width:840px}
+        #safeSetup table:has(#safeRows) :is(thead,tbody){display:block}
+        #safeSetup table:has(#safeRows) tr{display:grid;grid-template-columns:90px minmax(190px,1fr) 155px minmax(180px,24%) 220px;align-items:start}
+        #safeSetup table:has(#safeRows) :is(th,td){width:auto;min-width:0;height:100%;box-sizing:border-box}
+        #safeSetup #safeRows td:has(.sourceEditor[open]){display:contents}
+        #safeSetup #safeRows td:has(.sourceEditor[open]) strong{padding:10px 14px}
+        #safeSetup #safeRows .sourceEditor[open]{grid-column:1/-1;grid-row:2;padding:0 16px 16px}
+        #safeSetup #safeRows .sourceEditor input:not([type=number]),#safeSetup #safeRows .inputKind{width:100%;max-width:none}
         #safeSetup .formFooter{justify-content:flex-end;margin:16px 0;border-radius:12px;flex-wrap:wrap}
         </style>
         <script>
@@ -492,70 +522,95 @@ sealed partial class Classic
                 const group=e.target.closest('.filePath')
                 if(group){
                   group.querySelector('input').value=result.path
+                  group.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}))
                   group.querySelector('.pickerStatus').textContent='Save configuration to apply.'
                 }else e.target.previousElementSibling.value=result.path
               }
             }catch{document.getElementById('pathStatus').textContent='Start the TVSP tray or enter a full path manually.'}
           })
-          function inputType(el){
-            const row=el.closest('tr'), file=el.value==='file'
-            row.querySelector('.filePath').hidden=!file
-            row.querySelector('.filePath input').required=file
-            row.querySelector('.timing').hidden=file
-            if(file)row.querySelector('[aria-label="Attempts"]').value='1'
-            row.querySelector('.feedUrl').hidden=file
-            row.querySelector('.sourceEditor summary').textContent=(file?'File or folder':'Web or upload')+' · '+row.querySelector('.sourceEditor summary').textContent.split(' · ').pop()
-            row.querySelector('.feedUrl input').disabled=file
-          }
-          for(const el of edit.querySelectorAll('.inputKind'))inputType(el)
-          edit.addEventListener('change',e=>{if(e.target.matches('.inputKind'))inputType(e.target);refresh()})
           const rows=document.getElementById('safeRows'), template=document.getElementById('safeTemplate')
-          let index=rows.querySelectorAll('[name=row]').length
+          let index=rows.children.length
+          function inputType(row){
+            const kind=row.querySelector('.inputKind').value, file=kind==='file', broadcast=kind==='broadcast'
+            const name=row.querySelector('[aria-label="Source name"]')
+            if(file&&!name.value)name.value='Local guide '+(Number(row.querySelector('[name=row]').value)+1)
+            for(const [selector,visible] of [['.filePath',file],['.timing',kind==='web'],['.feedUrl',kind==='web'],['.externalName',!broadcast],['td:nth-child(4) details',!broadcast]]){
+              const group=row.querySelector(selector)
+              group.hidden=!visible
+              for(const input of group.querySelectorAll('input'))input.disabled=!visible
+            }
+            row.querySelector('.automatic').hidden=!broadcast
+            row.querySelector('.filePath input').required=file
+            const summary=row.querySelector('.sourceEditor summary')
+            summary.textContent=broadcast?'Broadcast':(file?'File or folder':'Web or upload')+' · '+row.dataset.mapping
+          }
+          function setup(row){
+            row.dataset.mapping=row.querySelector('.sourceEditor summary').textContent.split(' · ').pop()
+            inputType(row)
+          }
+          for(const row of rows.children)setup(row)
+          edit.addEventListener('change',e=>{
+            if(e.target.matches('.inputKind'))inputType(e.target.closest('tr'))
+            refresh()
+          })
+          edit.addEventListener('input',e=>{
+            if(e.target.closest('#safeRows')||e.target.name==='cfg_location'){
+              for(const row of rows.children)if(row.contains(e.target)||e.target.name==='cfg_location')row.dataset.saved='0'
+              refresh()
+            }
+          })
           function refresh(){
             const count=rows.children.length
-            document.getElementById('restoreBroadcast').hidden=count>=64||!!rows.querySelector('[name=broadcastMethod]')
             rows.closest('section').querySelector('h2').lastChild.textContent='Sources · '+count
-            document.getElementById('safeAdd').disabled=document.getElementById('addLocal').disabled=count>=64
-            const local=Array.from(rows.querySelectorAll('.inputKind')).filter(el=>el.value==='file')
-            document.getElementById('watchOption').hidden=!local.length
-            document.getElementById('directOption').hidden=!(count===1&&local.length===1&&!outputs.children.length)
-            edit.querySelector('[name=scheduleImportEnabled]').disabled=local.length>0&&edit.querySelector('[name="guide.watch"]').checked
+            document.getElementById('safeAdd').disabled=count>=64
+            let local=0,broadcasts=0
             for(const [i,row] of Array.from(rows.children).entries()){
+              const enabled=row.querySelector('.enabled').value==='1',kind=row.querySelector('.inputKind').value
+              if(enabled&&kind==='file')local++
+              const name=row.querySelector('[aria-label="Source name"]').value
+              row.querySelector('.sourceLabel').textContent=kind==='broadcast'?'EPG from Broadcast'+(++broadcasts===1?'':' #'+broadcasts):name.toLowerCase()==='xmltv.net'?'XMLTV.net':name||'New source'
               row.querySelector('.position').textContent=i+1
               row.querySelector('[data-do=up]').disabled=i===0
               row.querySelector('[data-do=down]').disabled=i===count-1
+              row.classList.toggle('inactive',!enabled)
+              const toggle=row.querySelector('[data-do=toggle]'),run=row.querySelector('[data-do=run]')
+              toggle.title=enabled?'Disable':'Enable'
+              toggle.setAttribute('aria-label',toggle.title)
+              toggle.firstElementChild.src='/images/'+(enabled?'tick':'stop')+'.png'
+              run.disabled=!enabled||row.dataset.saved!=='1'
+              run.title=!enabled?'Source disabled':run.disabled?'Save configuration before running':'Run Now'
             }
+            document.getElementById('watchOption').hidden=!local
+            document.getElementById('directOption').hidden=!(count===1&&local===1&&!outputs.children.length)
+            edit.querySelector('[name=scheduleImportEnabled]').disabled=local>0&&edit.querySelector('[name="guide.watch"]').checked
           }
-          document.getElementById('restoreBroadcast').onclick=()=>{
-            const row=document.getElementById('broadcastTemplate').content.firstElementChild.cloneNode(true)
-            for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
-            row.querySelector('[name=row]').value=index++
-            rows.append(row);refresh()
-          }
-          document.getElementById('addLocal').onclick=()=>addSource('file')
-          document.getElementById('safeAdd').onclick=()=>addSource('web')
-          function addSource(kind){
+          document.getElementById('safeAdd').onclick=()=>{
             const row=template.content.firstElementChild.cloneNode(true)
             for(const el of row.querySelectorAll('[name]'))el.name=el.name.replace('INDEX',index)
             row.querySelector('[name=row]').value=index++
             row.querySelector('details').open=true
-            row.querySelector('.inputKind').value=kind
-            if(kind==='file'){
-              const name='Local guide '+(index)
-              row.querySelector('[aria-label="Source name"]').value=name
-              row.querySelector('.sourceLabel').textContent=name
-            }
-            rows.append(row);inputType(row.querySelector('.inputKind'));refresh();row.querySelector('input[type=text]').focus()
-          }
-          rows.oninput=e=>{
-            if(e.target.getAttribute('aria-label')==='Source name' && !e.target.closest('details').parentElement.closest('details'))
-              e.target.closest('tr').querySelector('.sourceLabel').textContent=e.target.value||'New source'
+            rows.append(row);setup(row);refresh();row.querySelector('.inputKind').focus()
           }
           rows.onclick=e=>{
-            const op=e.target.dataset.do,row=e.target.closest('tr')
+            const op=e.target.closest('[data-do]')?.dataset.do,row=e.target.closest('tr')
             if(op==='up')rows.insertBefore(row,row.previousElementSibling)
             if(op==='down')rows.insertBefore(row.nextElementSibling,row)
             if(op==='remove')row.remove()
+            if(op==='toggle'){
+              const flag=row.querySelector('.enabled')
+              flag.value=flag.value==='1'?'0':'1'
+              row.dataset.saved='0'
+            }
+            if(op==='run'){
+              const form=document.getElementById('sourceRun')
+              form.elements.namedItem('source').value=row.dataset.source
+              if(row.dataset.operation==='preview'){
+                location.assign(form.action+'?source='+encodeURIComponent(row.dataset.source))
+              }else{
+                form.action+='?action='+row.dataset.operation
+                form.requestSubmit()
+              }
+            }
             if(op)refresh()
           }
           refresh()

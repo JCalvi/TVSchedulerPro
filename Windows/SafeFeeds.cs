@@ -137,6 +137,7 @@ sealed partial class Classic
 
     static string FeedCache(string directory,string location,string name,string address)
     {
+        if(BroadcastFeed(name))name=BroadcastName; // One physical scan, multiple merge passes.
         string hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(location+"\0"+name+"\0"+address)));
         return Path.Combine(directory,"SafeXMLTV-cache",hash+".xml");
     }
@@ -352,7 +353,7 @@ sealed partial class Classic
                 <p>These listings stay separate from the live guide and Auto-Add. Broadcast matches use TVSP service IDs. Save external channel mappings before changing sources.</p>
                 """);
             if(local!="" && attempts>0)html.Append($"<p>Local XMLTV file · {H(local)}</p>");
-            else if(attempts==0)html.Append("<p>Source disabled. Set attempts above zero in EPG Sources to enable it.</p>");
+            else if(attempts==0)html.Append("<p>Source disabled. Enable it in EPG Sources and save.</p>");
             else
             {
                 if(broadcast)html.Append(Form("scan")).Append(Button("Scan broadcast guide"));
