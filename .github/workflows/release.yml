@@ -44,7 +44,11 @@ jobs:
               jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id')
             gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
           done
-          unzip -p TVSchedulerPro-Setup-x64.zip TVSchedulerPro-Setup-x64.exe > TVSchedulerPro-Setup-x64.exe
+          python - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('TVSchedulerPro-Setup-x64.zip') as z:
+              z.extract('TVSchedulerPro-Setup-x64.exe')
+          PY
       - name: Require explicit Defender results for installer and archive
         id: scan
         shell: pwsh
