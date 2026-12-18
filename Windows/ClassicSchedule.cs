@@ -7,7 +7,6 @@ sealed partial class Classic
     static string Radio(string field,object value,string text,bool check)=>
         $"<label><input type='radio' name='{field}' value='{H(value)}' {(check?"checked":"")}>{H(text)}</label><br>";
     static string Row(params string[] values)=>"<tr>"+string.Concat(values.Select(v=>$"<td class='itemdata'>{v}</td>"))+"</tr>";
-    static string HeadingRow(params string[] values)=>Row(values).Replace("itemdata","itemheading");
     static string When(DateTimeOffset time)=>time.LocalDateTime.ToString("hh:mm tt",CultureInfo.InvariantCulture);
     static bool Running(Job j)=>j.Status is "Starting" or "Recording";
     internal static string ScheduleStatus(Job job)=>

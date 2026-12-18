@@ -46,8 +46,7 @@ CTSMemSinkPin::CTSMemSinkPin(CTSMemSinkFilter *pDump,
                   phr,                       // Return code
                   L"Input"),                 // Pin name
     m_pReceiveLock(pReceiveLock),
-    m_pDump(pDump),
-    m_tLast(0)
+    m_pDump(pDump)
 {
 }
 
@@ -100,11 +99,6 @@ STDMETHODIMP CTSMemSinkPin::Receive(IMediaSample *pSample)
 
     PBYTE pbData;
 
-    REFERENCE_TIME tStart, tStop;
-    pSample->GetTime(&tStart, &tStop);
-
-    m_tLast = tStart;
-
     // Copy the data to the file
 
     HRESULT hr = pSample->GetPointer(&pbData);
@@ -137,7 +131,6 @@ STDMETHODIMP CTSMemSinkPin::NewSegment(REFERENCE_TIME tStart,
                                        REFERENCE_TIME tStop,
                                        double dRate)
 {
-    m_tLast = 0;
     return S_OK;
 
 } // NewSegment
@@ -211,8 +204,6 @@ HRESULT CTSMemSinkFilter::OpenLogFile(char *logFile)
 		StringCchCat(logPath, MAX_PATH, TVSP_LOG_PATH);
 		SHCreateDirectoryEx(NULL, logPath, NULL);
 	}
-
-	SHCreateDirectoryEx(NULL, logPath, NULL);
 
     SYSTEMTIME st;
     GetLocalTime(&st);

@@ -99,7 +99,7 @@ private:
     // Overridden to say what interfaces we support where
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void ** ppv);
 
-    // Open and close the file as necessary
+    HRESULT EnsureMappingLocked();
     STDMETHODIMP Run(REFERENCE_TIME tStart);
     STDMETHODIMP Pause();
     STDMETHODIMP Stop();

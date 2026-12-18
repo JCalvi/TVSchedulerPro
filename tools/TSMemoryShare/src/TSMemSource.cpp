@@ -373,10 +373,9 @@ STDMETHODIMP CTSMemSourceFilter::Stop()
     return hr;
 }
 
-STDMETHODIMP CTSMemSourceFilter::Pause()
+// Both transitions hold m_Lock until the base filter changes state.
+HRESULT CTSMemSourceFilter::EnsureMappingLocked()
 {
-	CAutoLock cAutoLockShared(&m_Lock);
-
 	if(isOpen() == FALSE)
 	{
 		char convertedShareName[MAX_PATH];
@@ -404,49 +403,24 @@ STDMETHODIMP CTSMemSourceFilter::Pause()
 		LogString("Shared memory already open\r\n");
 	}
 
-	LogString("Filter Paused\r\n");
+    return S_OK;
+}
 
+STDMETHODIMP CTSMemSourceFilter::Pause()
+{
+    CAutoLock lock(&m_Lock);
+    HRESULT hr = EnsureMappingLocked();
+    if (FAILED(hr)) return hr;
+    LogString("Filter Paused\r\n");
     return CSource::Pause();
 }
 
-//
-// Run
-//
-// Overridden to open the dump file
-//
 STDMETHODIMP CTSMemSourceFilter::Run(REFERENCE_TIME tStart)
 {
-	CAutoLock cAutoLockShared(&m_Lock);
-
-	if(isOpen() == FALSE)
-	{
-		char convertedShareName[MAX_PATH];
-		if(!WideCharToMultiByte(CP_ACP, 0, m_pShareName, -1, convertedShareName, MAX_PATH, 0, 0))
-		{
-			LogString("Shared memory name not valid.\r\n");
-			return HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
-		}
-
-		LogString("Opening shared memory (%s)\r\n", convertedShareName);
-
-		int openResult = openSharedMemory(convertedShareName);
-
-		if(openResult != 0)
-		{
-			LogString("Could not open shared memory.\r\n");
-			captureMessage("ERROR:Buffer unable to open tuner mapping\r\n");
-            return E_FAIL;
-        }
-        InterlockedExchange(&stopping,0);
-        InterlockedExchange(&dataFlowing,TRUE);
-	}
-	else
-	{
-		LogString("Shared memory already open\r\n");
-	}
-
-	LogString("Filter Running\r\n");
-
+    CAutoLock lock(&m_Lock);
+    HRESULT hr = EnsureMappingLocked();
+    if (FAILED(hr)) return hr;
+    LogString("Filter Running\r\n");
     return CSource::Run(tStart);
 }
 
@@ -554,8 +528,6 @@ HRESULT CTSMemSourceFilter::OpenLogFile(char *logFile)
 		StringCchCat(logPath, MAX_PATH, TVSP_LOG_PATH);
 		SHCreateDirectoryEx(NULL, logPath, NULL);
 	}
-
-	SHCreateDirectoryEx(NULL, logPath, NULL);
 
     SYSTEMTIME st;
     GetLocalTime(&st);

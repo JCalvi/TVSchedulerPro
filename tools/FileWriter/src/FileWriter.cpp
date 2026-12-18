@@ -169,8 +169,7 @@ CDumpInputPin::CDumpInputPin(CDump *pDump,
                   phr,                       // Return code
                   L"Input"),                 // Pin name
     m_pReceiveLock(pReceiveLock),
-    m_pDump(pDump),
-    m_tLast(0)
+    m_pDump(pDump)
 {
 }
 
@@ -231,11 +230,6 @@ STDMETHODIMP CDumpInputPin::Receive(IMediaSample *pSample)
         return NOERROR;
     }
 
-    REFERENCE_TIME tStart, tStop;
-    pSample->GetTime(&tStart, &tStop);
-
-    m_tLast = tStart;
-
     // Copy the data to the file
 
     HRESULT hr = pSample->GetPointer(&pbData);
@@ -269,7 +263,6 @@ STDMETHODIMP CDumpInputPin::NewSegment(REFERENCE_TIME tStart,
                                        REFERENCE_TIME tStop,
                                        double dRate)
 {
-    m_tLast = 0;
     return S_OK;
 
 } // NewSegment
