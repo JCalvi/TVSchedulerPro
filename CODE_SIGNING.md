@@ -29,6 +29,8 @@ Get-FileHash .\TVSchedulerPro-Setup-x64.exe -Algorithm SHA256
 Get-FileHash .\TVSchedulerPro-win-x64.zip -Algorithm SHA256
 ```
 
+If antivirus software flags a package, leave it quarantined. Record the release tag, detection name and security intelligence version. Do not post personal paths or logs containing credentials. Report the detection to the maintainer and the antivirus vendor for review. [Microsoft Security Intelligence accepts file submissions](https://www.microsoft.com/en-us/wdsi/filesubmission).
+
 A match checks the download against the published file. It does not establish the publisher's identity. If the hash differs, do not run the file. Report the release tag and filename through [GitHub Issues](https://github.com/JCalvi/TVSchedulerPro/issues) without attaching credentials or private recordings.
 
 [Privacy policy](PRIVACY.md) · [Licence and component notices](NOTICE.md) · [SignPath Foundation terms](https://signpath.org/terms)

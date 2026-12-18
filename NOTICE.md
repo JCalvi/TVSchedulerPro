@@ -15,7 +15,7 @@ See the repository README for prerequisites. Run `Windows\build.ps1` to build th
 ## Components and data
 
 - The Windows application uses .NET Native AOT, Windows Services hosting and ProtectedData. See the [.NET runtime notices](https://github.com/dotnet/runtime/blob/release/10.0/THIRD-PARTY-NOTICES.TXT) and the MIT licence below.
-- The DirectShow base classes in `tools/baseclasses` carry Microsoft Corporation copyright notices. Refer to the original source headers and applicable Microsoft SDK/sample terms. The TVSP licence declaration does not grant additional rights to that code.
+- The DirectShow base classes in `tools/baseclasses` share code with Microsoft's [Windows classic samples](https://github.com/microsoft/Windows-classic-samples/tree/434f6002bdf9cf9829406c3ff2b33387982d6168/Samples/Win7Samples/multimedia/directshow/baseclasses/). The MIT permission notice for that sample code is reproduced below. Preserve the original file headers. See [source comparison](https://github.com/JCalvi/TVSchedulerPro/blob/main/tools/baseclasses/PROVENANCE.md) for local differences.
 - Windows builds use the [Inno Setup](https://jrsoftware.org/isinfo.php) installer by Jordan Russell and Martijn Laan. Its own terms apply to the installer engine.
 - The Australian station list uses [ACMA broadcast transmitter data](https://www.acma.gov.au/list-transmitters-licence-broadcast), adapted for TVSP tuning. Station updates may change independently of the program version. Programme guide feeds, station logos and recordings remain subject to their respective rights.
 - The [Kodi PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is distributed separately. See its repository for its own notices and dependencies.
@@ -45,3 +45,27 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Microsoft Windows classic samples licence for common DirectShow code
+
+The MIT License (MIT)
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ THE SOFTWARE.
