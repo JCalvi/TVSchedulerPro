@@ -22,9 +22,16 @@ if (!$HelpersOnly) {
         if (Test-Path -LiteralPath $generated) { Remove-Item -LiteralPath $generated }
     }
     Copy-Item install.ps1 dist/
+    $notices = 'LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md'
+    foreach ($name in $notices) { Copy-Item "../$name" dist/ }
+    $source = 'https://github.com/JCalvi/TVSchedulerPro'
+    if ($env:GITHUB_SHA -match '^[0-9a-f]{40}$' -and $env:GITHUB_REPOSITORY) {
+        $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
+    }
+    Set-Content dist/SOURCE.txt -Encoding ASCII -Value "TV Scheduler Pro $version - GPL-3.0-or-later","Source: $source","See LICENSE and NOTICE.md for terms and build information."
     $size = (Get-Item dist/TVSchedulerPro.exe).Length
     Write-Host "Service host $size bytes (Native AOT)"
-    $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win' }
+    $extra = Get-ChildItem dist -Force | Where-Object { $_.Name -notin 'TVSchedulerPro.exe','Classic','install.ps1','win','SOURCE.txt' -and $_.Name -notin $notices }
     if ($extra) { throw "Unexpected package files. Use a clean dist directory. $extra" }
     if (!(Test-Path dist/Classic/xsl/epg-Calvi.xsl)) { throw 'Missing Calvi guide' }
     if ((Test-Path dist/Classic/xsl/epg-Horizontal.xsl) -or (Test-Path dist/Classic/xsl/epg-Vertical.xsl)) { throw 'Retired EPG layout packaged' }

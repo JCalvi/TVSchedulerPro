@@ -8,6 +8,8 @@
 AppId=TVSPWindows
 AppName={#Name}
 AppVersion={#VersionText}
+VersionInfoProductName=TV Scheduler Pro
+VersionInfoProductVersion={#VersionText}.0
 VersionInfoVersion={#VersionText}.0
 DefaultDirName={autopf}\TVSP Windows
 DisableWelcomePage=no
@@ -30,6 +32,11 @@ ChangesEnvironment=no
 [Tasks]
 Name: "startup"; Description: "Start the tray icon at sign-in for all users"; GroupDescription: "Windows tray"
 [Files]
+Source: "dist\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\CODE_SIGNING.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\SOURCE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\Classic\*"; DestDir: "{app}\Classic"; Flags: recursesubdirs ignoreversion
 Source: "dist\win\*"; DestDir: "{app}\win"; Flags: recursesubdirs ignoreversion; Excludes: "Tray.ps1"
@@ -46,7 +53,7 @@ Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized
 [Messages]
 SetupWindowTitle=Setup - {#Name} v{#VersionText}
-WelcomeLabel2=Setup will install {#Name} v{#VersionText} and its tray icon on your computer.%n%nIf you are upgrading, wait for recordings to finish before continuing. Setup will restart the recording service.
+WelcomeLabel2=Setup will install {#Name} v{#VersionText} and its tray icon.%n%nSetup starts the automatic recorder service and registers missing DirectShow filters. Wait for recordings to finish before upgrading.
 FinishedLabel={#Name} v{#VersionText} has been installed.%n%nRight-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.
 [Code]
 const

@@ -59,6 +59,17 @@ jobs:
           sha256sum "$setup" "$archive" > SHA256SUMS.txt
           printf 'Windows x64. Run %s to install or use %s for manual upgrades.\n\n[Installation and upgrade guide](%s/%s/blob/%s/Windows/README.md) · [Tested build](%s/%s/actions/runs/%s)\n' \
             "$setup" "$archive" "$GITHUB_SERVER_URL" "$GH_REPO" "$sha" "$GITHUB_SERVER_URL" "$GH_REPO" "$RUN_ID" > notes.md
+          base="$GITHUB_SERVER_URL/$GH_REPO"
+          if unzip -Z1 "$archive" | grep -Fx SOURCE.txt; then
+          cat >> notes.md <<EOF
+
+          **Unsigned Windows build** · [Code signing policy]($base/blob/$sha/CODE_SIGNING.md) · [Privacy policy]($base/blob/$sha/PRIVACY.md)
+
+          [Corresponding source ZIP]($base/archive/$sha.zip) · [GPL v3 or later]($base/blob/$sha/LICENSE) · [Component notices]($base/blob/$sha/NOTICE.md)
+          EOF
+          else
+            echo "[Code signing policy]($base/blob/main/CODE_SIGNING.md) · [Corresponding source ZIP]($base/archive/$sha.zip)" >> notes.md
+          fi
           gh release create "$tag" --target "$sha" --title "TV Scheduler Pro $version" \
             "${flags[@]}" --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
           gh release view "$tag" --json url,assets,isDraft

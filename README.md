@@ -8,6 +8,10 @@ The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectSho
 
 [**Windows x64 installer**](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) · [Manual upgrade ZIP](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-win-x64.zip) · [Release notes and SHA-256 checksums](https://github.com/JCalvi/TVSchedulerPro/releases/latest)
 
+[Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Licence and third-party notices](NOTICE.md)
+
+Current downloads are unsigned. Each successful Windows build on `main` publishes the tested installer and ZIP with SHA-256 checksums. The release tag identifies the matching source code.
+
 Test a recording on your hardware before relying on unattended operation.
 
 [Development builds](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml?query=is%3Asuccess) require GitHub sign-in. The Classic-interface artifact contains browser test screenshots.
@@ -75,7 +79,15 @@ The build output is in `Windows\dist`. The [Windows recorder workflow](.github/w
 - [Report a bug or suggest an improvement](https://github.com/JCalvi/TVSchedulerPro/issues)
 - [Build and test results](https://github.com/JCalvi/TVSchedulerPro/actions)
 
-Copyright John Calvi 2010–2027.
+## Licence
+
+TV Scheduler Pro is free software under the [GNU General Public License, version 3 or later](LICENSE) (`GPL-3.0-or-later`). This covers the project's own code, including the Windows recorder, web interface, tray and build scripts. Existing copyright and component-specific terms are preserved. See [notices and source availability](NOTICE.md).
+
+TV Scheduler Pro comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose.
+
+## Code signing policy
+
+[John Calvi](https://github.com/JCalvi) maintains the project and reviews external contributions. The [code signing policy](CODE_SIGNING.md) identifies who may approve signing and how to verify downloads. The [privacy policy](PRIVACY.md) describes local storage and network connections.
 
 ## Kodi PVR integration
 

@@ -27,6 +27,14 @@ function Invoke-SetupTest([string]$binary,[string]$step) {
     }
 }
 function Confirm-Recorder {
+    foreach ($name in 'LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md','SOURCE.txt') {
+        if ((Get-FileHash "$app\$name").Hash -ne (Get-FileHash "dist\$name").Hash) {
+            throw "Missing or changed installed notice: $name"
+        }
+    }
+    if (!(Select-String -LiteralPath "$app\SOURCE.txt" -SimpleMatch "$env:GITHUB_SHA.zip" -Quiet)) {
+        throw 'Missing source revision'
+    }
     $svc = Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'"
     if ($svc.Description -ne 'Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi.') { throw 'Incorrect TVSPWindows description' }
     if ((Get-Service TVSPWindows).Status -ne 'Running') { throw 'Service did not start' }
