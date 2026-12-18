@@ -73,6 +73,28 @@ sealed partial class Classic
 }
 static class Mail
 {
+    internal static string ServerVersion => typeof(Mail).Assembly.GetName().Version!.ToString(3);
+    internal static string Subject(string key)=>key=="serverstarted"
+        ? $"TV Scheduler Pro Windows {ServerVersion} - Server Started on {Environment.MachineName}"
+        : "TV Scheduler Pro - "+key;
+
+    internal static string StartupReport(State state,DateTimeOffset started)
+    {
+        var schedule=Listings.ImportTime(state) is TimeSpan time
+            ? $"Daily at {time:hh\\:mm}" : state.On("guide.watch")?"Watching local files":"Daily updates disabled";
+        return $"""
+            TV Scheduler Pro Windows started on {Environment.MachineName}.
+
+            Server version   {ServerVersion}
+            Started          {started:ddd d MMM yyyy HH:mm:ss} (UTC{started:zzz})
+            Service          TVSPWindows
+
+            Configured tuners   {state.Tuners.Count}
+            TV channels         {state.Channels.Count}
+            EPG updates         {schedule}
+            """;
+    }
+
     internal static async Task Send(State s,string subject,string body)
     {
         if(s.Get("email.server.address")=="") throw new InvalidDataException("Enter the SMTP server first.");
@@ -82,7 +104,7 @@ static class Mail
             if(!client.EnableSsl) throw new InvalidDataException("SMTP authentication requires STARTTLS.");
             client.Credentials=new NetworkCredential(s.Get("email.auth.user"),State.Reveal(s.Get("email.auth.password")));
         }
-        using var message=new MailMessage(s.Get("email.from"),s.Get("email.to").Replace(';',','),"TV Scheduler Pro - "+subject,body);
+        using var message=new MailMessage(s.Get("email.from"),s.Get("email.to").Replace(';',','),Subject(subject),body);
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await client.SendMailAsync(message,timeout.Token);
     }

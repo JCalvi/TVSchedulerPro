@@ -209,6 +209,11 @@ static class Tests
         Check(!Listings.ImportDue(dueSlot,dueSlot,dueSlot,dueSlot.AddMinutes(5)) &&
             Listings.ImportDue(dueSlot.AddMinutes(5),dueSlot,dueSlot,dueSlot.AddMinutes(5)),"EPG retry delay");
         var imports=state.SetOptions(("guide.enabled","1"),("guide.source.schedule","1:08:30"),("schedule.wake.system","60"));
+        var startupEmail=Mail.StartupReport(imports,morning);
+        Check(Mail.Subject("serverstarted").Contains("TV Scheduler Pro Windows "+Mail.ServerVersion) &&
+            Mail.Subject("serverstarted").Contains(Environment.MachineName) &&
+            startupEmail.Contains("08:00:00") && startupEmail.Contains("Daily at 08:30") &&
+            startupEmail.Contains(Mail.ServerVersion) && Mail.Subject("EPG Update Report")=="TV Scheduler Pro - EPG Update Report","startup email details");
         Check(WakeTimer.NextWake(imports,morning)==morning.AddMinutes(29),"scheduled XMLTV wake");
         Check(WakeTimer.NextWake(imports,morning.AddHours(1))==morning.AddDays(1).AddMinutes(29),"next day XMLTV wake");
         Check(WakeTimer.NextWake(imports.SetOptions(("schedule.wake.system","0")),morning)==null,"zero disables wake");
