@@ -49,17 +49,31 @@ static class Acma
     }
     static (Uri Url,string Date) Discover(string html)
     {
-        var link=Regex.Match(html,"href\\s*=\\s*['\"]([^'\"<>]*BroadcastTransmitterExcel[^'\"<>]*?\\.zip(?:\\?[^'\"<>]*)?)['\"]",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(2));
-        if(!link.Success || !Uri.TryCreate(new Uri(Page),System.Net.WebUtility.HtmlDecode(link.Groups[1].Value),out var url)
-            || url.Scheme!="https" || url.Host!="www.acma.gov.au" || !url.IsDefaultPort || url.UserInfo!="")
-            throw new InvalidDataException("ACMA Excel link unavailable.");
-        var month=Regex.Match(url.AbsolutePath,@"/(20\d\d-[01]\d)/");
-        var dates=Regex.Matches(html[..link.Index],@"\b\d{1,2} [A-Za-z]{3,9} 20\d\d\b");
-        foreach(Match m in dates.Reverse())
-            if(DateOnly.TryParseExact(m.Value,"d MMMM yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)
-                && (!month.Success || month.Groups[1].Value==day.ToString("yyyy-MM",CultureInfo.InvariantCulture)))
-                return (url,day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
-        throw new InvalidDataException("ACMA publication date unavailable.");
+        var timeout=TimeSpan.FromSeconds(2);
+        string Text(string input)=>Regex.Replace(System.Net.WebUtility.HtmlDecode(
+            Regex.Replace(input,@"<[^>]+>"," ",RegexOptions.None,timeout)),@"\s+"," ",RegexOptions.None,timeout).Trim();
+        html=System.Net.WebUtility.HtmlDecode(html.Replace(@"\/","/").Replace(@"\u002F","/",StringComparison.OrdinalIgnoreCase));
+        var matches=Regex.Matches(html,@"(?:https?://[^/""'<>\s]+)?/sites/default/files/[^""'<>\s?#]+?\.zip(?:\?[^""'<>\s]*)?",RegexOptions.IgnoreCase,timeout);
+        bool excel=false;
+        foreach(Match link in matches)
+        {
+            if(!Uri.TryCreate(new Uri(Page),link.Value,out var url) || url.Scheme!="https" ||
+                url.Host!="www.acma.gov.au" || !url.IsDefaultPort || url.UserInfo!="")continue;
+            var filename=Uri.UnescapeDataString(url.Segments.Last());
+            if(!Regex.IsMatch(filename,@"^broadcast[\s_-]*transmitter[s]?[\s_-]*excel.*\.zip$",RegexOptions.IgnoreCase,timeout))continue;
+            excel=true;
+            var month=Regex.Match(url.AbsolutePath,@"/(20\d\d-[01]\d)/");
+            var before=Text(html[..link.Index]);
+            var dates=Regex.Matches(before,@"\b\d{1,2} [A-Za-z]{3,9} 20\d\d\b",RegexOptions.None,timeout);
+            foreach(Match m in dates.Reverse())
+                if(DateOnly.TryParseExact(m.Value,"d MMMM yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)
+                    && (!month.Success || month.Groups[1].Value==day.ToString("yyyy-MM",CultureInfo.InvariantCulture)))
+                    return (url,day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
+        }
+        if(excel)throw new InvalidDataException("ACMA publication date unavailable");
+        var title=Text(Regex.Match(html,@"<title\b[^>]*>(.*?)</title>",RegexOptions.IgnoreCase|RegexOptions.Singleline,timeout).Groups[1].Value);
+        if(title.Length>90)title=title[..90];
+        throw new InvalidDataException($"No ACMA Excel link in {html.Length} characters, {matches.Count} ZIP links, page title '{(title==""?"unavailable":title)}'");
     }
     static XElement Xml(ZipArchive book,string path)
     {
@@ -164,20 +178,29 @@ static class Acma
                 {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
             client.DefaultRequestVersion=System.Net.HttpVersion.Version20;
             client.DefaultRequestHeaders.UserAgent.ParseAdd(EdgeUserAgent());
-            client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
-            async Task<byte[]> Download(string target)
+            client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-AU,en;q=0.9");
+            async Task<byte[]> Request(string target,Version version)
             {
-                    Console.WriteLine($"ACMA requesting {target} with {client.DefaultRequestHeaders.UserAgent.Last()}");
-                    try { return await client.GetByteArrayAsync(target,ct); }
-                    catch(HttpRequestException ex) when(ex.StatusCode==null)
+                using var request=new HttpRequestMessage(HttpMethod.Get,target){Version=version};
+                request.Headers.Accept.ParseAdd(target==Page?"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8":"*/*");
+                if(target!=Page)request.Headers.Referrer=new Uri(Page);
+                using var response=await client.SendAsync(request,ct);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsByteArrayAsync(ct);
+            }
+            async Task<T> Download<T>(string target,Func<byte[],T> parse)
+            {
+                try {return parse(await Request(target,System.Net.HttpVersion.Version11));}
+                catch(Exception ex) when(!ct.IsCancellationRequested && (ex is HttpRequestException {StatusCode:null} or TaskCanceledException or InvalidDataException))
+                {
+                    Console.Error.WriteLine($"ACMA {target}: {ex.Message}. Retrying with HTTP/2.");
+                    await Task.Delay(1000,ct);
+                    try { return parse(await Request(target,System.Net.HttpVersion.Version20)); }
+                    catch(HttpRequestException) when(ex is InvalidDataException)
                     {
-                        Console.Error.WriteLine($"ACMA {target}: {ex.GetBaseException().Message}. Retrying with HTTP/1.1.");
-                        await Task.Delay(1000,ct);
-                        using var request=new HttpRequestMessage(HttpMethod.Get,target){Version=System.Net.HttpVersion.Version11};
-                        using var response=await client.SendAsync(request,ct);
-                        response.EnsureSuccessStatusCode();
-                        return await response.Content.ReadAsByteArrayAsync(ct);
+                        throw new InvalidDataException(ex.Message,ex);
                     }
+                }
             }
             string date;
             byte[] bytes;
@@ -198,7 +221,7 @@ static class Acma
             {
                 stage="Checking the ACMA publication page";
                 Uri url;
-                try {(url,date)=Discover(Encoding.UTF8.GetString(await Download(Page)));}
+                try {(url,date)=await Download(Page,body=>Discover(Encoding.UTF8.GetString(body)));}
                 catch(Exception ex) when(!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or InvalidDataException)
                 {
                     if(string.CompareOrdinal(Version(current),"2026-10-15")>=0)throw;
@@ -209,7 +232,7 @@ static class Acma
                 }
                 if(string.CompareOrdinal(date,Version(current))<=0)return "The frequency list is up to date. "+Description(current);
                 stage=note==""?"Downloading the ACMA ZIP":"Checking the ACMA page and downloading the October 2026 ZIP";
-                bytes=await Download(url.AbsoluteUri);
+                bytes=await Download(url.AbsoluteUri,body=>body);
             }
             stage="Validating the ACMA DTV workbook";
             var text=Generate(seed,date,Rows(bytes));
@@ -232,7 +255,7 @@ static class Acma
             string detail=ex switch {
                 HttpRequestException http=>http.StatusCode?.ToString()??http.HttpRequestError.ToString(),
                 OperationCanceledException=>"request timed out",
-                InvalidDataException=>ex.Message,
+                InvalidDataException=>ex.Message.TrimEnd('.'),
                 _=>ex.GetType().Name
             };
             throw new InvalidDataException($"{stage} failed ({detail}). Existing frequencies retained.",ex);
@@ -269,6 +292,13 @@ static class Acma
         probe.Headers.UserAgent.ParseAdd(EdgeUserAgent());
         if(probe.Headers.UserAgent.Last().Product?.Name!="Edg")throw new InvalidDataException("ACMA user agent test failed.");
         var sample=Discover("15 October 2026 <a href='/sites/default/files/2026-10/BroadcastTransmitterExcel.zip'>");
+        var alternate=Discover("""
+            <time>15&nbsp;October <b>2026</b></time>
+            <a href="/sites/default/files/2026-10/BroadcastTransmitterAccess.zip"></a>
+            <a data-url="https:\/\/www.acma.gov.au\/sites\/default\/files\/2026-10\/Broadcast%20Transmitter%20Excel_1.zip?download=1"></a>
+            """);
+        if(alternate.Date!=sample.Date || alternate.Url.Host!="www.acma.gov.au" || alternate.Url.Query!="?download=1")
+            throw new InvalidDataException("ACMA alternate link test failed.");
         var clean=Parse(Generate(seed,sample.Date,[("Melbourne","Nine",191625),("Sydney","Test",200000),("Melbourne","Nine",191625)]).Split('\n'));
         if(!Valid(seed) || Version(seed)=="" || !Description(clean).Contains("15 October 2026") || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
             clean.ContainsKey("station.0.0.1.freq") || clean["country.1"]!=seed["country.1"] || Valid(clean))
