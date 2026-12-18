@@ -376,21 +376,42 @@
   let refreshLogos=()=>{}
   if(logoView && !login && !popup && find('meta[name=channel-logos]')){
     const key='tvsp-logos-'+logoView
-    const label=document.createElement('label')
-    label.className='logoToggle'
-    const check=document.createElement('input')
-    check.type='checkbox'
-    try{check.checked=localStorage.getItem(key)==='1'}catch{}
-    label.append(check,'Show logos')
-    if(guide){
-      const back=find('.pageBack')
-      const bar=document.createElement('div')
-      bar.className='guideLogoBar'
-      back.before(bar)
-      bar.append(back,label)
+    let enabled=false
+    try{enabled=localStorage.getItem(key)==='1'}catch{}
+    function setLogos(value){
+      enabled=value
+      try{localStorage.setItem(key,enabled?'1':'0')}catch{}
+      refreshLogos()
+    }
+    const tools=find('.pageHeading .flex')||find('.pageHeading')
+    if(logoView==='channels'){
+      const button=document.createElement('button')
+      button.type='button'
+      button.className='tool channelLogoButton'
+      button.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 3 3 5-6 5 6"/></svg><span></span>'
+      function sync(){
+        button.classList.toggle('primary',enabled)
+        button.setAttribute('aria-pressed',String(enabled))
+        button.lastElementChild.textContent=enabled?'Hide Logos':'Show Logos'
+      }
+      button.onclick=()=>{setLogos(!enabled);sync()}
+      sync()
+      tools?.prepend(button)
     }else{
-      const tools=find('.pageHeading .flex')||find('.pageHeading')
-      tools?.append(label)
+      const label=document.createElement('label')
+      label.className='logoToggle'
+      const check=document.createElement('input')
+      check.type='checkbox'
+      check.checked=enabled
+      check.onchange=()=>setLogos(check.checked)
+      label.append(check,'Show logos')
+      if(guide){
+        const back=find('.pageBack')
+        const bar=document.createElement('div')
+        bar.className='guideLogoBar'
+        back.before(bar)
+        bar.append(back,label)
+      }else tools?.append(label)
     }
     const selector={
       guide:'#mainTable .epgTable:nth-child(2) th:not(:first-child)',
@@ -413,22 +434,18 @@
         img.src='/servlet/ChannelLogo?channel='+encodeURIComponent(name)
       }
       img.onload=()=>{
-        if(check.checked && cell.isConnected)cell.prepend(img)
+        if(enabled && cell.isConnected)cell.prepend(img)
       }
       if(img.complete && img.naturalWidth)img.onload()
     }
     refreshLogos=()=>{
       document.querySelectorAll('img.channelBadge').forEach(img=>img.remove())
-      if(!check.checked)return
+      if(!enabled)return
       for(const cell of document.querySelectorAll(selector)){
         // Calvi emits each word of a channel name in its own dnline.
         const name=guide?Array.from(cell.querySelectorAll('dnline'),n=>n.textContent).join(' '):cell.textContent
         draw(cell,name.trim())
       }
-    }
-    check.onchange=()=>{
-      try{localStorage.setItem(key,check.checked?'1':'0')}catch{}
-      refreshLogos()
     }
     refreshLogos()
   }

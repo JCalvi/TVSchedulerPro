@@ -205,7 +205,7 @@ a:hover img,button[data-play]:hover img{filter:brightness(1.12)}
 .legacy .calendarday:hover{background:var(--hover)}
 .legacy input:not([type=checkbox],[type=radio],[type=image]),.legacy select,.legacy textarea{padding:6px 8px;border-radius:6px}
 .legacy textarea{background:var(--alt);border:1px solid var(--line);color:inherit}
-.legacy input[type=submit],.signin input[type=submit],.legacy button:not([data-play]),#toolTabs button.active{background:#2459c5;color:white;font-weight:600;border-color:#2559c5}
+.legacy input[type=submit],.signin input[type=submit],.legacy button:not([data-play],.channelLogoButton),#toolTabs button.active{background:#2459c5;color:white;font-weight:600;border-color:#2559c5}
 :is(.legacy,.signin) input[type=submit]:hover{background:#1645ae}
 .legacy form[name=qsearch] table{width:min(100%,620px)}
 .legacy form[name=qsearch] select{width:100%}
@@ -725,3 +725,8 @@ body.compact img.channelBadge{width:38px;height:26px;margin-right:6px}
 .guide.compact #mainTable .epgTable:nth-child(2) th img.channelBadge{height:28px}
 body .scheduleChannel img.channelBadge{width:38px;height:26px;margin-right:6px}
 @media(min-width:901px){.scheduleChannel:has(img){display:inline-flex;align-items:center;flex-wrap:wrap;row-gap:3px}}
+
+.channelLogoButton{gap:7px;white-space:nowrap}
+.channelLogoButton span{display:block}
+.channelLogoButton span::after{content:"Show Logos";visibility:hidden;display:block;height:0;overflow:hidden}
+.modern .channelLogoButton svg{width:19px;height:19px}

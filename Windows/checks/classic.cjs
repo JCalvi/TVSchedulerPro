@@ -730,7 +730,7 @@ async function verify(){
     {
       const toggle=page.getByRole('checkbox',{name:'Show logos',exact:true})
       const views=[[epg+'04','.dataList td'],[epg+'12&scrollto=-1','#mainTable th'],
-        [epg+'now','#nowNext b'],[base+'/servlet/ChannelDataRes','.channelName']]
+        [epg+'now','#nowNext b']]
       for(const [url,selector] of views){
         await page.goto(url)
         await toggle.waitFor({timeout:5000})
@@ -745,6 +745,20 @@ async function verify(){
         assert.ok(await toggle.isChecked())
         await logo.first().waitFor({timeout:5000})
       }
+      await page.goto(base+'/servlet/ChannelDataRes')
+      const logoButton=page.locator('.pageHeading .flex > button.channelLogoButton:first-child')
+      await logoButton.waitFor({timeout:5000})
+      assert.equal(await logoButton.textContent(),'Show Logos')
+      assert.match(await logoButton.evaluate(b=>b.nextElementSibling.textContent),/Auto-Scan/i)
+      await logoButton.click()
+      await page.locator('.channelName img.channelBadge').first().waitFor({timeout:5000})
+      await page.reload()
+      assert.equal(await logoButton.textContent(),'Hide Logos')
+      assert.equal(await logoButton.getAttribute('aria-pressed'),'true')
+      assert.ok(await logoButton.evaluate(b=>b.classList.contains('primary')))
+      await logoButton.click()
+      assert.equal(await logoButton.getAttribute('aria-pressed'),'false')
+      assert.equal(await page.locator('.channelBadge').count(),0)
       await page.goto(base+'/servlet/ScheduleDataRes')
       const scheduled=page.locator('.scheduleChannel').first()
       const scheduledName=await scheduled.innerText()
