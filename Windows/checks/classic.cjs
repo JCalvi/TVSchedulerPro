@@ -745,6 +745,21 @@ async function verify(){
         assert.ok(await toggle.isChecked())
         await logo.first().waitFor({timeout:5000})
       }
+      await page.goto(base+'/servlet/ScheduleDataRes')
+      const scheduled=page.locator('.scheduleChannel').first()
+      const scheduledName=await scheduled.innerText()
+      const testImage=path.join(logoDir,scheduledName+'.png')
+      const original=fs.existsSync(testImage)?fs.readFileSync(testImage):null
+      fs.writeFileSync(testImage,logoBytes)
+      assert.equal(await toggle.isChecked(),false)
+      await toggle.check()
+      await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
+      await page.reload()
+      assert.ok(await toggle.isChecked())
+      await scheduled.locator('img.channelBadge').waitFor({timeout:5000})
+      await toggle.uncheck()
+      if(original)fs.writeFileSync(testImage,original)
+      else fs.unlinkSync(testImage)
       for(const [url] of views.reverse()){
         await page.goto(url)
         assert.ok(await toggle.isChecked())

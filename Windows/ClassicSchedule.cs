@@ -36,7 +36,7 @@ sealed partial class Classic
                 links=$"({count}) "+links;
             }
             var row=Row(links+" <b>"+H(job.Show.Title)+"</b>",$"<b>{When(job.Start)}</b><br><small>{job.Start.LocalDateTime:ddd, d MMM}</small>",
-                Minutes(job.End-job.Start)+" min",H(job.Show.Channel),Kinds[job.Repeat],ScheduleStatus(job),control);
+                Minutes(job.End-job.Start)+" min",$"<span class='scheduleChannel'>{H(job.Show.Channel)}</span>",Kinds[job.Repeat],ScheduleStatus(job),control);
             result.Append(row.Replace("<tr>",i++%2==0?"<tr class='rowHi'>":"<tr class='rowLow'>"));
         }
         return result.ToString();
@@ -75,7 +75,7 @@ sealed partial class Classic
     {
         var state=S;
         bool overlap=N("ShowOverlap")==1;
-        var body="<div class='bar pageHeading'><h1>Current Schedules</h1><div class='flex'>"+
+        var body="<div class='bar pageHeading' id='scheduleHeading'><h1>Current Schedules</h1><div class='flex'>"+
             Tool(Sch+(overlap?"":"?ShowOverlap=1"),overlap?"stop":"log",(overlap?"Hide":"Show")+" Overlaps")+
             Tool(Sch+"?action=01","addsch","Add New","primary")+"</div></div>"+
             ScheduleGroup("Pending Schedules",state.Jobs.Where(j=>j.Pending),overlap,state.Jobs.Count==0?"No Schedule Items":"")+
