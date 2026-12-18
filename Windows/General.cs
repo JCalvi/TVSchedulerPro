@@ -78,7 +78,7 @@ sealed partial class Classic
                       this.disabled=true
                       out.textContent='Checking artwork…'
                       try{
-                        const r=await fetch('/servlet/SystemDataRes?action=refreshArt',{method:'POST',headers:{'X-TVSP-Art':'1'}})
+                        const r=await fetch('/servlet/SystemDataRes?action=refreshArt',{method:'POST',headers:{'X-TVSP-Art':'1'} })
                         const result=r.ok && r.headers.get('content-type')?.startsWith('text/plain')?await r.text():'Refresh failed. Check saved folders and access.'
                         const [summary,id]=result.split('\n')
                         out.textContent=summary
