@@ -56,6 +56,13 @@ foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.e
 if (!$HelpersOnly) {
     & .\dist\TVSchedulerPro.exe --update-stations
     Check-Build
+    if (!(Select-String -Path dist/Classic/stationdata.list -Pattern '^acma\.published=' -Quiet)) {
+        Write-Warning 'ACMA fallback used. Checking availability from the build runner.'
+        try {
+            $page = Invoke-WebRequest -Uri 'https://www.acma.gov.au/list-transmitters-licence-broadcast' -TimeoutSec 20 -MaximumRedirection 0
+            Write-Host "ACMA page status $($page.StatusCode), Excel link present: $($page.Content.Contains('BroadcastTransmitterExcel'))"
+        } catch { Write-Warning ($_.Exception.GetBaseException().Message) }
+    }
     & .\dist\TVSchedulerPro.exe --self-test
     Check-Build
     & .\dist\TVSchedulerPro.exe --helper-test

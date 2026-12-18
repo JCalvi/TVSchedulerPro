@@ -135,10 +135,25 @@ static class Acma
             var current=directory==null?seed:Current(directory);
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
                 {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("TVSchedulerPro/1.0");
-            var (url,date)=Discover(await client.GetStringAsync(Page,ct));
+            client.DefaultRequestVersion=System.Net.HttpVersion.Version20;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TVSchedulerPro/1.0 (+https://github.com/JCalvi/TVSchedulerPro)");
+            client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
+            async Task<byte[]> Download(string target)
+            {
+                    try { return await client.GetByteArrayAsync(target,ct); }
+                    catch(HttpRequestException ex) when(ex.StatusCode==null)
+                    {
+                        Console.Error.WriteLine($"ACMA {target}: {ex.GetBaseException().Message}. Retrying with HTTP/1.1.");
+                        await Task.Delay(1000,ct);
+                        using var request=new HttpRequestMessage(HttpMethod.Get,target){Version=System.Net.HttpVersion.Version11};
+                        using var response=await client.SendAsync(request,ct);
+                        response.EnsureSuccessStatusCode();
+                        return await response.Content.ReadAsByteArrayAsync(ct);
+                    }
+            }
+            var (url,date)=Discover(Encoding.UTF8.GetString(await Download(Page)));
             if(string.CompareOrdinal(date,Version(current))<=0)return "The frequency list is up to date. "+Description(current);
-            var text=Generate(seed,date,Rows(await client.GetByteArrayAsync(url,ct)));
+            var text=Generate(seed,date,Rows(await Download(url.AbsoluteUri)));
             var next=Parse(text.Split('\n'));
             if(!Valid(next))throw new InvalidDataException("Incomplete ACMA frequency list.");
             var path=directory==null?Bundle:Path.Combine(directory,"stationdata.list");

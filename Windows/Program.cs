@@ -14,7 +14,7 @@ if(args is ["--tray"] or ["--tray","--startup"]) { Environment.ExitCode=Tray.Run
 if(args is ["--update-stations"])
 {
     try {Console.WriteLine(await Acma.Refresh(null,CancellationToken.None));}
-    catch(Exception ex){Console.WriteLine($"ACMA unavailable, retaining bundled list: {ex.Message}");}
+    catch(Exception ex){Console.WriteLine($"ACMA unavailable, retaining bundled list: {ex.GetBaseException().Message}");}
     return;
 }
 if(args.Contains("--self-test")) { Acma.Verify(); Tests.Run(); Classic.Verify(); return; }
