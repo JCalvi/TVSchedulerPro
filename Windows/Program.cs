@@ -288,7 +288,9 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
     }
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        Mail.Notify(store.Current,"serverstarted","Windows scheduler started.");
+        var startup=store.Current;
+        if(startup.On("email.send.serverstarted"))
+            Mail.Notify(startup,"serverstarted",Mail.StartupReport(startup,DateTimeOffset.Now));
         using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {

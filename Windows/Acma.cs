@@ -157,6 +157,27 @@ static class Acma
     internal static void Verify()
     {
         var seed=Read(Bundle);
+        using var package=new MemoryStream();
+        using(var outer=new ZipArchive(package,ZipArchiveMode.Create,true))
+        using(var excel=new ZipArchive(outer.CreateEntry("BroadcastTransmitterExcel.xlsx").Open(),ZipArchiveMode.Create))
+        {
+            void Add(string name,string content)
+            {
+                using var writer=new StreamWriter(excel.CreateEntry("xl/"+name).Open());
+                writer.Write(content);
+            }
+            const string ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            Add("workbook.xml",$"<workbook xmlns='{ns}' xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='DTV' r:id='rId5'/></sheets></workbook>");
+            Add("_rels/workbook.xml.rels","<Relationships><Relationship Id='rId5' Target='worksheets/sheet5.xml'/></Relationships>");
+            Add("sharedStrings.xml",$"<sst xmlns='{ns}'><si><t>Area Served</t></si><si><t>Callsign</t></si><si><t>Frequency(MHz)</t></si><si><t>Melbourne</t></si><si><t>GTV8</t></si></sst>");
+            Add("worksheets/sheet5.xml",$"""
+                <worksheet xmlns="{ns}"><sheetData>
+                <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>
+                <row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" t="s"><v>4</v></c><c r="C2"><v>191.625</v></c></row>
+                </sheetData></worksheet>
+                """);
+        }
+        if(Rows(package.ToArray()).Single()!=("Melbourne","GTV8",191625))throw new InvalidDataException("ACMA workbook test failed.");
         var sample=Discover("15 October 2026 <a href='/sites/default/files/2026-10/BroadcastTransmitterExcel.zip'>");
         var clean=Parse(Generate(seed,sample.Date,[("Melbourne","Nine",191625),("Sydney","Test",200000),("Melbourne","Nine",191625)]).Split('\n'));
         if(!Valid(seed) || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
