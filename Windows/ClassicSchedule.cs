@@ -10,6 +10,10 @@ sealed partial class Classic
     static string HeadingRow(params string[] values)=>Row(values).Replace("itemdata","itemheading");
     static string When(DateTimeOffset time)=>time.LocalDateTime.ToString("hh:mm tt",CultureInfo.InvariantCulture);
     static bool Running(Job j)=>j.Status is "Starting" or "Recording";
+    internal static string ScheduleStatus(Job job)=>
+        job.Status=="Waiting" && job.RetryAt is {} retry
+        ? $"<span class='tag Failed' title='{H(job.Error)}'>Retry at {When(retry)}</span>"
+        : $"<span class='tag {H(job.Status)}'>{H(job.Status)}</span>";
     string Rows(IEnumerable<Job> items,bool overlaps)
     {
         var result=new StringBuilder();
@@ -32,7 +36,7 @@ sealed partial class Classic
                 links=$"({count}) "+links;
             }
             var row=Row(links+" <b>"+H(job.Show.Title)+"</b>",$"<b>{When(job.Start)}</b><br><small>{job.Start.LocalDateTime:ddd, d MMM}</small>",
-                Minutes(job.End-job.Start)+" min",H(job.Show.Channel),Kinds[job.Repeat],$"<span class='tag {H(job.Status)}'>{H(job.Status)}</span>",control);
+                Minutes(job.End-job.Start)+" min",H(job.Show.Channel),Kinds[job.Repeat],ScheduleStatus(job),control);
             result.Append(row.Replace("<tr>",i++%2==0?"<tr class='rowHi'>":"<tr class='rowLow'>"));
         }
         return result.ToString();
@@ -174,7 +178,7 @@ sealed partial class Classic
             "06"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending && !Running(j)?j with {Status="Skipped"}:j)),
             "09"=>Change(Sch,()=>store.Set(job.Id,j=>j with {Status="Cancelled"})),
             "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
-                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",H(job.Status))+Row("File",H(job.File))+Row("Error",H(job.Error))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(CaptureHistory.Lines(job.Id))+"<pre>"+H(string.Join("\n",CaptureHistory.Lines(job.Id).TakeLast(300)))+"</pre>"))),
+                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",ScheduleStatus(job))+Row("File",H(job.File))+Row("Error",H(job.Error))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(CaptureHistory.Lines(job.Id))+"<pre>"+H(string.Join("\n",CaptureHistory.Lines(job.Id).TakeLast(300)))+"</pre>"))),
             "15" or "16"=>Results.File(CaptureHistory.Zip(job),"application/zip","TVSP-"+job.Id+".zip"),
             _=>Html(ScheduleList())
         };

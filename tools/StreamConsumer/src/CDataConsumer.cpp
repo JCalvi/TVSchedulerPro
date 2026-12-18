@@ -886,6 +886,39 @@ HRESULT CDataConsumer::scanStream()
 		return S_OK;
 }
 
+// Optional final argument from the Windows recorder. The recorder has
+// already verified the PAT, PMT CRC, service ID and selected media tracks
+// against this producer. Older callers retain the DirectShow scan.
+bool CDataConsumer::setVerifiedMux(const char* option)
+{
+    verifiedCount = 0;
+    if (captureType != 2 || progamPID <= 0 || progamPID > 65535 ||
+        (videoPID <= 0 && audioPID <= 0) || strncmp(option, "-pmt=", 5) != 0) return false;
+    const char* p = option + 5;
+    int count = 0, previous = -1;
+    bool videoOK = videoPID == -1, audioOK = audioPID == -1;
+    for (;;)
+    {
+        if (count == 256 || *p < '0' || *p > '9') return false;
+        int pid = 0;
+        while (*p >= '0' && *p <= '9')
+        {
+            pid = pid * 10 + (*p++ - '0');
+            if (pid >= 8191) return false;
+        }
+        if (pid <= previous || (count == 0 && pid != 0)) return false;
+        previous = pid;
+        verifiedPids[count++] = static_cast<ULONG>(pid);
+        if (pid == videoPID && pid >= 16) videoOK = true;
+        if (pid == audioPID && pid >= 16) audioOK = true;
+        if (!*p) break;
+        if (*p++ != ',') return false;
+    }
+    if (!videoOK || !audioOK || count < 8) return false;
+    verifiedCount = count;
+    return true;
+}
+
 HRESULT CDataConsumer::runGraph(int *result)
 {
     HRESULT hr = S_OK;
@@ -910,7 +943,7 @@ HRESULT CDataConsumer::runGraph(int *result)
 	}
 
 	// only do a stream scan if we are not full ts capture
-	if(captureType != 0)
+	if(captureType != 0 && !verifiedCount)
 	{
 		// do a stream scan
 		Sleep(2000);
@@ -929,7 +962,7 @@ HRESULT CDataConsumer::runGraph(int *result)
 	// for ts-mux get prod id and map pids
 	if(captureType == 2)
 	{
-		int prodID = findTSProg();
+		int prodID = verifiedCount ? progamPID : findTSProg();
 		if(prodID < 0)
 		{
 			log("findTSProg Failed\r\n");
@@ -944,7 +977,8 @@ HRESULT CDataConsumer::runGraph(int *result)
 		hr = mapTSMuxPids(prodID);
 		if(FAILED(hr))
 		{
-			log("mapTSMuxPids Failed (0x%x)\r\n", hr);
+			printf("ERROR:TS-Mux PID mapping failed (0x%x)\r\n", hr);
+            log("mapTSMuxPids Failed (0x%x)\r\n", hr);
 			pIMediaControl->Stop();
 			*result = -5;
 			return hr;
@@ -989,7 +1023,11 @@ HRESULT CDataConsumer::mapTSMuxPids(int progID)
 	HRESULT hr = S_OK;
 
 	ULONG pidsArray[256];
-    int numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 256);
+    int numberPIDS = verifiedCount;
+    if (verifiedCount)
+        memcpy(pidsArray, verifiedPids, verifiedCount * sizeof(ULONG));
+    else
+        numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 256);
     if (numberPIDS <= 0) return E_FAIL;
 
 	CComPtr <IPin> pTSMuxIPin;

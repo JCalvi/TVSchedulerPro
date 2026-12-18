@@ -62,6 +62,7 @@ sealed class Graph : IAsyncDisposable
     static async Task<Graph> StartCore(string name,CancellationToken ct,bool early,params object[] args)
     {
         var g=new Graph(Launch(name,args));
+        string stage="before graph build",detail="";
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         try
@@ -69,6 +70,10 @@ sealed class Graph : IAsyncDisposable
             while(await g.process.StandardOutput.ReadLineAsync(timeout.Token) is string line)
             {
                 line=line.Trim();
+                if(line=="GRAPH_BUILT")stage="during graph run";
+                if(line.StartsWith("LOG:")||line.StartsWith("ERROR:")||line.StartsWith("WARNING:"))
+                    detail=(detail+" "+line).Trim();
+                if(detail.Length>500)detail=detail[^500..];
                 if(line.StartsWith("STOP_EVENT:")) g.stop=line[11..].Trim();
                 if(line.StartsWith("SHARE_NAME:")) g.Share=line[11..].Trim();
                 if(line=="GRAPH_RUNNING")g.ready.TrySetResult(true);
@@ -78,7 +83,13 @@ sealed class Graph : IAsyncDisposable
                     return g;
                 }
             }
-            throw new IOException(name+" exited during startup. Check the capture log.");
+            await g.process.WaitForExitAsync(timeout.Token);
+            throw new IOException($"{name} exited {stage} (exit {g.process.ExitCode}). {detail}".TrimEnd());
+        }
+        catch(OperationCanceledException) when(!ct.IsCancellationRequested)
+        {
+            await g.DisposeAsync();
+            throw new IOException($"{name} startup timed out {stage}. {detail}".TrimEnd());
         }
         catch { await g.DisposeAsync(); throw; }
     }
@@ -191,9 +202,9 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 await pair.Value.Producer.DisposeAsync();
             }
     }
-    static async Task<Channel> RecordingChannel(Graph producer,Channel saved,CancellationToken ct)
+    static async Task<(Channel Channel,string? Map)> RecordingChannel(Graph producer,Channel saved,CancellationToken ct)
     {
-        if(saved.Mode==0)return saved; // Full transport capture is unfiltered.
+        if(saved.Mode==0)return (saved,null); // Full transport capture is unfiltered.
         using var ring=new LiveRing(producer.Share);
         var probe=new LiveProgramme(saved,recording:true);
         var input=new byte[64*1024];
@@ -204,7 +215,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             int count=ring.Read(input);
             if(count==0){await Task.Delay(10,ct);continue;}
             probe.Filter(input.AsSpan(0,count));
-            if(probe.RecordingSelection() is {} selected)return selected;
+            if(probe.RecordingSelection() is {} selected)
+                return (selected,selected.Mode==2?probe.MuxArgument(selected):null);
         }while(Environment.TickCount64<deadline&&!producer.Exited);
         throw new IOException($"No verified PMT for {saved.Name} (service {saved.ProgramId}). Check signal and channel settings.");
     }
@@ -247,7 +259,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
         var saved=c;
-        c=await RecordingChannel(feed.Producer,saved,ct);
+        var selection=await RecordingChannel(feed.Producer,saved,ct);
+        c=selection.Channel;
         if(!store.Current.Jobs.Any(x=>x.Id==j.Id&&x.Pending&&x.End>DateTimeOffset.UtcNow))return;
         if(c!=saved)
             CaptureHistory.Write(j.Id,$"PMT override {saved.Name}: service {saved.ProgramId} -> {c.ProgramId}, video {saved.Video} -> {c.Video}, audio {saved.Audio}/{saved.AudioType} -> {c.Audio}/{c.AudioType}");
@@ -259,7 +272,10 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
             if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
             store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
-            consumer=await Graph.Start("StreamConsumer",ct,feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path);
+            CaptureHistory.Write(j.Id,$"Starting {c.Name} {c.Frequency} kHz service {c.ProgramId} video {c.Video} audio {c.Audio}/{c.AudioType} mode {c.Mode} {selection.Map} signal {feed.Producer.Signal}");
+            object[] args=[feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path];
+            if(selection.Map!=null)args=[..args,selection.Map];
+            consumer=await Graph.Start("StreamConsumer",ct,args);
         }
         catch
         {
@@ -277,7 +293,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         active.Add(j.Id,new(feed,consumer,c.Mode));
         CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
         _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"),path,feed.Tuner,c.Mode);
-        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording"} : x);
+        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording",Error=""} : x);
     }
     DateTimeOffset nextCleanup;
     async Task Tick(CancellationToken ct)

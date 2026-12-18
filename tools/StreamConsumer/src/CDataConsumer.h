@@ -49,6 +49,8 @@ private:
 	int audioTYPE;
 
 	int captureType;
+    ULONG verifiedPids[256];
+    int verifiedCount = 0;
 
 	std::string fileName;
 
@@ -97,6 +99,7 @@ public:
 	void setmemoryShareName(std::string name);
 	void setPIDs(int prog, int video, int audio, int audio_type);
 	void setCaptureType(int type);
+    bool setVerifiedMux(const char* option);
 	void setFileName(std::string name);
 
 	HRESULT buildCaptureGraph();

@@ -186,8 +186,15 @@ int _tmain(int argc, _TCHAR* argv[])
 	openLogFile("Capture-");
 
 	if(testMode == TRUE)
-	{
-		log("Running in TEST mode\r\n");
+    {
+        CDataConsumer probe;
+        probe.setPIDs(1075,512,710,2);
+        probe.setCaptureType(2);
+        if (!probe.setVerifiedMux("-pmt=0,16,17,18,19,20,128,260,512,576,710") ||
+             probe.setVerifiedMux("-pmt=0,16,17,18,19,20,260,512,710,8191") ||
+             probe.setVerifiedMux("-pmt=0,16,17,18,19,20,260,512,512,710"))
+            return -8;
+        log("Running in TEST mode\r\n");
 	}
 
 	std::string verinfo = getVersionInfo();
@@ -280,13 +287,24 @@ int _tmain(int argc, _TCHAR* argv[])
 	consumer->setPIDs(progPID, videoPID, audioPID, audioTYPE);
 	consumer->setCaptureType(captureTYPE);
 	consumer->setFileName(fileName);
+    if (!testMode && argc > 8 && captureTYPE == 2)
+    {
+        if (argc != 9 || !static_cast<CDataConsumer*>(consumer)->setVerifiedMux(argv[8]))
+        {
+            printf("ERROR:Invalid TS-Mux service map\r\n");
+            delete static_cast<CDataConsumer*>(consumer);
+            closeLogFile();
+            return -7;
+        }
+    }
 
 	HRESULT hr = S_OK;
 
 	hr = consumer->buildCaptureGraph();
 	if(FAILED(hr))
 	{
-		log("Build Capture Graph Failed (0x%x)\r\n", hr);
+		printf("ERROR:Build capture graph failed (0x%x)\r\n", hr);
+        log("Build Capture Graph Failed (0x%x)\r\n", hr);
 		logErrorMessage(hr);
 		closeLogFile();
 		delete consumer;
@@ -301,7 +319,8 @@ int _tmain(int argc, _TCHAR* argv[])
 	hr = consumer->runGraph(&runResult);
 	if(FAILED(hr))
 	{
-		log("Run Graph Failed (0x%x)\r\n", hr);
+		printf("WARNING:Run graph failed (stage %d, 0x%x)\r\n", runResult, hr);
+        log("Run Graph Failed (0x%x)\r\n", hr);
 		logErrorMessage(hr);
 		closeLogFile();
 		delete consumer;

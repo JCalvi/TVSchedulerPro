@@ -13,6 +13,14 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1,bool recording
     // Recording probes never publish packets. Only allow a legacy service alias
     // after all current PAT entries have been examined and exactly one matches.
     readonly Dictionary<int,Channel?> candidates=new();
+    readonly Dictionary<int,int[]> muxPids=new();
+    internal string MuxArgument(Channel selectedChannel)
+    {
+        if(!recording||selectedChannel.Mode!=2||RecordingSelection()!=selectedChannel||
+           !muxPids.TryGetValue(selectedChannel.ProgramId,out var pids)||pids.Length>256)
+            throw new InvalidDataException("Missing or invalid TS-Mux service map");
+        return "-pmt="+string.Join(",",pids);
+    }
     internal Channel? RecordingSelection()
     {
         if(services.ContainsKey(channel.ProgramId))return candidates.GetValueOrDefault(channel.ProgramId);
@@ -86,7 +94,7 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1,bool recording
         if(version!=patVersion||lastSection!=s[7])
         {
             services.Clear();
-            candidates.Clear();
+            candidates.Clear();muxPids.Clear();
             patSections.Clear();
             foreach(var key in tables.Keys.Where(k=>k!=0).ToArray())tables.Remove(key);
             lastSection=s[7];
@@ -175,13 +183,22 @@ sealed class LiveProgramme(Channel channel,int rejectTransport=-1,bool recording
                    (channel.Audio<=0||audio.Contains(channel.Audio));
         if(tracks!=null)
         {
-            candidates[service]=null;
+            candidates[service]=null; muxPids.Remove(service);
             if(!exact&&(!configured||!match))return;
             if(channel.Video>0&&video.Count==0||channel.Audio>0&&tracks.Count==0)return;
             int v=video.Contains(channel.Video)?channel.Video:video.FirstOrDefault(-1);
             int a=tracks.ContainsKey(channel.Audio)?channel.Audio:
                 tracks.Keys.FirstOrDefault(k=>tracks[k]==channel.AudioType,tracks.Keys.FirstOrDefault(-1));
             if(v<0&&a<0)return;
+            // Reuse this CRC-checked PMT for TS-Mux. Keep every track, a
+            // separate PCR clock, the PMT itself and the usual DVB tables.
+            if(channel.Mode==2)
+            {
+                if(pcr<8191)streams.Add(pcr);
+                streams.Add(pid);
+                streams.UnionWith([0,16,17,18,19,20]);
+                muxPids[service]=streams.Order().ToArray();
+            }
             candidates[service]=channel with {ProgramId=service,Video=v,Audio=a,AudioType=tracks.GetValueOrDefault(a,-1)};
             return;
         }

@@ -68,7 +68,7 @@ sealed partial class Classic
             var prefix=live?"Now":"Next";
             if(p==null)return $"<div data-label='{prefix}' class='muted'>No listing</div>";
             var timer=timers[p.Channel].FirstOrDefault(j=>state.SameProgramme(j.Show,p));
-            string mark=timer==null?"":$"<span class='tag {H(timer.Status)}'>{H(timer.Status)}</span>";
+            string mark=timer==null?"":ScheduleStatus(timer);
             var date=p.Start.LocalDateTime.Date==now.LocalDateTime.Date?"":p.Start.LocalDateTime.ToString("ddd d MMM ");
             var progress=live?$"<progress aria-label='Programme elapsed' max='100' value='{(int)(100*((now-p.Start)/(p.End-p.Start)))}'></progress>":"";
             return $"<div data-label='{prefix}'><a class='programme' target='popup' href='{H(Details(p))}'>{H(Name(p))}</a> {mark}<small>{date}{When(p.Start)} – {When(p.End)}</small>{progress}</div>";

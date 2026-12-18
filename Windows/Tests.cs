@@ -37,6 +37,18 @@ static class Tests
             check(Resolve(saved,data.ToArray())==(saved with {Video=512,Audio=710,AudioType=2}),
                 "recording PMT selects 9 Gem and corrects audio type in mode "+mode);
         }
+        // 9 Life (1075) is present, but another service never sends its PMT.
+        using var lifeData=new MemoryStream();
+        byte[] lifePat=Section([0,0xb0,0,0,9,0xc1,0,0,4,0x30,0xe1,2,4,0x33,0xe1,4,0,0,0,0]);
+        var lifeTable=(byte[])table.Clone();lifeTable[4]=0x33;
+        LiveProgramme.WriteSection(lifeData,0,lifePat,ref cc);
+        LiveProgramme.WriteSection(lifeData,260,Section(lifeTable),ref cc);
+        lifeData.Write(Packet(512));
+        var life=new LiveProgramme(gem with {Name="9 Life",Mode=2,ProgramId=1075},recording:true);
+        life.Filter(lifeData.ToArray());
+        check(life.RecordingSelection() is {} choice &&
+            life.MuxArgument(choice)=="-pmt=0,16,17,18,19,20,128,260,512,576,710",
+            "9 Life TS-Mux includes PCR, PMT, video, text and AC3 despite missing unrelated PMT");
         var filter=new LiveProgramme(gem,7);
         check(filter.Filter(data.ToArray()).Length==4*188&&!filter.Payload&&filter.PidOverride!=null,
             "stale PIDs excluded, PCR and teletext do not signal live readiness");
@@ -275,6 +287,13 @@ static class Tests
     {
         if((await Graph.Query("device","-test")).Length!=2 || (await Graph.Query("scan","-test")).Length==0)
             throw new Exception("Native discovery test failed");
+        try
+        {
+            await using var invalid=await Graph.Start("StreamConsumer",CancellationToken.None,
+                "test",1075,512,710,2,2,"invalid.ts","-pmt=0,16,17,18,19,20,260,512");
+            throw new Exception("Invalid TS-Mux map accepted");
+        }
+        catch(IOException e) when(e.Message.Contains("Invalid TS-Mux service map")&&e.Message.Contains("exit -7")) {}
         var producer=await Graph.Start("StreamProducer",CancellationToken.None,"-test");
         try
         {
