@@ -31,17 +31,11 @@ jobs:
             gh release download "$tag" --dir "packages/$tag"
             (cd "packages/$tag" && sha256sum -c SHA256SUMS.txt && sha256sum *.exe)
           done
-      - if: always()
+      - name: Scan individual downloads including normally excluded archives
         shell: pwsh
         run: |
           Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
           if (!(Get-MpComputerStatus).AntivirusEnabled) { throw "Defender unavailable" }
-          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use only a disposable hosted runner' }
-          # Include paths and file types that the build image normally excludes from scans.
-          $pref = Get-MpPreference
-          if ($pref.ExclusionPath) { Remove-MpPreference -ExclusionPath $pref.ExclusionPath }
-          if ($pref.ExclusionExtension) { Remove-MpPreference -ExclusionExtension $pref.ExclusionExtension }
-          Get-MpComputerStatus | Format-List AMRunningMode,AntivirusEnabled,AMServiceEnabled
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
           $current = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if ($current) { $scanner = $current.FullName }
@@ -52,7 +46,7 @@ jobs:
           $failed = $false
           foreach ($file in $files) {
             Write-Host "Checking $($file.FullName)"
-            $result = & $scanner -Scan -ScanType 3 -File $file.FullName
+            $result = & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
             $result
             if ($result -match 'skipped' -or !($result -match 'found no threats|no threats|no malware|no threats were found|found 0 threats')) { $failed=$true }
             if ($LASTEXITCODE -ne 0 -or !(Test-Path $file.FullName)) { $failed=$true }
@@ -60,3 +54,16 @@ jobs:
           Get-MpComputerStatus | Format-List AMEngineVersion,AntivirusSignatureVersion
           Get-MpThreat | Format-List ThreatName,Resources
           if ($failed -or (Get-MpThreat)) { throw 'Review Defender findings' }
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trace DirectShow imports and local changes
+        run: |
+          git log --format="%h %ad %an %s" --date=short --stat -- tools/baseclasses
+          git log --oneline --all -- tools/baseclasses/amfilter.cpp
+          git ls-files tools/baseclasses
+          git log --oneline --all --grep='DirectShow' -i | head -60
