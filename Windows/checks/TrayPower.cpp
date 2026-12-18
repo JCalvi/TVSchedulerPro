@@ -1,9 +1,22 @@
+#include "../TrayTime.h"
 #include "../TrayPower.h"
 #include <cassert>
 #include <cstdio>
 int main(){
     using P=TrayPower;
     P p;
+    assert(TrayTime::recording(0)==L"0 min");
+    assert(TrayTime::recording(60)==L"60 min");
+    assert(TrayTime::recording(61)==L"1h 1m");
+    assert(TrayTime::recording(1439)==L"23h 59m");
+    assert(TrayTime::recording(1440)==L"1d 0h 0m");
+    assert(TrayTime::recording(6987)==L"4d 20h 27m");
+    assert(TrayTime::recording(10079)==L"6d 23h 59m");
+    assert(TrayTime::power(0)==L"0s");
+    assert(TrayTime::power(59)==L"59s");
+    assert(TrayTime::power(60)==L"1m 0s");
+    assert(TrayTime::power(899)==L"14m 59s");
+    assert(TrayTime::power(900)==L"15m 0s");
     assert(!P::protectedCapture(0,-1) && !P::protectedCapture(0,11));
     assert(P::protectedCapture(0,10) && P::protectedCapture(6,-1));
     assert(p.update(0,0,0,-1,true,false)==P::Disabled);

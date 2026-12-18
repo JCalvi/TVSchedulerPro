@@ -10,6 +10,7 @@
 #include <string>
 #include <atomic>
 #include "TrayPower.h"
+#include "TrayTime.h"
 #include "TrayIcons.h"
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
@@ -106,7 +107,7 @@ bool warn(HWND owner){
         SetForegroundWindow(warningWindow);
         SetFocus(GetDlgItem(warningWindow,IDYES));
     }
-    auto msg=std::wstring(mode==4?L"Hibernating":L"Sleeping")+L" in "+std::to_wstring(timer.remaining)+L" seconds. Keep working?";
+    auto msg=std::wstring(mode==4?L"Hibernating":L"Sleeping")+L" in "+TrayTime::power(timer.remaining)+L". Keep working?";
     return SetDlgItemTextW(warningWindow,10,msg.c_str())!=FALSE;
 }
 std::wstring sleepText(){
@@ -116,7 +117,7 @@ std::wstring sleepText(){
         case TrayPower::OtherRecorder:return L"Disabled while V299 is running";
         case TrayPower::WrongPlan:return L"Disabled by Power Plan";
         case TrayPower::Counting:case TrayPower::Warn:
-            return std::to_wstring(timer.remaining)+(mode==4?L" seconds to hibernate":L" seconds to sleep");
+            return TrayTime::power(timer.remaining)+(mode==4?L" to hibernate":L" to sleep");
         default:return L"Force Sleep Not Enabled";
     }
 }
@@ -168,12 +169,12 @@ void open(const wchar_t* page) {
 void show(HWND window,bool balloon=false) {
     int n=active.load(),due=minutes.load(),failed=failures.load();
     std::wstring status=n<0?L"Service unavailable":n>0?L"Recording ("+std::to_wstring(n)+L")":
-        due<0?L"Running":L"Next recording in "+std::to_wstring(due)+L" min";
+        due<0?L"Running":L"Next recording in "+TrayTime::recording(due);
     bool imminent=n==0 && TrayPower::protectedCapture(n,due);
     if(imminent)status=L"Capture imminent - "+status;
     if(timer.phase==TrayPower::Counting || timer.phase==TrayPower::Warn)status+=L" - "+sleepText();
     if(balloon) {
-        auto next=due<0?std::wstring(L"No future schedules"):std::to_wstring(due/60)+L" Hours "+std::to_wstring(due%60)+L" Minutes";
+        auto next=due<0?std::wstring(L"No future schedules"):TrayTime::recording(due);
         auto info=std::wstring(title)+L" ("+std::to_wstring(port.load())+L")\n"+
             (n<0?L"Service unavailable":n>0?L"Capturing":imminent?L"Capture imminent":L"Idle")+
             L"\nCurrent captures: "+(n<0?std::wstring(L"Unknown"):std::to_wstring(n))+
