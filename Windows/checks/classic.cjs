@@ -347,6 +347,39 @@ async function verify(){
       assert.equal(await page.locator('#safeEdit input[type=submit]').count(),1)
       assert.equal(await page.locator('#safeEdit section').last().getAttribute('id'),'safeDestinations')
       await capture('GuideSourceChoices')
+      // Hold the navigation open as a tuner would, and simulate two multiplex updates.
+      const idle=await page.request.get(base+'/servlet/SafeFeeds?action=scanProgress&scanId='+('0'.repeat(32)))
+      assert.equal(idle.status(),204)
+      const scanPattern=/\/servlet\/SafeFeeds\?action=scan(Progress)?&scanId=/
+      let releaseScan,scanId,updates=0
+      const pendingScan=new Promise(resolve=>{releaseScan=resolve})
+      await page.route(scanPattern,async route=>{
+        const req=route.request(),params=new URL(req.url()).searchParams
+        if(req.method()==='POST'){
+          scanId=params.get('scanId')
+          await pendingScan
+          await route.fulfill({status:303,headers:{location:safeUrl}})
+        }else{
+          const valid=scanId&&params.get('scanId')===scanId
+          await route.fulfill({contentType:'text/plain',body:valid?(++updates===1?'0 5 191625':'1 5 226500'):'pending'})
+        }
+      })
+      const scanRow=page.locator('#safeRows tr[data-operation=scan]')
+      await scanRow.locator('[data-do=run]').evaluate(button=>button.click())
+      try{
+        await scanRow.getByText('Scanning 226500 kHz · 1 of 5 completed').waitFor()
+        assert.equal(await scanRow.locator('progress').getAttribute('value'),'1')
+        assert.equal(await scanRow.locator('progress').getAttribute('max'),'5')
+        assert.ok(await scanRow.locator('[data-do=run]').isDisabled())
+        await page.screenshot({path:path.join(out,'BroadcastProgress.png')})
+      }finally{
+        const finished=page.waitForNavigation()
+        releaseScan()
+        await finished
+        await page.unroute(scanPattern)
+      }
+      assert.equal(await page.locator('.guideScan').count(),0)
+      console.log('Broadcast Run Now shows live progress during navigation')
       await page.click('#safeAdd')
       await page.selectOption('[name=kind2]','broadcast')
       await page.selectOption('[name=s2_4]','Match')

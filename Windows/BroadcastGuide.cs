@@ -123,14 +123,17 @@ partial class Recorder
                 yield return new(guide,channel);
     }
 
-    internal async Task<byte[]> ScanGuide(State state,CancellationToken ct)
+    internal async Task<byte[]> ScanGuide(State state,CancellationToken ct,Action<int,int,int>? progress=null)
     {
         var tv=new XElement("tv");
         var programmes=new List<XElement>();
         var services=MappedServices(state).ToArray();
         if(services.Length==0)throw new InvalidDataException("Map TVSP channels to EPG data channels before scanning.");
-        foreach(var mux in services.GroupBy(x=>x.Value.Mux))
+        var frequencies=services.GroupBy(x=>x.Value.Mux).ToArray();
+        int completed=0;
+        foreach(var mux in frequencies)
         {
+            progress?.Invoke(completed,frequencies.Length,mux.First().Value.Frequency);
             var decoder=new BroadcastGuide(mux);
             using var cancel=CancellationTokenSource.CreateLinkedTokenSource(ct);
             cancel.CancelAfter(TimeSpan.FromSeconds(55));
@@ -162,7 +165,9 @@ partial class Recorder
             foreach(var channel in mux)
                 tv.Add(new XElement("channel",new XAttribute("id","dvb:"+channel.Key),new XElement("display-name",channel.Key)));
             programmes.AddRange(decoder.Events.Values);
+            completed++;
         }
+        progress?.Invoke(completed,frequencies.Length,0);
         if(programmes.Count==0)throw new InvalidDataException("No broadcast guide events received. Check the tuners, channels and signal.");
         tv.Add(programmes);
         var bytes=Encoding.UTF8.GetBytes(tv.ToString(SaveOptions.DisableFormatting));

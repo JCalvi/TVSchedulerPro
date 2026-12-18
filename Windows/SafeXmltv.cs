@@ -407,7 +407,7 @@ sealed partial class Classic
             <a href="{SafeRoute}">Discard changes</a><input type="submit" class="primary" value="Save configuration"></div>
             </form></div>
             """;
-        return Screen("EPG Sources",body,SafeAssets);
+        return Screen("EPG Sources",body,SafeAssets+ScanAssets);
     }
 
     const string SafeAssets="""
@@ -612,8 +612,9 @@ sealed partial class Classic
               if(row.dataset.operation==='preview'){
                 location.assign(form.action+'?source='+encodeURIComponent(row.dataset.source))
               }else{
-                form.action+='?action='+row.dataset.operation
+                form.action=form.action.split('?')[0]+'?action='+row.dataset.operation
                 form.requestSubmit()
+                return
               }
             }
             if(op)refresh()

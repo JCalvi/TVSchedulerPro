@@ -243,9 +243,89 @@ sealed partial class Classic
         }
     }
 
+    // FeedLock serialises runs. Progress reads must remain independent of that lock.
+    sealed record ScanStatus(Guid Id,int Completed,int Total,int Frequency);
+    static volatile ScanStatus? activeGuideScan;
+    static IResult ScanUpdate(HttpRequest req)
+    {
+        req.HttpContext.Response.Headers.CacheControl="no-store";
+        var scan=activeGuideScan;
+        if(scan==null || !Guid.TryParse(req.Query["scanId"].ToString(),out var id) || scan.Id!=id)
+            return Results.NoContent();
+        return Results.Text(FormattableString.Invariant($"{scan.Completed} {scan.Total} {scan.Frequency}"));
+    }
+
+    const string ScanAssets="""
+        <style>
+        .guideScan{display:grid;gap:5px;margin-top:8px;font-size:14px;white-space:normal}
+        .guideScan progress{width:100%;height:10px;accent-color:var(--accent)}
+        .guideScan small{font-variant-numeric:tabular-nums}
+        </style>
+        <script>
+        (()=>{
+          let stop=null
+          window.addEventListener('pagehide',()=>stop?.())
+          document.addEventListener('submit',event=>{
+            const form=event.target, url=new URL(form.action)
+            if(event.defaultPrevented||url.searchParams.get('action')!=='scan')return
+            if(stop){event.preventDefault();return}
+            const row=Array.from(document.querySelectorAll('#safeRows tr')).find(r=>r.dataset.source===form.elements.namedItem('source').value)
+            const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')
+            url.searchParams.set('scanId',id)
+            form.action=url.href
+            url.searchParams.set('action','scanProgress')
+            const panel=document.createElement('div')
+            panel.className='guideScan'
+            panel.innerHTML='<span role="status">Starting broadcast scan…</span><progress aria-label="Frequencies completed"></progress><small></small>'
+            if(row)row.querySelector('.sourceLabel').after(panel)
+            else form.after(panel)
+            const [label,bar,elapsed]=panel.children
+            const start=performance.now()
+            const clock=()=>{
+              const seconds=Math.floor((performance.now()-start)/1000)
+              elapsed.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' elapsed'
+            }
+            clock()
+            const timer=setInterval(clock,1000)
+            const blocked=[...document.querySelectorAll('#safeRows [data-do=run]:enabled,form[action*="action=scan"] button[type=submit]:enabled')]
+            blocked.forEach(button=>button.disabled=true)
+            let poll,misses=0
+            const clear=()=>{
+              clearInterval(timer);clearTimeout(poll);panel.remove()
+              blocked.forEach(button=>button.disabled=false)
+              stop=null
+            }
+            stop=clear
+            async function read(){
+              try{
+                const response=await fetch(url,{cache:'no-store'})
+                if(stop!==clear)return
+                if(response.status===204){
+                  if(++misses>=8){clear();return}
+                }else if(response.ok){
+                  const data=await response.text()
+                  if(stop!==clear)return
+                  if(/^\d+ \d+ \d+$/.test(data)){
+                    misses=0
+                    const [done,total,frequency]=data.split(' ').map(Number)
+                    bar.max=total;bar.value=done
+                    const message=done===total?'Preparing guide preview…':'Scanning '+frequency+' kHz · '+done+' of '+total+' completed'
+                    if(label.textContent!==message)label.textContent=message
+                  }
+                }
+              }catch{/* Keep elapsed time visible if a status request is interrupted. */}
+              if(stop===clear)poll=setTimeout(read,1000)
+            }
+            poll=setTimeout(read,250)
+          })
+        })()
+        </script>
+        """;
+
     async Task<IResult> SafeFeeds(HttpRequest req)
     {
         if(req.IsHttps)return Results.StatusCode(403);
+        if(!post && Action=="scanProgress")return ScanUpdate(req);
         var ct=req.HttpContext.RequestAborted;
         if(!await FeedLock.WaitAsync(0,ct))return Html(Screen("EPG Sources",$"<h1>EPG Sources</h1><section class='pad'>Another source is loading. <a href='{FeedRoute}'>Return to sources</a></section>"));
         try
@@ -303,7 +383,12 @@ sealed partial class Classic
                 {
                     byte[] bytes;
                     if(Action=="scan" && broadcast)
-                        bytes=await recorder.ScanGuide(S,ct);
+                    {
+                        bool report=Guid.TryParse(Q("scanId"),out var id);
+                        bytes=await recorder.ScanGuide(S,ct,(done,total,frequency)=>{
+                            if(report)activeGuideScan=new ScanStatus(id,done,total,frequency);
+                        });
+                    }
                     else if(Action=="download" && canDownload)
                         bytes=await DownloadFeed(FeedUri(address),attempts,int.Parse(row[1]),ct);
                     else if(Action=="file" && upload is {Length:>0 and <=FeedLimit})
@@ -439,8 +524,8 @@ sealed partial class Classic
                 }
                 html.Append("</section>");
             }
-            return Html(Screen("EPG source preview",html.ToString(),"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}</style>"));
+            return Html(Screen("EPG source preview",html.ToString(),ScanAssets+"<style>main section .pad form+form{margin-top:14px}#feedMap input{max-width:100%}#feedMap input[type=number]{width:100px}#feedMap .standardTable{min-width:780px}</style>"));
         }
-        finally { FeedLock.Release(); }
+        finally { activeGuideScan=null; FeedLock.Release(); }
     }
 }
