@@ -27,6 +27,25 @@ bool disableStartup=false,installed=false,keepAwake=false,block=false;
 int last=-1,errors=-1;
 DWORD click=1,twice=1;
 HICON images[TrayIcons::count]={};
+std::wstring iconFolder;
+int iconPixels=0;
+ULONGLONG nextDpiCheck=0;
+HICON statusIcon(int index){
+    const auto now=GetTickCount64();
+    if(now>=nextDpiCheck){
+        nextDpiCheck=now+5000;
+        int size=TrayIcons::taskbarPixels();
+        if(size!=iconPixels){
+            // Explorer keeps a copy. Clear the handle in case Windows reuses it.
+            icon.hIcon=nullptr;
+            for(auto& h:images){if(h)DestroyIcon(h);h=nullptr;}
+            iconPixels=size;
+        }
+    }
+    auto& current=images[index];
+    if(!current)current=TrayIcons::load(iconFolder,index,iconPixels);
+    return current;
+}
 TrayPower timer;
 DWORD mode=0;
 HWND warningWindow=nullptr;
@@ -170,8 +189,8 @@ void show(HWND window,bool balloon=false) {
         else ShutdownBlockReasonDestroy(window);
         block=prevent;
     }
-    auto image=images[n<0?0:n>0?2+(n<=6?n:0):imminent?9+due:
-        timer.phase==TrayPower::Counting?20+timer.remaining/60:timer.phase==TrayPower::Warn?20:1];
+    auto image=statusIcon(n<0?0:n>0?2+(n<=6?n:0):imminent?9+due:
+        timer.phase==TrayPower::Counting?20+timer.remaining/60:timer.phase==TrayPower::Warn?20:1);
     if(!image) image=LoadIconW(nullptr,IDI_APPLICATION);
     wchar_t tip[128];
     StringCchPrintfW(tip,128,L"%s (%d) - %s",title,port.load(),status.c_str());
@@ -250,8 +269,9 @@ void menu(HWND w){
     command(w,id);
 }
 LRESULT CALLBACK procedure(HWND w,UINT msg,WPARAM a,LPARAM b){
-    if(msg==restart && restart!=0){installed=false;show(w);return 0;}
+    if(msg==restart && restart!=0){installed=false;nextDpiCheck=0;show(w);return 0;}
     switch(msg){
+        case WM_DISPLAYCHANGE:case WM_SETTINGCHANGE:nextDpiCheck=0;return 0;
         case WM_TIMER:powerTick(w);show(w);return 0;
         case WM_POWERBROADCAST:
             if(a==PBT_APMSUSPEND || a==PBT_APMRESUMEAUTOMATIC || a==PBT_APMRESUMESUSPEND){
@@ -314,7 +334,7 @@ extern "C" int RunTray(){
     GetModuleFileNameW(nullptr,file,32768);
     std::wstring icons(file);
     icons=icons.substr(0,icons.rfind(L'\\')+1)+L"win\\";
-    for(int i=0;i<TrayIcons::count;i++) images[i]=TrayIcons::load(icons,i);
+    iconFolder=icons;
     mode=read(L"ForceSleep",0);
     if(mode!=3 && mode!=4)mode=0;
     click=read(L"Default",1);

@@ -11,7 +11,7 @@ html body{font-family:"Segoe UI",Arial,sans-serif;opacity:1;color:#f3fbff;backgr
 .estuaryHome aside{background:linear-gradient(145deg,#080c0efc,#101719eb);box-shadow:5px 0 26px #0004;overflow:auto;min-height:0}
 .estuaryHome a{color:inherit;text-decoration:none;outline:0}
 .estuaryBrand{display:flex;align-items:center;gap:.6em;margin:0 7%;height:16vh;min-height:72px;font-size:1.03em;font-weight:600;letter-spacing:-.035em}
-.estuaryBrand span{width:2.2em;height:2.2em;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 72' fill='none' stroke='%2356a3ed' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M29 54H9Q4 54 4 49V22Q4 17 9 17H55Q60 17 60 22V25M21 62H34M21 5 33 17 45 5'/%3E%3Cg stroke='%23ffb665'%3E%3Ccircle cx='52' cy='49' r='14'/%3E%3Cpath d='M52 42V49L57 53M52 35V30M48 30H56M63 39 66 36'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+.estuaryBrand span{width:2.2em;height:2.2em;background:url("/images/tvsp.svg") center/contain no-repeat}
 .estuaryHome nav a{display:flex;align-items:center;height:clamp(46px,9vh,130px);gap:.76em;font-weight:300;white-space:nowrap}
 .estuaryHome nav a:before{content:"";width:1.25em;height:1.25em;margin-left:7%;mask:var(--symbol) center/contain no-repeat;background:#c2d1d6}
 #item_0{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20M5 9 9 10M5 12 9 13M15 10 19 9M15 13 19 12'/%3E%3C/svg%3E")}

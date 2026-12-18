@@ -41,7 +41,7 @@ try {
     $env:CL = $previousCL
 }
 New-Item -Type Directory -Force dist/win | Out-Null
-Copy-Item "../tools/Tray/src/*.ico" dist/win/
+Copy-Item "Artwork/tray/*.ico" dist/win/
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path "dist/win/$file").Path)

@@ -75,7 +75,7 @@ Recording paths must be existing local folders writable by the service. The defa
 
 ## General Options
 
-System → General Options groups the original capture, schedule, guide, file browser, server and security preferences. A job can override the channel capture type. Choose AutoSelect for both to use the global default. Failed starts retry after the selected timeout while the recording window remains open. Metadata paths accept `none`, `same` or a local directory. Existing metadata files are preserved. Artwork settings reference existing JPEGs in episode NFO files.
+System → General Options groups the original capture, schedule, guide, file browser, server and security preferences. A job can override the channel capture type. Choose AutoSelect for both to use the global default. Failed starts retry after the selected timeout while the recording window remains open. Metadata paths accept `none`, `same` or a local directory. Existing metadata files are preserved. For an episode NFO beside each recording set **Capture Episode NFO Details Path** to `same`. TV show metadata is one `tvshow.nfo` per output directory, so only enable it for folders that hold a single series. Artwork references point to local files. Use **Refresh NFO artwork** to update existing episode references.
 
 End Buffer EPG Addition adds minutes per full hour to the standard end buffer. Existing Windows-only EPG padding stays in effect until the end settings are changed. The overlap setting controls auto-add when several frequencies need tuners at the same time. Inexact guide matching compares title prefixes on the same channel within the configured time and duration tolerances.
 
@@ -143,3 +143,9 @@ Under **Sources**, add a row per file. Name each input, choose **File or folder*
 Under **Destinations**, add zero or more full local XMLTV filenames. An EPG reload reads all inputs before writing the finished XMLTV to each destination. Select **Replace existing XMLTV** to update an existing guide, including a source file, or to refresh an output repeatedly. Each file is staged before replacement. Different output files may commit separately. Use a separate destination to avoid feeding merged results back into future runs. Preview, download, standalone file processing and saving settings never write these destinations.
 
 Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro Windows\Logs`. Stream buffer temporary files use `SBETemp` under the same Windows data root.
+
+## Windows artwork
+
+The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
+
+Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checked-in artwork including the 1024 px PNG. The classic v299 sources are independent.
