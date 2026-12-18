@@ -166,6 +166,25 @@ async function verify(){
     await page.locator('body.modern .setting').first().waitFor({state:'visible',timeout:8000})
     assert.ok(await page.locator('body.modern .setting').count())
     await capture('ModernSettings')
+    await page.goto(base+'/servlet/EpgDataRes?action=16')
+    await page.click('#safeAdvanced > summary')
+    const helpButtons=page.locator('#safeSetup button.guideHelp')
+    assert.equal(await helpButtons.count(),9)
+    for(const button of await helpButtons.all()){
+      assert.ok(await button.evaluate(el=>{
+        const rect=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect()
+        const icon=el.querySelector('img')
+        return el.parentElement.matches('.band,summary') && icon.getAttribute('src')==='/images/help.png' &&
+          icon.width===24 && icon.height===24 && rect.top>=parent.top && rect.bottom<=parent.bottom &&
+          rect.left>=parent.left && rect.right<=parent.right
+      }),await button.getAttribute('aria-label'))
+    }
+    await page.click('#safeAdvanced > summary .guideHelp')
+    assert.ok(await page.isVisible('#help-advanced'))
+    await page.keyboard.press('Escape')
+    assert.ok(await page.isVisible('#safeAdvanced .advancedOptions'))
+    await page.evaluate(()=>window.scrollTo(0,0))
+    await page.screenshot({path:path.join(out,'ModernGuideHelp.png'),fullPage:true})
     await page.selectOption('nav select','')
     await page.goto(base)
     assert.equal(await page.inputValue('nav select'),'')

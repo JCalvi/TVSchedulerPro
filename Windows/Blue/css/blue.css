@@ -708,3 +708,8 @@ body:is(.blue,.dark) img[src="/images/network.svg"]{filter:brightness(0) invert(
 .addressChoices label:first-child{font-weight:600}
 .certInfo{border-top:1px solid var(--line);overflow-wrap:anywhere}
 .certInfo code{font-size:13px}
+
+body button.helpIcon{display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:32px;height:32px;min-height:32px;min-width:32px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:inherit}
+body button.helpIcon img[src="/images/help.png"]{display:block;width:24px;height:24px;object-fit:contain}
+body button.helpIcon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+body button.helpIcon:focus-visible{outline:2px solid currentColor;outline-offset:-2px}

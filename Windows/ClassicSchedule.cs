@@ -93,7 +93,7 @@ sealed partial class Classic
             <form class="pad flex" method="post" action="{Sch}"><input type="hidden" name="action" value="14">
             Auto <select name="deleteaction">{Option("0","Archive",!state.DeleteHistory)}{Option("1","Delete",state.DeleteHistory)}</select>
             schedules <input type="number" min="0" max="999" name="deleteafter" value="{state.HistoryHours}"> hours after finishing
-            <button>Update</button><button type="button" onclick="showHelp('sch.autodel')">Help</button>
+            <button>Update</button><button type="button" class="helpIcon" aria-label="Help for automatic deletion" onclick="showHelp('sch.autodel')"><img src="/images/help.png" alt="" width="24" height="24"></button>
             <a href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
             </details></section>
             """;

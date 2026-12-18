@@ -49,7 +49,7 @@ sealed partial class Classic
                   {Toggle("Free Space Low","email.send.freespacelow")}
                 </tbody></table>
                 <div class="bar band"><h2>Email Server Options</h2>
-                  <button type="button" onclick="showHelp('email.server.options')" aria-label="Email server help"><img src="/images/help.png" alt="" width="22" height="22"></button>
+                  <button type="button" class="helpIcon" onclick="showHelp('email.server.options')" aria-label="Email server help"><img src="/images/help.png" alt="" width="24" height="24"></button>
                 </div>
                 <table class="standardTable mailRows" aria-label="Email server options"><tbody>
                   {TextBox("To Address","email.to")}

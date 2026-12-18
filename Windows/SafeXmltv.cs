@@ -270,7 +270,7 @@ sealed partial class Classic
             _=>throw new ArgumentException(nameof(key))
         };
         return $"""
-            <button type="button" class="guideHelp" popovertarget="help-{key}" aria-label="Help for {title}">? Help</button>
+            <button type="button" class="guideHelp helpIcon" popovertarget="help-{key}" aria-label="Help for {title}"><img src="/images/help.png" alt="" width="24" height="24"></button>
             <div popover id="help-{key}" class="guideHelpText" aria-label="{title}">
             <button type="button" popovertarget="help-{key}" popovertargetaction="hide">Close</button>
             <h3>{title}</h3>{body}</div>
@@ -453,8 +453,9 @@ sealed partial class Classic
         #safeAdvanced small{font-weight:400;line-height:1.4}
         #safeSetup .folderChoice{margin-block:6px;overflow-wrap:anywhere}
         #safeSetup section,#safeAdvanced{position:relative}
-        #safeSetup .guideHelp{float:right;position:relative;z-index:1;font-size:13px;padding:4px 10px;min-height:28px}
-        #safeSetup section:not(.pad)>.guideHelp{margin:7px 12px 0 0}
+        #safeSetup summary:has(.guideHelp){position:relative;padding-right:48px;min-height:42px;box-sizing:border-box}
+        #safeSetup summary>.guideHelp{position:absolute;right:0;top:50%;transform:translateY(-50%)}
+        #safeSetup .band:has(.guideHelp){flex-wrap:nowrap}
         #safeSetup .guideHelpText{margin:auto;padding:22px;width:min(520px,88vw);max-height:80vh;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;line-height:1.5}
         #safeSetup .guideHelpText::backdrop{background:#10234266}
         #safeSetup .guideHelpText button{float:right}
@@ -514,6 +515,12 @@ sealed partial class Classic
         </style>
         <script>
         document.addEventListener('DOMContentLoaded',()=>{
+          // Keep the popup outside the disclosure. Only the trigger belongs in its heading.
+          for(const button of document.querySelectorAll('#safeSetup .guideHelp')){
+            const next=button.nextElementSibling.nextElementSibling
+            const heading=next.matches('details')?next.querySelector(':scope > summary'):next
+            heading.append(button)
+          }
           const edit=document.getElementById('safeEdit'), folder=document.getElementById('recordingFolder')
           const status=document.getElementById('folderStatus'), save=edit.querySelector('input[type=submit]')
           let historyFile=null
