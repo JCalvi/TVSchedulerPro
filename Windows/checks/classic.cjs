@@ -891,12 +891,25 @@ async function verify(){
     }
     await page.goto(sys+'02')
     await capture('GeneralOptions')
-    const options={'capture.deftype':'0','capture.capturefailedtimeout':'180','schedule.overlap':'1','guide.item.cfmatch.inexact':'1','filebrowser.dirsattop':'0','security.accesslog':'1'}
+    const generalTicks=['schedule.overlap','epg.showunlinked','schedule.aachan','schedule.aarpt',
+      'guide.item.cfmatch.inexact','guide.item.igmatch.inexact','filebrowser.showwsplay','security.captcha','capture.cleanup.metadata']
+    const tickFor=name=>page.locator('input[type=checkbox][name="'+name+'"]')
+    for(const name of generalTicks){
+      assert.ok(await tickFor(name).isVisible(),name)
+      assert.equal(await tickFor(name).evaluate(el=>el.labels.length),1,name)
+    }
+    await tickFor('schedule.overlap').check()
+    await tickFor('guide.item.cfmatch.inexact').check()
+    await tickFor('schedule.aachan').uncheck()
+    const options={'capture.deftype':'0','capture.capturefailedtimeout':'180','filebrowser.dirsattop':'0','security.accesslog':'1'}
     for(const [name,value] of Object.entries(options)) await page.selectOption('select[name="'+name+'"]',value)
     await page.fill('input[name="autodel.keepfor"]','17')
     await submit('input[type=submit]')
     await page.reload()
     for(const [name,value] of Object.entries(options)) assert.equal(await page.inputValue('select[name="'+name+'"]'),value)
+    assert.ok(await tickFor('schedule.overlap').isChecked())
+    assert.ok(await tickFor('guide.item.cfmatch.inexact').isChecked())
+    assert.equal(await tickFor('schedule.aachan').isChecked(),false)
     assert.equal(await page.inputValue('input[name="autodel.keepfor"]'),'17')
     assert.ok(fs.existsSync(path.join(data,'access.log')))
     await page.goto(sys+'27')
@@ -1438,7 +1451,7 @@ async function verify(){
 
     await page.goto(sys+'02')
     await page.selectOption('select[name="security.authentication"]','1')
-    await page.selectOption('select[name="security.captcha"]','1')
+    await page.locator('input[name="security.captcha"]').check()
     await page.fill('input[name="security.username"]','test')
     await page.fill('input[name="security.password"]','temporary-test')
     await submit('input[type=submit]')
@@ -1448,9 +1461,9 @@ async function verify(){
     await page.click('#login input[type=submit]')
     const numbers=(await page.innerText('#check')).match(/\d+/g).map(Number)
     await page.fill('input[name=answer]',String(numbers[0]+numbers[1]))
-    await page.selectOption('select[name="security.captcha"]','0')
+    await page.locator('input[name="security.captcha"]').uncheck()
     await submit('input[type=submit]')
-    assert.equal(await page.inputValue('select[name="security.captcha"]'),'0')
+    assert.equal(await page.locator('input[name="security.captcha"]').isChecked(),false)
     // Use the runner's own address as the only permitted client. No trust store edits.
     await page.goto(sys+'network')
     await page.check('#lan')

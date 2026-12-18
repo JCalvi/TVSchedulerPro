@@ -210,6 +210,10 @@ sealed partial class Classic
                     Add("WatchList",Encoding.UTF8.GetBytes("<watch-list><item>Evening</item></watch-list>"));
                     Add("MatchList",Encoding.UTF8.GetBytes("<match-list><MatchList name='Evening'><MatchListItem type='0'><TEXT field='0' exists='true' flags='1'>news*</TEXT></MatchListItem></MatchList></match-list>"));
                     Add("AgentMapping",Convert.FromHexString("aced0005737200116a6176612e7574696c2e486173684d6170000000000000000003000078707708000000100000000174000757696e646f777374000563616c766978"));
+                    // JC.299 ServerProperties.sof: Java HashMap with schedule.overlap=1 and schedule.aachan=0.
+                    Add("SystemProp",Convert.FromHexString(
+                        "aced0005737200116a6176612e7574696c2e486173684d61700507dac1c31660d103000246000a6c6f6164466163746f724900097468726573686f6c6478703f4000000000000c77080000001000000002"+
+                        "7400107363686564756c652e6f7665726c61707400013174000f7363686564756c652e61616368616e7400013078"));
                     if(corrupt) Add("Tasks",Encoding.UTF8.GetBytes("<invalid>"));
                 }
                 stream.Position=0;
@@ -228,6 +232,9 @@ sealed partial class Classic
             ui.fields.Clear();
             Restore(false).GetAwaiter().GetResult();
             var saved=new Store(temp.FullName).Current;
+            Check(ui.GeneralPage(),"name='schedule.overlap' value='1' checked>","name='schedule.aachan' value='1' >");
+            if(saved.Get("schedule.overlap")!="1"||saved.Get("schedule.aachan")!="0"||saved.On(MetadataCleanup.Option))
+                throw new Exception("JC.299 settings import");
             if(!saved.MatchesShow("Evening",show)||saved.Agents["Windows"]!="calvi"||saved.Watch.Single()!="Evening"||saved.Jobs.Count!=1||
                 !File.Exists(Path.Combine(temp.FullName,"schedule.json.before-restore"))) throw new Exception("Selective restore");
             var folder=Directory.CreateDirectory(Path.Combine(temp.FullName,"feed")).FullName;
