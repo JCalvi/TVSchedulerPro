@@ -364,18 +364,30 @@ async function verify(){
           await route.fulfill({contentType:'text/plain',body:valid?(++updates===1?'0 5 191625':'1 5 226500'):'pending'})
         }
       })
-      const scanRow=page.locator('#safeRows tr[data-operation=scan]')
-      await scanRow.locator('[data-do=run]').evaluate(button=>button.click())
+      // Playwright locators wait for pending navigation. Inspect the current document
+      // directly while the real form submission is still waiting for its response.
+      const session=await page.context().newCDPSession(page)
       try{
-        await scanRow.getByText('Scanning 226500 kHz · 1 of 5 completed').waitFor()
-        assert.equal(await scanRow.locator('progress').getAttribute('value'),'1')
-        assert.equal(await scanRow.locator('progress').getAttribute('max'),'5')
-        assert.ok(await scanRow.locator('[data-do=run]').isDisabled())
-        await page.screenshot({path:path.join(out,'BroadcastProgress.png')})
+        const {result}=await session.send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:`
+          (async()=>{
+            const row=document.querySelector('#safeRows tr[data-operation=scan]')
+            const button=row.querySelector('[data-do=run]')
+            button.click()
+            for(let i=0;i<80;i++){
+              if(row.querySelector('progress')?.value===1)break
+              await new Promise(resolve=>setTimeout(resolve,100))
+            }
+            const bar=row.querySelector('progress')
+            return [bar?.value,bar?.max,button.disabled,row.querySelector('.guideScan span')?.textContent]
+          })()`})
+        assert.deepEqual(result.value,[1,5,true,'Scanning 226500 kHz · 1 of 5 completed'],JSON.stringify({result,updates,scanId}))
+        const shot=await session.send('Page.captureScreenshot',{format:'png'})
+        fs.writeFileSync(path.join(out,'BroadcastProgress.png'),Buffer.from(shot.data,'base64'))
       }finally{
-        const finished=page.waitForNavigation()
+        const finished=scanId?page.waitForNavigation():null
         releaseScan()
         await finished
+        await session.detach()
         await page.unroute(scanPattern)
       }
       assert.equal(await page.locator('.guideScan').count(),0)
