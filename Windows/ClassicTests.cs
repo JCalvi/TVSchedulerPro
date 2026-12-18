@@ -103,6 +103,14 @@ sealed partial class Classic
                     var corrected=System.Xml.Linq.XElement.Load(sidecar);
                     if((string?)corrected.Element("thumb")!=imagePath || (string?)corrected.Element("showtitle")!="TV Recordings")
                         throw new Exception("Keep the collection and use the programme thumbnail");
+                    var legacyArt=Path.Combine(art,"JohnsLawOrder(AU).jpg");
+                    File.WriteAllBytes(legacyArt,[]);
+                    legacy.SetElementValue("title","John's Law & Order! (AU)");
+                    legacy.Element("thumb")!.Remove();
+                    legacy.Save(sidecar);
+                    meta.RefreshArtwork(default);
+                    if((string?)System.Xml.Linq.XElement.Load(sidecar).Element("thumb")!=legacyArt)
+                        throw new Exception("v299 programme punctuation handling");
                     File.Delete(sidecar);
                     File.Delete(catalyst);
                 }
