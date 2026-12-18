@@ -170,12 +170,11 @@ sealed partial class Classic
                 if(broadcast)
                 {
                     values[0]=++broadcasts==1?BroadcastName:BroadcastName+" #"+broadcasts;
-                    values[1]="600";
                     values[6]="0";
                 }
                 else if(BroadcastFeed(values[0]))throw new InvalidDataException("Choose EPG from Broadcast in the Input list.");
                 bool local=Q("kind"+id)=="file";
-                if(broadcast || local)values[2]="1";
+                if(broadcast || local) { values[1]="600"; values[2]="1"; }
                 var attempts=values[2];
                 if(!int.TryParse(attempts,out int tries)||tries<1)throw new InvalidDataException("Enter at least one attempt.");
                 if(Q("enabled"+id)=="0")values[2]="0";

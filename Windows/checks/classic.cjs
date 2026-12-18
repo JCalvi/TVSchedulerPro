@@ -685,6 +685,7 @@ async function verify(){
         await page.getByText('Save configuration to apply.',{exact:true}).waitFor()
         assert.equal(await page.inputValue('#safeRows .filePath input'),choice)
         await submit('#safeEdit input[type=submit]')
+        assert.ok(await page.locator('#safeRows').isVisible(),(await page.innerText('body')).slice(0,500))
         await page.reload()
         assert.equal(await page.inputValue('#safeRows .filePath input'),choice)
         assert.ok(await page.isChecked('[name=directFile]'))
