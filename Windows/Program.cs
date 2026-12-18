@@ -11,7 +11,13 @@ if(args is ["-open_home" or "-open_config"]) { Environment.ExitCode=await Tray.S
 if(args is ["--tray","--startup"] && !Tray.StartAtLogin)return;
 if(args is ["--tray"] or ["--tray","--startup"]) { Environment.ExitCode=Tray.Run(); return; }
 #endif
-if(args.Contains("--self-test")) { Tests.Run(); Classic.Verify(); return; }
+if(args is ["--update-stations"])
+{
+    try {Console.WriteLine(await Acma.Refresh(null,CancellationToken.None));}
+    catch(Exception ex){Console.WriteLine($"ACMA unavailable, retaining bundled list: {ex.Message}");}
+    return;
+}
+if(args.Contains("--self-test")) { Acma.Verify(); Tests.Run(); Classic.Verify(); return; }
 if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }
 var builder=WebApplication.CreateSlimBuilder(new WebApplicationOptions {Args=args, ContentRootPath=AppContext.BaseDirectory});
 builder.WebHost.UseKestrelHttpsConfiguration();
@@ -282,9 +288,7 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
     }
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        var startup=store.Current;
-        if(startup.On("email.send.serverstarted"))
-            Mail.Notify(startup,"serverstarted",Mail.StartupReport(startup,DateTimeOffset.Now));
+        Mail.Notify(store.Current,"serverstarted","Windows scheduler started.");
         using var timer=new PeriodicTimer(TimeSpan.FromMinutes(1));
         do
         {

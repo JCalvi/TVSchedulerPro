@@ -265,11 +265,17 @@ sealed partial class Classic
             "<section>"+Band("help","Device information")+"<div class='pad'>Use the arrows to change tuner priority. Remove or add devices using the action icons. Show IDs to inspect unique device identifiers. Missing devices are marked with a warning icon.</div></section>";
         return Screen("Device Selection",body);
     }
-    static readonly Lazy<Dictionary<string,string>> Stations=new(()=>File.ReadLines(Path.Combine(Root,"stationdata.list"))
-        .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2)).GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim()));
     string Locations()
     {
-        var data=Stations.Value;
+        var data=Acma.Current(store.DataDirectory);
+        var message=Q("acma");
+        var update=Action=="01"?$"""
+            <form method="post" action="{Chan}?action=updateStations" class="pad" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Checking ACMA…'">
+              <div style="flex:1 1 260px"><strong>Australian transmitter list</strong><br><small>{H(Acma.Description(data))}</small></div>
+              <button type="submit">Update frequency list</button>
+              {(message==""?"":$"<div role='status' style='width:100%'>{H(message)}</div>")}
+            </form>
+            """:"";
         int country=N("country"),region=N("region");
         var title=Action switch {"01"=>"Select country","02"=>"Select region",_=>"Select station"};
         var prefix=Action switch {"01"=>"country.","02"=>$"region.{country}.",_=>$"station.{country}.{region}."};
@@ -303,7 +309,9 @@ sealed partial class Classic
         return Screen(title,$$"""
             <a hidden href="{{H(back)}}"><img src="/images/back.png" alt="">{{backLabel}}</a>
             <section class="locationPicker" aria-labelledby="locationTitle">
+              {{update}}
               <form method="post" id="locationForm">
+                <input type="hidden" name="listVersion" value="{{H(data.GetValueOrDefault("acma.published","bundled"))}}">
                 <div class="locationTop">
                   <div><small>{{H(context)}} · Step {{N("action")}} of 3</small><h1 id="locationTitle">{{title}}</h1></div>
                   {{tools}}
@@ -354,17 +362,30 @@ sealed partial class Classic
         var channels=S.Channels;
         switch(Action)
         {
+            case "updateStations":
+                if(!post)return Results.StatusCode(405);
+                string resultText;
+                try {resultText=await Acma.Refresh(store.DataDirectory,CancellationToken.None);}
+                catch(Exception ex)
+                {
+                    Console.Error.WriteLine("ACMA update failed: "+ex.Message);
+                    resultText="Could not download or validate the ACMA list. Existing frequencies retained.";
+                }
+                return Go(Chan+"?action=01&acma="+U(resultText));
             case "01":case "02":case "03":return Html(Locations());
             case "08":return await ScanPids();
             case "applyPids":return Change(Chan,()=>store.Update(s=>ApplyPids(s,
                 fields.Where(k=>k.Key.StartsWith("pid",StringComparison.Ordinal)).Select(k=>k.Value))));
             case "04":case "07":
                 if(!post) return Html(Page("Channel Scan","<form method='post'><input type='submit' value='Scan'></form>"));
+                var stations=Acma.Current(store.DataDirectory);
+                if(Action=="07" && Q("listVersion")!="" && Q("listVersion")!=stations.GetValueOrDefault("acma.published","bundled"))
+                    return Go(Chan+"?action=01&acma="+U("Frequency list changed. Select your region again."));
                 var prefix=$"station.{N("country")}.{N("region")}.";
                 var targets=Action switch {
                     "04"=>new[]{(N("freq"),N("band"))},
-                    _=>Stations.Value.Where(p=>p.Key.StartsWith(prefix) && p.Key.EndsWith(".freq"))
-                        .Select(p=>(int.Parse(p.Value),int.Parse(Stations.Value[p.Key[..^4]+"band"]))).Distinct().ToArray()
+                    _=>stations.Where(p=>p.Key.StartsWith(prefix) && p.Key.EndsWith(".freq"))
+                        .Select(p=>(int.Parse(p.Value),int.Parse(stations[p.Key[..^4]+"band"]))).Distinct().ToArray()
                 };
                 var result=new StringBuilder("<form method='post'><input type='hidden' name='action' value='05'><table>");
                 int index=0;

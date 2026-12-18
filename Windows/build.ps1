@@ -54,6 +54,8 @@ foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.e
     }
 }
 if (!$HelpersOnly) {
+    & .\dist\TVSchedulerPro.exe --update-stations
+    Check-Build
     & .\dist\TVSchedulerPro.exe --self-test
     Check-Build
     & .\dist\TVSchedulerPro.exe --helper-test

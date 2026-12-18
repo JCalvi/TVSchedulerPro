@@ -1,0 +1,166 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+
+static class Acma
+{
+    const string Page="https://www.acma.gov.au/list-transmitters-licence-broadcast";
+    const string DateKey="acma.published";
+    static readonly string Bundle=Path.Combine(AppContext.BaseDirectory,"Classic","stationdata.list");
+    static readonly SemaphoreSlim Gate=new(1);
+    static Dictionary<string,string> Parse(IEnumerable<string> lines)=>lines
+        .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2))
+        .GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim());
+    static Dictionary<string,string> Read(string path)=>Parse(File.ReadAllLines(path));
+    static bool Valid(Dictionary<string,string> data)=>data.GetValueOrDefault("country.0")=="Australia" &&
+        data.Keys.Count(k=>k.StartsWith("region.0."))>=500 &&
+        data.Keys.Count(k=>k.StartsWith("station.0.") && k.EndsWith(".freq"))>=2300;
+    static string Version(Dictionary<string,string> data)=>data.GetValueOrDefault(DateKey,"");
+    public static Dictionary<string,string> Current(string directory)
+    {
+        var bundled=Read(Bundle);
+        var path=Path.Combine(directory,"stationdata.list");
+        if(File.Exists(path))
+        {
+            try
+            {
+                var local=Read(path);
+                if(Valid(local) && Version(local)!="" && string.CompareOrdinal(Version(local),Version(bundled))>=0)return local;
+            }
+            catch(IOException) { }
+        }
+        return bundled;
+    }
+    public static string Description(Dictionary<string,string> data)
+    {
+        var date=DateOnly.TryParseExact(Version(data),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)
+            ? d.ToString("d MMM yyyy",CultureInfo.InvariantCulture) : "bundled list";
+        return $"ACMA · {date} · {data.Keys.Count(k=>k.StartsWith("region.0."))} Australian regions · {data.Keys.Count(k=>k.StartsWith("station.0.") && k.EndsWith(".freq"))} frequencies";
+    }
+    static (Uri Url,string Date) Discover(string html)
+    {
+        var link=Regex.Match(html,"href\\s*=\\s*['\"]([^'\"<>]*BroadcastTransmitterExcel[^'\"<>]*?\\.zip(?:\\?[^'\"<>]*)?)['\"]",RegexOptions.IgnoreCase,TimeSpan.FromSeconds(2));
+        if(!link.Success || !Uri.TryCreate(new Uri(Page),System.Net.WebUtility.HtmlDecode(link.Groups[1].Value),out var url)
+            || url.Scheme!="https" || url.Host!="www.acma.gov.au" || !url.IsDefaultPort || url.UserInfo!="")
+            throw new InvalidDataException("ACMA Excel link unavailable.");
+        var month=Regex.Match(url.AbsolutePath,@"/(20\d\d-[01]\d)/");
+        var dates=Regex.Matches(html[..link.Index],@"\b\d{1,2} [A-Za-z]{3,9} 20\d\d\b");
+        foreach(Match m in dates.Reverse())
+            if(DateOnly.TryParseExact(m.Value,"d MMMM yyyy",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)
+                && (!month.Success || month.Groups[1].Value==day.ToString("yyyy-MM",CultureInfo.InvariantCulture)))
+                return (url,day.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture));
+        throw new InvalidDataException("ACMA publication date unavailable.");
+    }
+    static XElement Xml(ZipArchive book,string path)
+    {
+        var entry=book.GetEntry(path)??throw new InvalidDataException("Missing worksheet component.");
+        if(entry.Length>16_000_000)throw new InvalidDataException("Worksheet exceeds size limit.");
+        using var stream=entry.Open();
+        using var reader=XmlReader.Create(stream,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=16_000_000});
+        return XElement.Load(reader);
+    }
+    static IEnumerable<(string Area,string Call,int Khz)> Rows(byte[] bytes)
+    {
+        using var archive=new ZipArchive(new MemoryStream(bytes));
+        var file=archive.Entries.Single(e=>e.Name.EndsWith(".xlsx",StringComparison.OrdinalIgnoreCase));
+        if(file.Length>8_000_000)throw new InvalidDataException("Workbook exceeds size limit.");
+        using var memory=new MemoryStream();
+        using(var input=file.Open())input.CopyTo(memory);
+        memory.Position=0;
+        using var book=new ZipArchive(memory);
+        XNamespace ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var sheet=Xml(book,"xl/workbook.xml").Descendants(ns+"sheet").Single(x=>(string?)x.Attribute("name")=="DTV");
+        var id=(string?)sheet.Attribute(rel+"id")??throw new InvalidDataException("Missing DTV sheet.");
+        var target=(string)Xml(book,"xl/_rels/workbook.xml.rels").Elements().Single(x=>(string?)x.Attribute("Id")==id).Attribute("Target")!;
+        var shared=book.GetEntry("xl/sharedStrings.xml")==null?Array.Empty<string>():
+            Xml(book,"xl/sharedStrings.xml").Elements(ns+"si").Select(x=>x.Value).ToArray();
+        string Value(XElement? cell)
+        {
+            if(cell==null)return "";
+            var v=cell.Element(ns+"v")?.Value??"";
+            return ((string?)cell.Attribute("t") switch {
+                "s"=>shared[int.Parse(v,CultureInfo.InvariantCulture)],"inlineStr"=>cell.Element(ns+"is")?.Value??"",_=>v
+            }).Trim();
+        }
+        bool header=false;
+        foreach(var row in Xml(book,target.StartsWith('/')?target[1..]:"xl/"+target).Descendants(ns+"row"))
+        {
+            string Get(char col)=>Value(row.Elements(ns+"c").FirstOrDefault(c=>(string?)c.Attribute("r")==col+(string?)row.Attribute("r")));
+            string area=Get('A'),call=Get('B'),freq=Get('C');
+            if(area=="" && call=="" && freq=="")continue;
+            if(!header)
+            {
+                if(area!="Area Served" || !call.Contains("Call",StringComparison.OrdinalIgnoreCase) || !freq.Contains("Frequency",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Unrecognised DTV columns.");
+                header=true;
+                continue;
+            }
+            if(area.Length is 0 or >150 || call.Length is 0 or >80 || area.Any(char.IsControl) || call.Any(char.IsControl) ||
+                !decimal.TryParse(freq,NumberStyles.Float,CultureInfo.InvariantCulture,out var mhz) || mhz is <40 or >900)
+                throw new InvalidDataException("Invalid DTV station.");
+            yield return (area,call,(int)Math.Round(mhz*1000));
+        }
+    }
+    static string Generate(Dictionary<string,string> seed,string date,IEnumerable<(string Area,string Call,int Khz)> rows)
+    {
+        var b=new StringBuilder("# TV Scheduler Pro Windows - Australian DTV frequencies from ACMA\n# "+Page+"\n");
+        b.AppendLine(DateKey+"="+date);
+        foreach(var (k,v) in seed)
+            if(k!=DateKey && !k.StartsWith("region.0.") && !k.StartsWith("station.0."))b.AppendLine(k+"="+v);
+        int region=0;
+        foreach(var group in rows.Distinct().GroupBy(r=>r.Area).OrderBy(g=>g.Key,StringComparer.OrdinalIgnoreCase))
+        {
+            b.AppendLine($"region.0.{region}={group.Key}");
+            int index=0;
+            foreach(var item in group.OrderBy(r=>r.Khz).ThenBy(r=>r.Call,StringComparer.Ordinal))
+            {
+                var p=$"station.0.{region}.{index++}.";
+                b.AppendLine(p+"name="+item.Call).AppendLine(p+"freq="+item.Khz).AppendLine(p+"band=7");
+            }
+            region++;
+        }
+        return b.ToString();
+    }
+
+    public static async Task<string> Refresh(string? directory,CancellationToken ct)
+    {
+        if(!await Gate.WaitAsync(0,ct))return "An update is already running.";
+        try
+        {
+            var seed=Read(Bundle);
+            var current=directory==null?seed:Current(directory);
+            using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
+                {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TVSchedulerPro/1.0");
+            var (url,date)=Discover(await client.GetStringAsync(Page,ct));
+            if(string.CompareOrdinal(date,Version(current))<=0)return "The frequency list is up to date. "+Description(current);
+            var text=Generate(seed,date,Rows(await client.GetByteArrayAsync(url,ct)));
+            var next=Parse(text.Split('\n'));
+            if(!Valid(next))throw new InvalidDataException("Incomplete ACMA frequency list.");
+            var path=directory==null?Bundle:Path.Combine(directory,"stationdata.list");
+            var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                await File.WriteAllTextAsync(temp,text,ct);
+                if(!Valid(Read(temp)))throw new InvalidDataException("Invalid saved list.");
+                File.Move(temp,path,true);
+            }
+            finally {File.Delete(temp);}
+            return "Updated frequency list. "+Description(next);
+        }
+        finally {Gate.Release();}
+    }
+    internal static void Verify()
+    {
+        var seed=Read(Bundle);
+        var sample=Discover("15 October 2026 <a href='/sites/default/files/2026-10/BroadcastTransmitterExcel.zip'>");
+        var clean=Parse(Generate(seed,sample.Date,[("Melbourne","Nine",191625),("Sydney","Test",200000),("Melbourne","Nine",191625)]).Split('\n'));
+        if(!Valid(seed) || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
+            clean.ContainsKey("station.0.0.1.freq") || clean["country.1"]!=seed["country.1"] || Valid(clean))
+            throw new InvalidDataException("ACMA list checks failed.");
+    }
+}
