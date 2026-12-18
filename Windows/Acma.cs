@@ -15,13 +15,20 @@ static class Acma
         .Where(l=>!l.StartsWith('#') && l.Contains('=')).Select(l=>l.Split('=',2))
         .GroupBy(p=>p[0]).ToDictionary(g=>g.Key,g=>g.Last()[1].Trim());
     static Dictionary<string,string> Read(string path)=>Parse(File.ReadAllLines(path));
+    static Dictionary<string,string> Bundled()
+    {
+        var data=Read(Bundle);
+        // Publication date of the original ACMA data, not the generator run date.
+        data.TryAdd(DateKey,"2025-07-01");
+        return data;
+    }
     static bool Valid(Dictionary<string,string> data)=>data.GetValueOrDefault("country.0")=="Australia" &&
         data.Keys.Count(k=>k.StartsWith("region.0."))>=500 &&
         data.Keys.Count(k=>k.StartsWith("station.0.") && k.EndsWith(".freq"))>=2300;
     static string Version(Dictionary<string,string> data)=>data.GetValueOrDefault(DateKey,"");
     public static Dictionary<string,string> Current(string directory)
     {
-        var bundled=Read(Bundle);
+        var bundled=Bundled();
         var path=Path.Combine(directory,"stationdata.list");
         if(File.Exists(path))
         {
@@ -37,7 +44,7 @@ static class Acma
     public static string Description(Dictionary<string,string> data)
     {
         var date=DateOnly.TryParseExact(Version(data),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var d)
-            ? d.ToString("d MMM yyyy",CultureInfo.InvariantCulture) : "bundled list";
+            ? d.ToString("d MMMM yyyy",CultureInfo.InvariantCulture) : "bundled list";
         return $"ACMA · {date} · {data.Keys.Count(k=>k.StartsWith("region.0."))} Australian regions · {data.Keys.Count(k=>k.StartsWith("station.0.") && k.EndsWith(".freq"))} frequencies";
     }
     static (Uri Url,string Date) Discover(string html)
@@ -126,12 +133,13 @@ static class Acma
         return b.ToString();
     }
 
-    public static async Task<string> Refresh(string? directory,CancellationToken ct)
+    public static async Task<string> Refresh(string? directory,CancellationToken ct,IFormFile? file=null,string published="")
     {
         if(!await Gate.WaitAsync(0,ct))return "An update is already running.";
+        string stage="Reading frequency list";
         try
         {
-            var seed=Read(Bundle);
+            var seed=Bundled();
             var current=directory==null?seed:Current(directory);
             using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
                 {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
@@ -151,12 +159,44 @@ static class Acma
                         return await response.Content.ReadAsByteArrayAsync(ct);
                     }
             }
-            var (url,date)=Discover(Encoding.UTF8.GetString(await Download(Page)));
-            if(string.CompareOrdinal(date,Version(current))<=0)return "The frequency list is up to date. "+Description(current);
-            var text=Generate(seed,date,Rows(await Download(url.AbsoluteUri)));
+            string date;
+            byte[] bytes;
+            string note="";
+            if(file!=null)
+            {
+                stage="Importing ACMA ZIP";
+                if(file.Length is 0 or >10_000_000)throw new InvalidDataException("Select a ZIP up to 10 MB.");
+                if(!DateOnly.TryParseExact(published,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)
+                    || day>DateOnly.FromDateTime(DateTime.Today))throw new InvalidDataException("Check the publication date.");
+                date=published;
+                if(string.CompareOrdinal(date,Version(current))<0)throw new InvalidDataException("That list is older than the installed list.");
+                using var buffer=new MemoryStream();
+                await file.CopyToAsync(buffer,ct);
+                bytes=buffer.ToArray();
+            }
+            else
+            {
+                stage="Checking the ACMA publication page";
+                Uri url;
+                try {(url,date)=Discover(Encoding.UTF8.GetString(await Download(Page)));}
+                catch(Exception ex) when(!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException or InvalidDataException)
+                {
+                    if(string.CompareOrdinal(Version(current),"2026-10-15")>=0)throw;
+                    Console.Error.WriteLine("ACMA page unavailable: "+ex.GetBaseException().Message);
+                    url=new Uri("https://www.acma.gov.au/sites/default/files/2026-10/BroadcastTransmitterExcel.zip");
+                    date="2026-10-15";
+                    note="Could not check for newer releases. Used the October 2026 ACMA link. ";
+                }
+                if(string.CompareOrdinal(date,Version(current))<=0)return "The frequency list is up to date. "+Description(current);
+                stage=note==""?"Downloading the ACMA ZIP":"Checking the ACMA page and downloading the October 2026 ZIP";
+                bytes=await Download(url.AbsoluteUri);
+            }
+            stage="Validating the ACMA DTV workbook";
+            var text=Generate(seed,date,Rows(bytes));
             var next=Parse(text.Split('\n'));
             if(!Valid(next))throw new InvalidDataException("Incomplete ACMA frequency list.");
             var path=directory==null?Bundle:Path.Combine(directory,"stationdata.list");
+            stage="Saving the frequency list";
             var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try
             {
@@ -165,13 +205,23 @@ static class Acma
                 File.Move(temp,path,true);
             }
             finally {File.Delete(temp);}
-            return "Updated frequency list. "+Description(next);
+            return note+"Updated frequency list. "+Description(next);
+        }
+        catch(Exception ex)
+        {
+            string detail=ex switch {
+                HttpRequestException http=>http.StatusCode?.ToString()??http.HttpRequestError.ToString(),
+                OperationCanceledException=>"request timed out",
+                InvalidDataException=>ex.Message,
+                _=>ex.GetType().Name
+            };
+            throw new InvalidDataException($"{stage} failed ({detail}). Existing frequencies retained.",ex);
         }
         finally {Gate.Release();}
     }
     internal static void Verify()
     {
-        var seed=Read(Bundle);
+        var seed=Bundled();
         using var package=new MemoryStream();
         using(var outer=new ZipArchive(package,ZipArchiveMode.Create,true))
         using(var excel=new ZipArchive(outer.CreateEntry("BroadcastTransmitterExcel.xlsx").Open(),ZipArchiveMode.Create))
@@ -195,7 +245,7 @@ static class Acma
         if(Rows(package.ToArray()).Single()!=("Melbourne","GTV8",191625))throw new InvalidDataException("ACMA workbook test failed.");
         var sample=Discover("15 October 2026 <a href='/sites/default/files/2026-10/BroadcastTransmitterExcel.zip'>");
         var clean=Parse(Generate(seed,sample.Date,[("Melbourne","Nine",191625),("Sydney","Test",200000),("Melbourne","Nine",191625)]).Split('\n'));
-        if(!Valid(seed) || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
+        if(!Valid(seed) || Version(seed)=="" || !Description(clean).Contains("15 October 2026") || Version(clean)!="2026-10-15" || clean["station.0.0.0.freq"]!="191625" ||
             clean.ContainsKey("station.0.0.1.freq") || clean["country.1"]!=seed["country.1"] || Valid(clean))
             throw new InvalidDataException("ACMA list checks failed.");
     }

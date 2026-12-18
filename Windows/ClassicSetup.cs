@@ -275,6 +275,14 @@ sealed partial class Classic
               <button type="submit">Update frequency list</button>
               {(message==""?"":$"<div role='status' style='width:100%'>{H(message)}</div>")}
             </form>
+            <details class="pad"><summary>Import ACMA ZIP manually</summary>
+              <p>Download <strong>Broadcast Transmitter Excel</strong> from the <a href="https://www.acma.gov.au/list-transmitters-licence-broadcast" target="_blank" rel="noopener noreferrer">ACMA transmitter list</a>. Use the publication date shown on that page.</p>
+              <form method="post" enctype="multipart/form-data" action="{Chan}?action=importStations" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px">
+                <input aria-label="ACMA ZIP" type="file" name="file" accept=".zip" required>
+                <label>Published <input type="date" name="published" required></label>
+                <button type="submit">Import ZIP</button>
+              </form>
+            </details>
             """:"";
         int country=N("country"),region=N("region");
         var title=Action switch {"01"=>"Select country","02"=>"Select region",_=>"Select station"};
@@ -362,14 +370,15 @@ sealed partial class Classic
         var channels=S.Channels;
         switch(Action)
         {
-            case "updateStations":
+            case "importStations":case "updateStations":
                 if(!post)return Results.StatusCode(405);
                 string resultText;
-                try {resultText=await Acma.Refresh(store.DataDirectory,CancellationToken.None);}
+                try {resultText=await Acma.Refresh(store.DataDirectory,CancellationToken.None,
+                    Action=="importStations"?upload??throw new InvalidDataException("Select an ACMA ZIP."):null,Q("published"));}
                 catch(Exception ex)
                 {
                     Console.Error.WriteLine("ACMA update failed: "+ex.Message);
-                    resultText="Could not download or validate the ACMA list. Existing frequencies retained.";
+                    resultText=ex is InvalidDataException ? ex.Message : "Frequency update failed. Existing frequencies retained.";
                 }
                 return Go(Chan+"?action=01&acma="+U(resultText));
             case "01":case "02":case "03":return Html(Locations());
