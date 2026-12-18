@@ -186,6 +186,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/settings.html"=>Html(Raw("settings")),
                 "/config.html"=>Html(Raw("config")),
                 "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
+                "/servlet/EstuaryLogo" when !post && !req.IsHttps=>EstuaryLogo(ctx),
                 "/servlet/ApplyTransformRes"=>Html(Keyboard()),
                 KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!),
                 "/servlet/ContinuityImageDataRes"=>ContinuityImage(),

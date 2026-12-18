@@ -2,6 +2,24 @@ using System.Xml.Linq;
 
 sealed partial class Classic
 {
+    const string LogoPicker="""
+                    <script>
+                    document.getElementById('browseLogos').onclick=async function() {
+                      const message=document.getElementById('logoStatus');
+                      this.disabled=true;
+                      message.textContent='Opening Windows folder picker…';
+                      try {
+                        const response=await fetch('/capture-folder',{method:'POST'});
+                        const result=await response.json();
+                        if(!response.ok||!result.available)throw Error();
+                        if(result.path)document.getElementById('logoFolder').value=result.path;
+                        message.textContent=result.path?'Choose Apply Settings to save this folder.':'Selection cancelled.';
+                      } catch {
+                        message.textContent='Paste a local folder path or start the TV Scheduler Pro tray app to browse.';
+                      } finally {this.disabled=false}
+                    };
+                    </script>
+                    """;
     // Keep the stored calvi ID for existing installations and agent mappings.
     static readonly string[] Themes=["calvi","estuary"];
     static string ThemeLabel(string theme)=>theme=="estuary"?"Estuary":"Classic";
@@ -47,7 +65,14 @@ sealed partial class Classic
                     <form method="post" action="{Sys}"><input type="hidden" name="action" value="20">
                     <table class="standardTable themeSettingsTable"><tbody>
                     <tr><td>Default Keyboard Theme</td><td><select name="theme">{themeOptions}</select></td></tr>
+                    <tr><td><label for="logoFolder">Estuary channel logo folder</label></td><td>
+                    <input type="text" name="logoFolder" id="logoFolder" style="width:min(100%,400px)" placeholder="D:\TV\Logos" value="{H(s.Get("estuary.logos",""))}">
+                    <button type="button" id="browseLogos">Browse Folder</button>
+                    <div id="logoStatus" role="status"></div>
+                    <small>Use a local folder on the recorder. Match the channel name, e.g. 9 Gem.png (PNG, JPG, JPEG or WebP). Leave blank for text only.</small>
+                    </td></tr>
                     </tbody></table><div class="formFooter"><input type="submit" class="primary" value="Apply Settings"></div></form></section>
+                    {LogoPicker}
                     <section class="dataList">{Band("settings","Browser Agent to Theme Mapping")}
                     <div class="scroll"><table class="standardTable themeMappingTable"><colgroup><col><col style="width:22%"><col style="width:125px"></colgroup>
                     <thead><tr><th>Agent String</th><th>Theme</th><th>Actions</th></tr></thead><tbody>{mappings}</tbody></table></div>
@@ -63,7 +88,13 @@ sealed partial class Classic
             case "20":case "36":case "37":return Change(Sys+"?action=19",()=>store.Update(x=>{
                 var name=Q("agent").Trim();
                 if(Action!="37"&&!Themes.Contains(Q("theme"))) throw new InvalidDataException("Unknown keyboard theme.");
-                if(Action=="20")return x.SetOptions(("path.theme",Q("theme")));
+                if(Action=="20")
+                {
+                    var old=x.Get("estuary.logos","");
+                    var folder=Q("logoFolder",old).Trim().Trim('"');
+                    if(folder!="" && folder!=old) folder=CaptureDirectory(folder).FullName;
+                    return x.SetOptions(("path.theme",Q("theme")),("estuary.logos",folder));
+                }
                 if(name=="") throw new InvalidDataException("Enter a browser agent.");
                 var map=new Dictionary<string,string>(x.Agents);
                 if(Action=="36") map[name]=Q("theme"); else map.Remove(name);

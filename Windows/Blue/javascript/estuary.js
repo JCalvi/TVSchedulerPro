@@ -3,6 +3,13 @@
   const menu = [...document.querySelectorAll('nav a')]
   const grid = document.querySelector('.stations')
   const tiles = [...grid.querySelectorAll('a')]
+  // Keep the name visible until the image successfully loads.
+  for(const face of grid.querySelectorAll('[data-logo]')){
+    const image=new Image()
+    image.alt=face.textContent
+    image.onload=()=>face.replaceChildren(image)
+    image.src=face.dataset.logo
+  }
   const clock = document.querySelector('time')
   const formatter = new Intl.DateTimeFormat('en-AU',{hour:'numeric',minute:'2-digit',hour12:true})
   const tick = () => { clock.textContent = formatter.format(new Date()).toUpperCase() }

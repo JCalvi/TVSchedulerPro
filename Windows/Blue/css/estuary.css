@@ -37,6 +37,8 @@ html body{font-family:"Segoe UI",Arial,sans-serif;opacity:1;color:#f3fbff;backgr
 .station:nth-child(7n+6){--tile:#197554}
 .station:nth-child(7n+7){--tile:#684794}
 .station span{display:grid;place-items:center;text-align:center;padding:.55em;aspect-ratio:1.28;font-weight:650;letter-spacing:-.035em;font-size:1.22em;overflow-wrap:anywhere;background:linear-gradient(145deg,#ffffff12,#0002),var(--tile)}
+.station span[data-logo]{position:relative}
+.station span img{position:absolute;inset:9%;width:82%;height:82%;object-fit:contain;filter:drop-shadow(0 2px 3px #0005)}
 .station div{padding:.65em .7em;position:relative;font-size:.78em}
 .station strong,.station small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:400}
 .station small{color:#bed3dc;margin-top:.35em;font-size:.78em}

@@ -3,6 +3,44 @@ using System.Xml.Linq;
 
 sealed partial class Classic
 {
+    // Only serve images named for a configured channel. Never expose a directory route.
+    IResult EstuaryLogo(HttpContext context)
+    {
+        var state=S;
+        var folder=state.Get("estuary.logos","");
+        var channel=Q("channel");
+        if(folder=="" || !state.Channels.ContainsKey(channel) || channel.Length==0 ||
+           channel.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || channel is "." or "..")
+            return Results.NotFound();
+        context.Response.Headers["X-Content-Type-Options"]="nosniff";
+        try
+        {
+            var root=CaptureDirectory(folder);
+            foreach(var ext in new[]{".png",".jpg",".jpeg",".webp"})
+            {
+                var file=new FileInfo(Path.Combine(root.FullName,channel+ext));
+                if(!file.Exists || (file.Attributes&FileAttributes.ReparsePoint)!=0 ||
+                   file.Length is <12 or >4194304) continue;
+                using var stream=file.OpenRead();
+                var bytes=new byte[(int)file.Length];
+                stream.ReadExactly(bytes);
+                var mime=ext switch
+                {
+                    ".png" when bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10})=>"image/png",
+                    ".jpg" or ".jpeg" when bytes[0]==255 && bytes[1]==216 && bytes[2]==255=>"image/jpeg",
+                    ".webp" when bytes.AsSpan(0,4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8,4).SequenceEqual("WEBP"u8)=>"image/webp",
+                    _=>null
+                };
+                if(mime!=null)return Results.Bytes(bytes,mime);
+            }
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            // A removable folder or file may disappear while the guide is open.
+        }
+        return Results.NoContent();
+    }
+
     string EstuaryHome(XElement menu)
     {
         var state=S;
@@ -28,7 +66,8 @@ sealed partial class Classic
                 int elapsed=(int)(100*(now-show.Start).TotalSeconds/(show.End-show.Start).TotalSeconds);
                 meter=$"<progress value='{elapsed}' max='100' aria-label='Programme progress'></progress>";
             }
-            tiles.Append($"<a class='station' href='{H(url)}'><span>{H(name)}</span><div>{meter}<strong>{H(title)}</strong>{timing}</div></a>");
+            var logo=state.Get("estuary.logos","")==""?"":$" data-logo='/servlet/EstuaryLogo?channel={U(name)}'";
+            tiles.Append($"<a class='station' href='{H(url)}'><span{logo}>{H(name)}</span><div>{meter}<strong>{H(title)}</strong>{timing}</div></a>");
         }
         if(tiles.Length==0)tiles.Append("<p>Set up channels in TV Scheduler Pro to see programmes here.</p>");
         return $"""
