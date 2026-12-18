@@ -674,9 +674,13 @@ async function verify(){
     await page.mouse.move(1,1)
     assert.equal(await page.locator('.mailPanel').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)')
     assert.equal(await page.locator('.mailRows').count(),2)
+    assert.equal(await page.getByText('EPG Update Report',{exact:true}).count(),1)
+    assert.equal(await page.locator('input[name="email.send.epgloaded"]').count(),0)
     for(const table of await page.locator('.mailRows').all()){
       const shades=await table.locator('tbody tr').evaluateAll(rows=>rows.map(r=>getComputedStyle(r).backgroundColor))
-      assert.ok(shades.length>=7)
+      const events=await table.locator('input[name="email.send.xmltv"]').count()
+      if(events)assert.equal(shades.length,6)
+      else assert.ok(shades.length>=7)
       shades.forEach(shade=>assert.equal(shade,'rgb(255, 255, 255)'))
     }
     assert.ok(await rightAligned(page.locator('form.testEmail')))
