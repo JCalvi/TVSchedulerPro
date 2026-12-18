@@ -6,6 +6,8 @@ partial record State
 {
     static readonly string[] PictureTypes=[".jpg",".jpeg",".png",".webp"];
     static string ArtKey(string title)=>Regex.Replace(title,@"&|and| +|-\d+|-","",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static string LegacyArtName(string title)=>Regex.Replace(title,@"[\s-]+","");
+    static bool CollectionArt(string name)=>LegacyArtName(name).Equals("TVRecordings",StringComparison.OrdinalIgnoreCase);
     static string PictureName(string title)=>string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
     string RecordingArt(string media,string title)
     {
@@ -13,7 +15,7 @@ partial record State
         if(art.Equals("same",StringComparison.OrdinalIgnoreCase))return Path.GetFileNameWithoutExtension(media)+".jpg";
         if(!Local(art))return "";
         var name=PictureName(title);
-        foreach(var stem in new[]{name,ArtKey(name)}.Where(x=>x!=""))
+        foreach(var stem in new[]{name,LegacyArtName(name),ArtKey(name)}.Where(x=>x!=""))
             foreach(var ext in PictureTypes)
             {
                 var candidate=Path.Combine(art,stem+ext);
@@ -43,7 +45,7 @@ partial record State
                     if(!PictureTypes.Contains(Path.GetExtension(file),StringComparer.OrdinalIgnoreCase))continue;
                     pictures.Add(Path.GetFullPath(file));
                     var stem=Path.GetFileNameWithoutExtension(file);
-                    foreach(var key in new[]{"="+stem,"~"+ArtKey(stem)})
+                    foreach(var key in new[]{"="+stem,"-"+LegacyArtName(stem),"~"+ArtKey(stem)})
                         if(!index.TryAdd(key,file))index[key]="";
                 }
             }
@@ -70,18 +72,20 @@ partial record State
                         using(var reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4194304}))
                             doc=XDocument.Load(reader,LoadOptions.PreserveWhitespace);
                         if(doc.Root is not {} episode || episode.Name!="episodedetails")continue;
-                        var title=PictureName((string?)episode.Element("showtitle")??"");
-                        if(title=="" || title.Equals("TV Recordings",StringComparison.OrdinalIgnoreCase))
-                        {
-                            var dated=Regex.Match(stem,@"^\(\d{4}-\d\d-\d\d \d\d[-.]\d\d\)\s+(.+)$");
-                            title=dated.Success?dated.Groups[1].Value:PictureName((string?)episode.Element("title")??"");
-                            if(title.Equals("TV Recordings",StringComparison.OrdinalIgnoreCase))title="";
-                        }
+                        var programme=PictureName((string?)episode.Element("title")??"");
+                        var series=PictureName((string?)episode.Element("showtitle")??"");
+                        var dated=Regex.Match(stem,@"^\(\d{4}-\d\d-\d\d \d\d[-.]\d\d\)\s+(.+)$");
+                        var filename=dated.Success?dated.Groups[1].Value:"";
+                        // A collection's showtitle must never select a common image for its episodes.
+                        var names=new[]{programme,filename,series}.Where(x=>x!=""&&!CollectionArt(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                        var title=names.FirstOrDefault()??"";
                         var thumb=episode.Element("thumb");
                         var previous=thumb?.Value??"";
                         // Respect a working thumbnail even if the NFO uses a collection title.
                         var existing=previous.Trim();
-                        if(existing!="" && PictureTypes.Contains(Path.GetExtension(existing),StringComparer.OrdinalIgnoreCase))
+                        var previousName=Path.GetFileNameWithoutExtension(existing);
+                        bool generic=CollectionArt(previousName);
+                        if(!generic && existing!="" && PictureTypes.Contains(Path.GetExtension(existing),StringComparer.OrdinalIgnoreCase))
                         {
                             if(!Path.IsPathRooted(existing) && existing==Path.GetFileName(existing))
                                 existing=Path.Combine(Path.GetDirectoryName(media)!,existing);
@@ -93,8 +97,13 @@ partial record State
                                 continue;
                             }
                         }
-                        string? match=sameArt?PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists):
-                            index.GetValueOrDefault("="+title)??index.GetValueOrDefault("~"+ArtKey(title));
+                        string? match=null;
+                        if(sameArt)match=PictureTypes.Select(ext=>Path.ChangeExtension(media,ext)).FirstOrDefault(File.Exists);
+                        else foreach(var candidate in names)
+                        {
+                            match=index.GetValueOrDefault("="+candidate)??index.GetValueOrDefault("-"+LegacyArtName(candidate))??index.GetValueOrDefault("~"+ArtKey(candidate));
+                            if(match!=null){title=candidate;break;}
+                        }
                         if(string.IsNullOrEmpty(match)||(!sameArt && title==""))
                         {
                             missing++;
@@ -107,7 +116,7 @@ partial record State
                         if(previous.Equals(match,StringComparison.OrdinalIgnoreCase) || episode.Elements("thumb").Skip(1).Any() ||
                             thumb?.HasAttributes==true || (previous!="" &&
                             (previous.Contains("://") || previous.StartsWith(@"\\") ||
-                            (!string.Equals(Path.GetFileNameWithoutExtension(previous),stem,StringComparison.OrdinalIgnoreCase) &&
+                            (!generic && !string.Equals(Path.GetFileNameWithoutExtension(previous),stem,StringComparison.OrdinalIgnoreCase) &&
                             !string.Equals(ArtKey(Path.GetFileNameWithoutExtension(previous)),ArtKey(title),StringComparison.OrdinalIgnoreCase)))))
                         {unchanged++;Record("Unchanged",previous.Equals(match,StringComparison.OrdinalIgnoreCase)?"Already matched":"Kept custom artwork",previous,match);continue;}
                         episode.SetElementValue("thumb",match);
