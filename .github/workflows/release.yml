@@ -4,8 +4,13 @@ on:
     inputs:
       run_id:
         description: Successful Windows recorder run ID on main (from the run URL)
-        required: true
+        required: false
         type: string
+      retention_only:
+        description: Clean up old releases without publishing a new build
+        required: false
+        default: false
+        type: boolean
   workflow_run:
     workflows: ["Windows recorder"]
     types: [completed]
@@ -16,7 +21,7 @@ permissions:
 concurrency: publish-windows-release-${{ github.event.workflow_run.id || inputs.run_id }}
 jobs:
   defender:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && !inputs.retention_only) || github.event.workflow_run.conclusion == 'success')
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -141,3 +146,54 @@ jobs:
           gh release create "$tag" --target "$sha" --title "TV Scheduler Pro $version" \
             "${flags[@]}" --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
           gh release view "$tag" --json url,assets,isDraft
+
+  retention:
+    # Always retain the five highest numbered automated releases. Mark a release
+    # body with <!-- keep-release --> to exempt a milestone from retention.
+    # Deleting the release object does not delete the underlying Git tag.
+    needs: publish
+    if: always() && github.ref == 'refs/heads/main' && (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.retention_only))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-release-retention
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Retain five automated releases and protected milestones
+        shell: bash
+        run: |
+          set -euo pipefail
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          # Only published, stable, bot-authored Windows builds are eligible.
+          eligible=$(jq -c '
+            [ .[][] | select(.draft == false and .prerelease == false)
+              | select(.author.login == "github-actions[bot]")
+              | select(.tag_name | test("^v1[.]0[.][0-9]+$"))
+              | select((.body // "") | contains("<!-- keep-release -->") | not)
+            ] | sort_by(.tag_name | split(".")[2] | tonumber) | reverse
+          ' <<< "$releases")
+          # Build 207 was superseded by 208; exclude it once 208 or newer exists.
+          obsolete=$(jq -c '
+            if any(.[]; (.tag_name | split(".")[2] | tonumber) >= 208)
+              then map(select(.tag_name == "v1.0.207")) else [] end
+          ' <<< "$eligible")
+          retained=$(jq -c --argjson obsolete "$obsolete" '
+            map(select(.id as $id | $obsolete | any(.id == $id) | not))
+          ' <<< "$eligible")
+          # Fail closed if fewer than five alternative builds remain.
+          if (( $(jq length <<< "$retained") < 5 )); then
+            echo "Fewer than five eligible alternative releases; nothing deleted."
+            exit 0
+          fi
+          jq -r '.[0:5][] | "Keeping \(.tag_name)"' <<< "$retained"
+          jq -r --argjson obsolete "$obsolete" '
+            (.[5:] + $obsolete)[] | [.id, .tag_name] | @tsv
+          ' <<< "$retained" > obsolete.tsv
+          while IFS=$'\t' read -r id tag; do
+            [[ "$id" =~ ^[0-9]+$ && "$tag" =~ ^v1[.]0[.][0-9]+$ ]]
+            echo "Deleting release $tag (keeping Git tag)"
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done < obsolete.tsv
