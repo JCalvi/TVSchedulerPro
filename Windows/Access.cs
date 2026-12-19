@@ -3,11 +3,9 @@ using System.Text.Json;
 using System.Security.Cryptography.X509Certificates;
 
 // Network policy is local to the recorder and never travels in a web backup.
-sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null,
+sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",
     string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? WebRules=null)
 {
-    readonly System.Net.IPNetwork[] allowed=Address=="" ? [] : (Clients??[]).Select(ClientNetwork).ToArray();
-
     readonly (System.Net.IPNetwork Network,WebLevel Level)[] webGroups=ParseGroups(WebRules);
     static (System.Net.IPNetwork Network,WebLevel Level)[] ParseGroups(string[]? rules)
     {
@@ -35,9 +33,8 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
     {
         if(peer==null)return WebLevel.Off;
         if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
-        if(allowed.Any(n=>n.Contains(peer)))
-            foreach(var group in webGroups)
-                if(group.Network.Contains(peer))return group.Level;
+        foreach(var group in webGroups)
+            if(group.Network.Contains(peer))return group.Level;
         return WebLevel.Off;
     }
 
@@ -59,25 +56,56 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
         if(!System.Net.IPNetwork.TryParse(entry,out var network) || network.PrefixLength==0 ||
             network.BaseAddress.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork ||
             entry!=$"{network.BaseAddress}/{network.PrefixLength}")
-            throw new InvalidDataException("Clients must contain individual IPv4 addresses or IPv4 network prefixes such as 192.168.1.0/24.");
+            throw new InvalidDataException("Enter an IPv4 address, a trailing wildcard such as 192.168.1.* or a subnet such as 192.168.1.0/24.");
         return network;
     }
 
     public static Listener Load()
     {
         string file=ConfigFile;
-        return File.Exists(file)?JsonSerializer.Deserialize(File.ReadAllText(file),Contracts.For<Listener>())??throw new InvalidDataException("Empty listener configuration"):new();
+        return File.Exists(file)?FromJson(File.ReadAllText(file)):new();
+    }
+
+    internal static Listener FromJson(string json)
+    {
+        using var document=JsonDocument.Parse(json);
+        var root=document.RootElement;
+        var saved=root.Deserialize(Contracts.For<Listener>())??throw new InvalidDataException("Empty listener configuration");
+        if(!root.TryGetProperty("Clients",out var clients))return saved;
+
+        // Older files required BOTH lists. Intersect the prefixes so a broad web
+        // rule never admits previously excluded clients. Keep narrower overrides.
+        var merged=new Dictionary<System.Net.IPNetwork,WebLevel>();
+        if(clients.ValueKind==JsonValueKind.Array)
+            foreach(var entry in clients.EnumerateArray())
+            {
+                var client=ClientNetwork(entry.GetString());
+                foreach(var group in saved.webGroups)
+                {
+                    if(group.Network.PrefixLength>client.PrefixLength)
+                    {
+                        if(client.Contains(group.Network.BaseAddress))merged[group.Network]=group.Level;
+                    }
+                    else if(group.Network.Contains(client.BaseAddress))
+                    {
+                        merged[client]=group.Level;
+                        break; // groups are sorted most specific first
+                    }
+                }
+            }
+        return new Listener(saved.LocalPort,saved.Address,saved.Port,saved.Thumbprint,saved.AdditionalAddresses,
+            saved.ProtectedCertificate,merged.Select(x=>$"{x.Key} = {x.Value.Code}").ToArray());
     }
     public void Bind(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions options)
     {
         if(LocalPort is <1 or >65535) throw new InvalidDataException("Invalid local port.");
         options.ListenLocalhost(LocalPort);
-        if(Address=="")return;
+        if(Address=="" || webGroups.Length==0)return;
         var addresses=Addresses();
-        if(Port is <1 or >65535 || allowed.Length==0 || addresses.Any(a=>!IPAddress.TryParse(a,out var ip)
+        if(Port is <1 or >65535 || addresses.Any(a=>!IPAddress.TryParse(a,out var ip)
             || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork || ip.Equals(IPAddress.Any)
             || IPAddress.IsLoopback(ip) || a!=ip.ToString()))
-            throw new InvalidDataException("Set specific IPv4 addresses, an HTTPS port and a client IP or subnet list.");
+            throw new InvalidDataException("Set specific IPv4 addresses and an HTTPS port.");
         // A VPN may not yet be up at boot. Keep recording and local management available.
         Bound=addresses.Intersect(Interfaces()).ToArray();
         if(Bound.Length==0)return;
@@ -127,8 +155,8 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
         if(destination?.IsIPv4MappedToIPv6==true)destination=destination.MapToIPv4();
         if(destination==null || !Addresses().Contains(destination.ToString()))
             return "This recorder address is not enabled for HTTPS.";
-        if(!allowed.Any(network=>network.Contains(peer)))
-            return $"Client IP {peer} is not allowed. Check Allowed clients in Settings → Network Access on the recorder.";
+        if(WebAccessFor(peer)==WebLevel.Off)
+            return $"Client IP {peer} is not allowed. Check Web access in Settings → Network Access on the recorder.";
         if(host!=destination.ToString() && !host.Equals(ComputerName,StringComparison.OrdinalIgnoreCase))
             return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
         return null;

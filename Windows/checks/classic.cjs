@@ -695,7 +695,7 @@ async function verify(){
       const send=(form,origin=base)=>page.request.post(endpoint,{headers:{Origin:origin},form:{
         networkForm:'1',revision:oldRevision,localPort:'8420',...form}})
       assert.equal((await send({},'http://example.invalid')).status(),403)
-      assert.match(await (await send({lan:'1',address:'192.168.1.10',clients:'0.0.0.0/0',httpsPort:'8443'})).text(),/Changes were not saved/)
+      assert.match(await (await send({lan:'1',address:'192.168.1.10',webRules:'0.0.0.0/0 = WWW',httpsPort:'8443'})).text(),/Changes were not saved/)
       assert.match(await (await send({localPort:'65536'})).text(),/Changes were not saved/)
       assert.ok(!fs.existsSync(file))
       await page.check('#lan')
@@ -704,7 +704,8 @@ async function verify(){
       await page.check('#allAddresses')
       assert.ok(await page.locator('input[name=address]:checked').count()>0)
       assert.equal(await page.locator('input[name=address]:not(:checked)').count(),0)
-      await page.fill('#clients','192.168.')
+      assert.equal(await page.locator('#clients').count(),0)
+      await page.fill('#webRules','192.168.0.0/16 = RRR\n192.168.1.* = WWW')
       await capture('NetworkAccess')
       await page.uncheck('#lan')
       await page.fill('#localPort','18420')
@@ -1500,7 +1501,6 @@ async function verify(){
     await page.check('#lan')
     const localIp=await page.locator('input[name=address]').first().inputValue()
     await page.locator('input[name=address]').first().check()
-    await page.fill('#clients',localIp)
     await page.fill('#webRules',localIp+' = RRR')
     await page.fill('#httpsPort','18443')
     await submit('.networkAccess button[type=submit]')
@@ -1581,6 +1581,8 @@ async function verify(){
     await stopped
     const listenerPath=path.join(data,'listener.json')
     const policy=JSON.parse(fs.readFileSync(listenerPath,'utf8'))
+    assert.equal(Object.hasOwn(policy,'Clients'),false)
+    assert.deepEqual(policy.WebRules,[localIp+' = RRR'])
     const subnet=localIp.split('.').slice(0,3).join('.')+'.*'
     policy.WebRules=[localIp+' = W,W,W',subnet+' = RRR']
     fs.writeFileSync(listenerPath,JSON.stringify(policy))

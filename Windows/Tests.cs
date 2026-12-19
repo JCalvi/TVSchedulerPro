@@ -114,19 +114,36 @@ static class Tests
         Check(localOnly.LocalPort==8420 && Connect(localOnly,"::1","LOCALHOST:8420") &&
             !Connect(localOnly,"192.168.1.2","localhost:8420") && !Connect(localOnly,"127.0.0.1","example.org") &&
             !Connect(localOnly,"192.168.1.2","192.168.1.10",true),"local loopback and Host policy");
-        var lanPolicy=new Listener(Address:"192.168.1.10",Clients:["192.168.1.0/24","10.0.0.2"]);
+        var lanPolicy=new Listener(Address:"192.168.1.10",WebRules:["192.168.1.0/24 = RRR","10.0.0.2 = WWR"]);
         Check(Connect(lanPolicy,"192.168.1.254",lanPolicy.Address,true) && Connect(lanPolicy,"10.0.0.2",lanPolicy.Address,true)
             && !Connect(lanPolicy,"192.168.2.1",lanPolicy.Address,true) && !Connect(lanPolicy,"10.0.0.20",lanPolicy.Address,true)
             && !Connect(lanPolicy,"192.168.1.2","localhost",true) && !Connect(lanPolicy,"192.168.1.2",lanPolicy.Address)
             && !Listener.RemotePage("/api/pvr/v1/channels") && !Listener.RemotePage("/servlet/SystemDataRes"),"LAN subnet, address and route restrictions");
-        var webPolicy=new Listener(Address:lanPolicy.Address,Clients:["192.168.0.0/16"],
-            WebRules:["192.168.1.8 = off","192.168.* = read","192.168.1.* = full","192.168.2.0/24 = list","10.0.0.2 = full"]);
+        var webPolicy=new Listener(Address:lanPolicy.Address,
+            WebRules:["192.168.1.8 = off","192.168.* = read","192.168.1.* = full","192.168.2.0/24 = list"]);
         WebLevel Rights(string ip)=>webPolicy.WebAccessFor(System.Net.IPAddress.Parse(ip));
-        Check(lanPolicy.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.2"))==WebLevel.Off &&
+        Check(new Listener(Address:lanPolicy.Address).WebAccessFor(System.Net.IPAddress.Parse("192.168.1.2"))==WebLevel.Off &&
             Rights("192.168.1.8")==WebLevel.Off && Rights("192.168.1.9")==WebLevel.Full &&
             Rights("::ffff:192.168.2.3")==WebLevel.List && Rights("192.168.3.1")==WebLevel.Read &&
             Rights("10.0.0.2")==WebLevel.Off && Listener.RemotePage(Classic.RemoteRoute) &&
-            !Listener.RemotePage("/servlet/FileManagementDataRes"),"Most specific web group within allowed clients");
+            !Listener.RemotePage("/servlet/FileManagementDataRes"),"Most specific web group, default deny");
+        Check(Connect(webPolicy,"192.168.1.9",webPolicy.Address,true) &&
+            !Connect(webPolicy,"192.168.1.8",webPolicy.Address,true) &&
+            !Connect(webPolicy,"10.0.0.2",webPolicy.Address,true) &&
+            !Connect(new Listener(Address:webPolicy.Address),"192.168.1.9",webPolicy.Address,true),
+            "Web access alone controls HTTPS admission including explicit blocks and empty rules");
+        var unified=Listener.FromJson("""
+            {"Address":"192.168.1.10","Clients":["192.168.1.0/24","10.0.0.0/8"],
+             "WebRules":["192.168.* = WWW","192.168.1.5 = ---","192.168.1.6 = RRR","10.1.2.3 = WWR"]}
+            """);
+        var roundTrip=Listener.FromJson(Contracts.Text(unified));
+        Check(!Contracts.Text(unified).Contains("\"Clients\"") &&
+            roundTrip.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.4"))==WebLevel.Full &&
+            roundTrip.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.6"))==WebLevel.Read &&
+            !Connect(roundTrip,"192.168.1.5",roundTrip.Address,true) &&
+            !Connect(roundTrip,"192.168.2.4",roundTrip.Address,true) &&
+            Connect(roundTrip,"10.1.2.3",roundTrip.Address,true) &&
+            !Connect(roundTrip,"10.1.2.4",roundTrip.Address,true),"Old client and web rules retain their intersection after save");
         var mixed=WebLevel.Parse("W,W,R");
         Check(mixed==WebLevel.Parse("wwr") && Listener.AllowsWeb(mixed,"/settings.html","GET") &&
             !Listener.AllowsWeb(mixed,"/servlet/SystemDataRes","POST") &&
@@ -150,7 +167,7 @@ static class Tests
             !Listener.AllowsWeb(WebLevel.Full,"/launch","GET") &&
             !Classic.BrowseAction("/servlet/EpgDataRes","16") &&
             Classic.BrowseAction("/servlet/EpgDataRes","06"),"Web permissions separate viewing, scheduling and administration");
-        var multi=new Listener(Address:"192.168.1.10",AdditionalAddresses:["100.100.2.3"],Clients:["192.168.1.0/24","100.111.2.4"]);
+        var multi=new Listener(Address:"192.168.1.10",AdditionalAddresses:["100.100.2.3"],WebRules:["192.168.1.0/24 = RRR","100.111.2.4 = WWW"]);
         Check(Connect(multi,"100.111.2.4","100.100.2.3:8443",true,"100.100.2.3")
             && Connect(multi,"192.168.1.11","192.168.1.10:8443",true)
             && !Connect(multi,"100.111.2.5","100.100.2.3:8443",true,"100.100.2.3")
@@ -165,11 +182,11 @@ static class Tests
         using(var generated=Listener.CreateCertificate(multi.Addresses()))
             Check(generated.MatchesHostname(Listener.ComputerName,false,false) && multi.Addresses().All(ip=>generated.MatchesHostname(ip,false,false)) &&
                 !generated.MatchesHostname("10.0.0.1",false,false),"HTTPS certificate covers the computer name and both selected IPs");
-        var homeLan=new Listener(Address:lanPolicy.Address,Clients:["192.168."]);
+        var homeLan=new Listener(Address:lanPolicy.Address,WebRules:["192.168. = RRR"]);
         Check(Connect(homeLan,"192.168.250.3",homeLan.Address,true) && !Connect(homeLan,"192.169.0.1",homeLan.Address,true),"home subnet shorthand");
-        foreach(var invalidSubnet in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*","10.0.0.0/33"})
+        foreach(var invalidSubnet in new[]{"0.0.0.0/0","192.168.1.1/24","192.168.*.1","10.0.0.0/33"})
         {
-            try { _=new Listener(Address:lanPolicy.Address,Clients:[invalidSubnet]); Check(false,"invalid LAN rule accepted"); }
+            try { _=new Listener(Address:lanPolicy.Address,WebRules:[invalidSubnet+" = WWW"]); Check(false,"invalid LAN rule accepted"); }
             catch(InvalidDataException) {}
         }
         // Synthetic Java serialization stream with one HashMap entry and two Date blocks.

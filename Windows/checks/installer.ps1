@@ -62,7 +62,7 @@ $ip = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
     Select-Object -First 1
 if (!$ip) { throw 'Missing test interface' }
 $config = "$root\listener.json"
-@{ LocalPort=8420; Address=$ip.ToString(); Port=18443; Thumbprint=('0'*40); Clients=@('192.0.2.1') } |
+@{ LocalPort=8420; Address=$ip.ToString(); Port=18443; Thumbprint=('0'*40); WebRules=@('192.0.2.1 = RRR') } |
     ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
 $original=(Get-FileHash $config).Hash
 Invoke-SetupTest $setup 'upgrade'

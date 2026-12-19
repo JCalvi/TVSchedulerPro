@@ -59,7 +59,7 @@ sealed partial record Listener
         Listener next=this;
         if(Address!="")
         {
-            if(allowed.Length==0)throw new InvalidDataException("Allow at least one client address or subnet.");
+            if(webGroups.Length==0)throw new InvalidDataException("Enter at least one web access rule.");
             var addresses=Addresses();
             if(addresses.Except(Interfaces()).Any())throw new InvalidDataException("Select only IPv4 addresses currently available on this PC.");
             if(Port is <1 or >65535)throw new InvalidDataException("Enter an HTTPS port from 1 to 65535.");
@@ -121,11 +121,9 @@ sealed partial class Classic
                 int local=N("localPort");
                 bool on=Q("lan")=="1";
                 if(Q("networkForm")!="1")return Results.BadRequest();
-                string[] clients=Q("clients").Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToArray();
                 if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
                 var rules=Q("webRules").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
-                if(on && rules.Length==0)throw new InvalidDataException("Enter at least one web access rule.");
-                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null,WebRules:rules):new Listener(local);
+                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),selected.Length>1?selected[1..]:null,WebRules:rules):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
             }
@@ -151,7 +149,6 @@ sealed partial class Classic
                 $"Save settings again to issue a replacement certificate for {H(Listener.ComputerName)}. Restart the service and trust the new certificate on each client.";
             download=$"<div class='pad certInfo'><a class='tool' href='?action=network&amp;download=certificate'>Download public certificate</a> Expires {cert.NotAfter:dd MMM yyyy}.<p>{hostNote}</p><p>Trust this certificate on each client. Verify the SHA-256 fingerprint before importing.</p><code>{cert.GetCertHashString(HashAlgorithmName.SHA256)}</code></div>";
         }
-        string clientsText=SelectedValue("clients",string.Join("\n",saved.Clients??[]));
         string notice=error!=""?$"<div class='pad' role='alert'><strong>Changes were not saved.</strong> {H(error)}</div>":
             (Q("saved")=="1"?"<div class='pad' role='status'>Network settings saved.</div>":"");
         static string Endpoints(Listener l,bool running=false)=>$"http://localhost:{l.LocalPort}/ · "+(l.Address=="" || (running && l.CertificateFailed)?"LAN access off":
@@ -190,14 +187,11 @@ sealed partial class Classic
                     <select id="certificate" name="certificate" required>{certList}</select>
                     <small>Automatic setup covers {H(Listener.ComputerName)} and all selected addresses. Trust it once per client and again if the certificate changes.</small></div>
                   {download}
-                  <div class="pad netRow"><label for="clients">Allowed clients</label>
-                    <textarea name="clients" id="clients" rows="3" required placeholder="192.168.1.0/24">{H(clientsText)}</textarea>
-                    <small>Enter the connecting devices’ IPv4 addresses or subnets, one per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
                   <div class="pad netRow"><label for="webRules">Web access</label>
                     <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
                     <small><strong>Schedules / Recordings / Settings</strong> · W = write and read, R = read, <code>-</code> = blocked. Recordings also accepts L for listing only. R includes play and download.</small>
                     <small>Use WWR or W,W,R to manage schedules and recordings with a read-only Settings summary. Only WWW can administer Settings, change permissions or run tasks.</small>
-                    <small>Enter one allowed IP, subnet or wildcard group per line. The most specific match wins. Unmatched clients are blocked. Use WWW only for trusted administrators.</small></div>
+                    <small>Enter one IPv4 address, CIDR subnet or wildcard range per line, e.g. 192.168.0.0/16 = RRR. The most specific match wins. Unmatched clients are blocked. Use --- to exclude a device. Use WWW only for trusted administrators.</small></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}
