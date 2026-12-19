@@ -10,16 +10,28 @@ The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectSho
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Licence and third-party notices](NOTICE.md)
 
-Current downloads are unsigned. Each successful Windows build on `main` publishes the tested installer and ZIP with SHA-256 checksums. The release tag identifies the matching source code.
+New Windows releases include GitHub build attestations for the installer and ZIP. The release workflow verifies both files against the tested commit on `main` and the hashes scanned by Defender. The release tag identifies the matching source code. These packages still lack a Windows Authenticode publisher signature.
 
 Test a recording on your hardware before relying on unattended operation.
 
 [Development builds](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml?query=is%3Asuccess) require GitHub sign-in. The Classic-interface artifact contains browser test screenshots.
 
+## Verify a download
+
+With a current [GitHub CLI](https://cli.github.com/) signed in, run the command for your downloaded file in PowerShell.
+
+```powershell
+gh attestation verify .\TVSchedulerPro-Setup-x64.exe --repo JCalvi/TVSchedulerPro --signer-workflow JCalvi/TVSchedulerPro/.github/workflows/windows.yml --source-ref refs/heads/main
+gh attestation verify .\TVSchedulerPro-win-x64.zip --repo JCalvi/TVSchedulerPro --signer-workflow JCalvi/TVSchedulerPro/.github/workflows/windows.yml --source-ref refs/heads/main
+```
+
+Check that the reported source commit matches the tag for the version you intended to install. Verify the manual ZIP before extracting it. Releases through v1.0.202 predate these attestations. [SHA-256 verification](CODE_SIGNING.md#verify-a-download) is also available.
+
 ## Features
 
 - Schedule television recordings manually or directly from the electronic programme guide (EPG).
 - Now & Next listings, programme search, the Calvi guide and **Settings → Watch List**.
+- Browse saved repeat keys under **EPG Sources → Repeat history → View repeat list**. Search by title or episode subtitle without exporting a file.
 - Automatic recording using prioritised match lists, programme criteria and conflict management.
 - Multiple BDA-compatible tuners, channel scanning and concurrent recordings where tuner capacity permits.
 - XMLTV guide import from local files, folders or HTTP(S) sources, with scheduled or automatic file-change updates.

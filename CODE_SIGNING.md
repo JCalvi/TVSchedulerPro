@@ -22,6 +22,8 @@ Anyone with repository or signing privileges must use multi-factor authenticatio
 
 ## Verify a download
 
+[GitHub artifact attestations](README.md#verify-a-download) link each new installer and manual ZIP to the Windows workflow and source revision. Publication requires both attestations to verify against the tested commit on `main`. Authenticode signing remains pending.
+
 Download the package and `SHA256SUMS.txt` from the **same** [release](https://github.com/JCalvi/TVSchedulerPro/releases). In PowerShell, run the command for the file you downloaded and compare the hash with its entry.
 
 ```powershell

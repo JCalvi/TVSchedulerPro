@@ -303,7 +303,7 @@ sealed partial class Classic
             "repair"=>("Gap and overlap repair","<p>TVSP adjusts the earlier programme’s end to meet the next start when both limits allow it. A six-minute gap after a 30-minute show needs at least 6 minutes and 20%. Legacy removal percentages discarded heavily overlapping listings, with a separate threshold for similar titles. TVSP saves those two settings but does not apply them.</p>"),
             "reference"=>("Reference programmes","<p>Use a predictable show and its mapped EPG channel, for example ^Midday Report$::1200::ABC1. Separate entries with ;; and use 24-hour local time. Leave blank to disable.</p><p>TVSP compares upcoming starts within the look-ahead window after manual offsets. Differences below the minimum count as on time. Differences above the maximum are ignored. Only a majority agreement shifts the source.</p>"),
             "rules"=>("Programme rules and channel pairs","<p>Exclude programmes uses a case-insensitive regular expression against titles. Exclude from repeat detection keeps the listing but skips repeat marking.</p><p>Enter replacements as pattern::replacement and separate rules with ;;. Before rules run before listings compete. After rules apply to the merged result. Preview before reloading.</p><p>Legacy SafeXMLTV allowed extra time for recordings following overrunning shows. Overrunner rules are currently inactive.</p><p>Seven::Seven HD copies Seven programmes to Seven HD only where the entire slot is empty. Use mapped EPG names and separate pairs with ;;. Copies cannot feed another pair. Leave blank to disable.</p>"),
-            "history"=>("Repeat history","<p>TVSP automatically records completed episodes with a subtitle, even when capture XML is disabled. Choose folder scans XML files in the folder and all subfolders. Only episode keys are submitted. Files without a title and episode subtitle are skipped.</p><p>Importing repeatlist.txt replaces the list. Folder and individual XML selections then add unique episodes when you save. Export before clearing history.</p>"),
+            "history"=>("Repeat history","<p>TVSP automatically records completed episodes with a subtitle, even when capture XML is disabled. Choose folder scans XML files in the folder and all subfolders. Only episode keys are submitted. Files without a title and episode subtitle are skipped.</p><p>View repeat list searches saved title and subtitle keys. These can omit spaces and punctuation. Unsaved imports are excluded. Importing repeatlist.txt replaces the list. Folder and individual XML selections then add unique episodes when you save. Export before clearing history.</p>"),
             "dest"=>("Destinations","<p>Leave this section empty to use the guide only in TVSP. Add a full XMLTV path for each extra copy of the processed guide.</p><p>Replace existing XMLTV allows overwriting a file, including an input after it has been read. Keep outputs outside watched folders. Saving settings and previews never write output files.</p>"),
             _=>throw new ArgumentException(nameof(key))
         };
@@ -466,7 +466,7 @@ sealed partial class Classic
             <small>Only episode keys are sent to TVSP.</small>
             <div id="folderStatus" role="status"></div></div></div>
             <div class="safeGrid"><label>Replace history from repeatlist.txt<input type="file" name="history" accept=".txt"></label>
-            {(repeats>0?$"<a href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a>":"")}</div>
+            {(repeats>0?$"<div class='flex'><button type='button' id='viewRepeats' aria-haspopup='dialog'>View repeat list</button><a id='exportRepeats' href='{SafeRoute}&amp;history=1' download>Export repeatlist.txt</a></div>":"")}</div>
             <label><input type="checkbox" name="clearHistory"> Clear existing history before import</label></details></section>
             <section class="dataList" id="safeDestinations">{GuideHelp("dest")}{Band("source","Destinations")}
             <div class="pad bar"><span>Save copies of the finished guide when the guide reloads. Leave empty for TVSP only.</span>
@@ -477,13 +477,32 @@ sealed partial class Classic
             <div class="pad" role="status" id="pathStatus">Files are read before writing. To write back to a source file, enable replacement for that path. Preview and Save configuration do not write files.</div></section>
             <div class="formFooter">{(S.On("security.captcha")?Challenge("epg-sourceSettings"):"")}
             <a href="{SafeRoute}">Discard changes</a><input type="submit" class="primary" value="Save configuration"></div>
-            </form></div>
+            </form>
+            <dialog id="repeatViewer" aria-labelledby="repeatHeading">
+            <div class="repeatBar"><h2 id="repeatHeading">Repeat history</h2><button type="button" id="repeatClose">Close</button></div>
+            <small>Saved matching keys may omit spaces and punctuation. Save imports first to see changes here.</small>
+            <input id="repeatQuery" type="search" aria-label="Search repeat history" placeholder="Search title or episode subtitle" autofocus>
+            <div class="repeatScroll"><table aria-label="Saved repeat entries"><thead><tr><th>Title key</th><th>Episode subtitle key</th></tr></thead>
+            <tbody id="repeatRows"></tbody></table></div>
+            <div class="repeatBar"><span id="repeatStatus" role="status"></span>
+            <div class="flex"><button type="button" id="repeatPrev">Previous</button><button type="button" id="repeatNext">Next</button></div></div>
+            </dialog></div>
             """;
         return Screen("EPG Sources",body,SafeAssets+ScanAssets);
     }
 
     const string SafeAssets="""
         <style>
+        #repeatViewer{margin:auto;box-sizing:border-box;width:min(860px,94vw);padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+        #repeatViewer::backdrop{background:#10234266}
+        #repeatViewer .repeatBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+        #repeatViewer h2{margin:0}
+        #repeatViewer small{display:block;margin-top:8px}
+        #repeatViewer #repeatQuery{box-sizing:border-box;width:100%;max-width:none;margin:14px 0}
+        #repeatViewer .repeatScroll{max-height:50vh;overflow:auto;margin-bottom:14px}
+        #repeatViewer table{width:100%;table-layout:fixed;border-spacing:0}
+        #repeatViewer :is(th,td){padding:8px 12px;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+        #repeatViewer th{position:sticky;top:0;background:var(--paper);color:var(--ink)}
         #safeAdvanced .advancedOptions{display:grid;gap:16px;margin-top:18px}
         #safeAdvanced .advancedOptions label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         #safeAdvanced input[name=searchURL]{flex:1 1 320px;max-width:640px}
@@ -563,6 +582,58 @@ sealed partial class Classic
           const status=document.getElementById('folderStatus'), save=edit.querySelector('input[type=submit]')
           let historyFile=null
           edit.addEventListener('formdata',e=>{if(historyFile)e.formData.set('folderHistory',historyFile)})
+          const viewRepeats=document.getElementById('viewRepeats')
+          if(viewRepeats){
+            const dialog=document.getElementById('repeatViewer'), query=document.getElementById('repeatQuery')
+            const body=document.getElementById('repeatRows'), info=document.getElementById('repeatStatus')
+            const prev=document.getElementById('repeatPrev'), next=document.getElementById('repeatNext')
+            const pageSize=100, normalize=s=>s.toLowerCase().replace(/[\s._-]+/g,'')
+            let entries=[], matches=[], start=0, request
+            function render(){
+              body.replaceChildren()
+              for(const key of matches.slice(start,start+pageSize)){
+                const row=body.insertRow(), split=key.indexOf('#')
+                row.insertCell().textContent=split<0?key:key.slice(0,split)
+                row.insertCell().textContent=split<0?'':key.slice(split+1)
+              }
+              dialog.querySelector('.repeatScroll').scrollTop=0
+              prev.disabled=start===0
+              next.disabled=start+pageSize>=matches.length
+              info.textContent=matches.length
+                ?(start+1)+'–'+Math.min(start+pageSize,matches.length)+' of '+matches.length
+                :entries.length?'No matching entries':'No saved entries'
+            }
+            function filter(){
+              const term=normalize(query.value)
+              matches=term?entries.filter(key=>normalize(key).includes(term)):entries
+              start=0
+              render()
+            }
+            query.oninput=filter
+            prev.onclick=()=>{start-=pageSize;render()}
+            next.onclick=()=>{start+=pageSize;render()}
+            document.getElementById('repeatClose').onclick=()=>dialog.close()
+            dialog.onclose=()=>{request.abort();entries=[];matches=[];body.replaceChildren()}
+            viewRepeats.onclick=async()=>{
+              const current=request=new AbortController()
+              query.value=''
+              prev.disabled=next.disabled=query.disabled=true
+              info.textContent='Loading saved entries…'
+              dialog.showModal()
+              try{
+                const response=await fetch(document.getElementById('exportRepeats').href,{cache:'no-store',signal:current.signal})
+                if(!response.ok||!response.headers.get('content-type')?.startsWith('text/plain'))throw Error()
+                const data=await response.text()
+                if(current.signal.aborted)return
+                entries=data.split(/\r?\n/).filter(Boolean)
+                filter()
+                query.disabled=false
+                query.focus()
+              }catch{
+                if(!current.signal.aborted)info.textContent='Could not load repeat history. Close and try again.'
+              }
+            }
+          }
           const chooseFolder=document.getElementById('chooseRecordingFolder')
           chooseFolder.onclick=()=>folder.click()
           folder.onchange=async()=>{

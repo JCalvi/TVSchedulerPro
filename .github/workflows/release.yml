@@ -74,6 +74,10 @@ jobs:
             "$key=$hash" >> $env:GITHUB_OUTPUT
           }
   publish:
+    permissions:
+      actions: read
+      contents: write
+      attestations: read
     needs: defender
     runs-on: ubuntu-latest
     env:
@@ -116,13 +120,18 @@ jobs:
           unzip -Z1 "$archive" | grep -Fx TVSchedulerPro.exe
           printf '%s  %s\n' '${{ needs.defender.outputs.setup }}' "$setup" '${{ needs.defender.outputs.archive }}' "$archive" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
+          for file in "$setup" "$archive"; do
+            gh attestation verify "$file" --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/windows.yml" \
+              --source-ref refs/heads/main --source-digest "$sha"
+          done
           printf 'Windows x64. Run %s to install or use %s for manual upgrades.\n\n[Installation and upgrade guide](%s/%s/blob/%s/Windows/README.md) · [Tested build](%s/%s/actions/runs/%s)\n' \
             "$setup" "$archive" "$GITHUB_SERVER_URL" "$GH_REPO" "$sha" "$GITHUB_SERVER_URL" "$GH_REPO" "$RUN_ID" > notes.md
           base="$GITHUB_SERVER_URL/$GH_REPO"
           if unzip -Z1 "$archive" | grep -Fx SOURCE.txt; then
           cat >> notes.md <<EOF
 
-          **Unsigned Windows build** · [Code signing policy]($base/blob/$sha/CODE_SIGNING.md) · [Privacy policy]($base/blob/$sha/PRIVACY.md)
+          [Verify GitHub attestations]($base/blob/$sha/README.md#verify-a-download) · No Windows publisher signature · [Code signing policy]($base/blob/$sha/CODE_SIGNING.md) · [Privacy policy]($base/blob/$sha/PRIVACY.md)
 
           [Corresponding source ZIP]($base/archive/$sha.zip) · [GPL v3 or later]($base/blob/$sha/LICENSE) · [Component notices]($base/blob/$sha/NOTICE.md)
           EOF

@@ -43,3 +43,33 @@ jobs:
       - name: Compare folder and single-file packaging
         if: contains(github.event.head_commit.message, '[compare-packages]')
         run: ./Windows/checks/compare.ps1
+
+  attest:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Retrieve the exact release files for this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100")
+          for name in TVSchedulerPro-Setup-x64 TVSchedulerPro-win-x64; do
+            id=$(jq -er --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0].id' <<< "$artifacts")
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$name.zip"
+          done
+          unzip -p TVSchedulerPro-Setup-x64.zip TVSchedulerPro-Setup-x64.exe > TVSchedulerPro-Setup-x64.exe
+          test -s TVSchedulerPro-Setup-x64.exe
+          unzip -tq TVSchedulerPro-win-x64.zip
+      - name: Attest Windows installer and manual upgrade ZIP
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            TVSchedulerPro-Setup-x64.exe
+            TVSchedulerPro-win-x64.zip
