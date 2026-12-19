@@ -12,10 +12,8 @@ jobs:
         include:
           - name: baseline
             option: ''
-          - name: tracing-off
-            option: '-p:EventSourceSupport=false -p:HttpActivityPropagationSupport=false'
-          - name: native-ltcg
-            option: '-p:EventSourceSupport=false -p:HttpActivityPropagationSupport=false'
+          - name: assets
+            option: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -28,9 +26,6 @@ jobs:
           New-Item -ItemType Directory -Force obj | Out-Null
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
-          if ('${{ matrix.name }}' -eq 'native-ltcg') {
-            $compile = $compile.Replace('/O1 /MT','/O1 /GL /Gy /Gw /MT').Replace('lib /nologo','lib /nologo /LTCG')
-          }
           cmd.exe /d /c $compile
           if ($LASTEXITCODE) { throw "Native compile failed" }
       - name: Publish and measure
@@ -44,6 +39,40 @@ jobs:
           if ($true) {
             & .\dist\TVSchedulerPro.exe --self-test
             if ($LASTEXITCODE) { throw 'Self-test failed' }
+          }
+          if ('${{ matrix.name }}' -eq 'assets') {
+            python -m pip install Pillow
+            if ($LASTEXITCODE) { throw 'Pillow install failed' }
+            @'
+          from pathlib import Path
+          from PIL import Image
+          import io
+          root = Path("dist/Classic")
+          for p in root.rglob("*.png"):
+              old = p.read_bytes()
+              with Image.open(io.BytesIO(old)) as im:
+                  if getattr(im,"n_frames",1) != 1:
+                      continue
+                  out = io.BytesIO()
+                  im.save(out, format="PNG", optimize=True, **{k:im.info[k] for k in ("icc_profile","transparency","dpi") if k in im.info})
+                  new = out.getvalue()
+                  if len(new) < len(old):
+                      with Image.open(io.BytesIO(new)) as check:
+                          assert im.convert("RGBA").tobytes() == check.convert("RGBA").tobytes(), p
+                      p.write_bytes(new)
+                      print(f"{p}: {len(old)} -> {len(new)}")
+          p = root / "themes/calvi/images/background.jpg"
+          old = p.read_bytes()
+          with Image.open(io.BytesIO(old)) as im:
+              out = io.BytesIO()
+              im.save(out, format="JPEG", quality=88, optimize=True, progressive=True, icc_profile=im.info.get("icc_profile"), exif=im.info.get("exif",b""))
+              new = out.getvalue()
+              if len(new) < len(old):
+                  p.write_bytes(new)
+                  print(f"{p}: {len(old)} -> {len(new)}")
+          '@ | Set-Content optimize-assets.py
+            python optimize-assets.py
+            if ($LASTEXITCODE) { throw 'Asset optimisation failed' }
           }
           $exe = Get-Item dist/TVSchedulerPro.exe
           $bytes = $exe.Length
@@ -61,6 +90,7 @@ jobs:
           path: |
             Windows/size.json
             Windows/assets.csv
+            Windows/dist/Classic/themes/calvi/images/background.jpg
   compare:
     if: always()
     needs: benchmark
@@ -75,8 +105,8 @@ jobs:
           $rows = Get-ChildItem results -Recurse -Filter size.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json }
           $baseline = $rows | Where-Object variant -eq baseline
           if (!$baseline) { throw 'Baseline unavailable' }
-          '| Variant | EXE bytes | Saved bytes |' >> $env:GITHUB_STEP_SUMMARY
-          '|---|---:|---:|' >> $env:GITHUB_STEP_SUMMARY
+          '| Variant | EXE bytes | Saved bytes | Asset bytes | Asset savings |' >> $env:GITHUB_STEP_SUMMARY
+          '|---|---:|---:|---:|---:|' >> $env:GITHUB_STEP_SUMMARY
           foreach ($row in $rows) {
-            "| $($row.variant) | $($row.exeBytes) | $($baseline.exeBytes - $row.exeBytes) |" >> $env:GITHUB_STEP_SUMMARY
+            "| $($row.variant) | $($row.exeBytes) | $($baseline.exeBytes - $row.exeBytes) | $($row.assetBytes) | $($baseline.assetBytes - $row.assetBytes) |" >> $env:GITHUB_STEP_SUMMARY
           }
