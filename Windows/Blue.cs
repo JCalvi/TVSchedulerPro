@@ -2,7 +2,7 @@ using System.Text;
 
 sealed partial class Classic
 {
-    internal static string Decorate(string html, State state)
+    internal static string Decorate(string html, State state,bool remoteRecordings=false)
     {
         var end=html.IndexOf("</head>",StringComparison.OrdinalIgnoreCase);
         if(end<0)return html;
@@ -10,6 +10,7 @@ sealed partial class Classic
         var status=running.Length==0?"Ready":"Recording "+string.Join(", ",running);
         var viewport=html.Contains("name=\"viewport\"")?"":"<meta name='viewport' content='width=device-width,initial-scale=1'>";
         var logos=state.Get("estuary.logos","")==""?"":"<meta name='channel-logos' content='available'>";
+        if(remoteRecordings)viewport+="<meta name='remote-recordings' content='available'>";
         return html.Insert(end,viewport+logos+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/blue.js'></script>");
     }
 

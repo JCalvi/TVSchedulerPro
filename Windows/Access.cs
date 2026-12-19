@@ -4,9 +4,45 @@ using System.Security.Cryptography.X509Certificates;
 
 // Network policy is local to the recorder and never travels in a web backup.
 sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null,
-    string[]? AdditionalAddresses=null,string ProtectedCertificate="")
+    string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? RecordingRules=null)
 {
     readonly System.Net.IPNetwork[] allowed=Address=="" ? [] : (Clients??[]).Select(ClientNetwork).ToArray();
+
+    readonly (System.Net.IPNetwork Network,RecordingLevel Level)[] recordingGroups=ParseGroups(RecordingRules);
+    static (System.Net.IPNetwork Network,RecordingLevel Level)[] ParseGroups(string[]? rules)
+    {
+        var groups=new Dictionary<System.Net.IPNetwork,RecordingLevel>();
+        foreach(var line in rules??[])
+        {
+            var pair=(line??"").Split('=',StringSplitOptions.TrimEntries);
+            if(pair.Length!=2)throw new InvalidDataException("Use one recording rule per line, for example 192.168.1.* = full.");
+            var address=pair[0];
+            if(address.EndsWith(".*",StringComparison.Ordinal))
+            {
+                var parts=address.Split('.');
+                int count=Array.IndexOf(parts,"*");
+                if(count is <1 or >3 || parts.Length>4 || parts.Skip(count).Any(x=>x!="*"))
+                    throw new InvalidDataException("Only trailing IPv4 wildcards are allowed.");
+                address=string.Join(".",parts.Take(count).Concat(Enumerable.Repeat("0",4-count)))+"/"+(8*count);
+            }
+            var level=pair[1].ToLowerInvariant() switch {
+                "off"=>RecordingLevel.Off,"list"=>RecordingLevel.List,"read"=>RecordingLevel.Read,"full"=>RecordingLevel.Full,
+                _=>throw new InvalidDataException("Recording access must be off, list, read or full.")
+            };
+            if(!groups.TryAdd(ClientNetwork(address),level))
+                throw new InvalidDataException("Use only one recording rule per IP address or subnet.");
+        }
+        return groups.OrderByDescending(g=>g.Key.PrefixLength).Select(g=>(g.Key,g.Value)).ToArray();
+    }
+    public RecordingLevel RecordingsFor(IPAddress? peer)
+    {
+        if(peer==null)return RecordingLevel.Off;
+        if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
+        if(allowed.Any(n=>n.Contains(peer)))
+            foreach(var group in recordingGroups)
+                if(group.Network.Contains(peer))return group.Level;
+        return RecordingLevel.Off;
+    }
 
     public string[] Addresses()=>Address==""?[]:new[]{Address}.Concat(AdditionalAddresses??[]).Distinct().ToArray();
     [System.Text.Json.Serialization.JsonIgnore]
@@ -100,10 +136,12 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
             return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
         return null;
     }
-    public static bool RemotePage(string path)=>path is "/" or "/servlet/ChannelLogo" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
+    public static bool RemotePage(string path)=>path is "/" or Classic.RemoteRoute or "/servlet/ChannelLogo" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
         "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
 }
+
+enum RecordingLevel { Off, List, Read, Full }
 
 // V299 group rules supplement the installation key on the optional HTTPS listener.
 sealed class GroupAccess

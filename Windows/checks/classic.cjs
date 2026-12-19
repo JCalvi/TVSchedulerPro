@@ -1500,9 +1500,11 @@ async function verify(){
     const localIp=await page.locator('input[name=address]').first().inputValue()
     await page.locator('input[name=address]').first().check()
     await page.fill('#clients',localIp)
+    await page.fill('#recordingRules',localIp+' = read')
     await page.fill('#httpsPort','18443')
     await submit('.networkAccess button[type=submit]')
     await page.locator('.certInfo').waitFor()
+    assert.equal(await page.inputValue('#recordingRules'),localIp+' = read')
     const publicUrl=sys+'network&download=certificate'
     const der=await (await page.request.get(publicUrl)).body()
     const cert=new (require('node:crypto').X509Certificate)(der)
@@ -1539,6 +1541,23 @@ async function verify(){
     assert.equal(await secure('/',machine),200)
     assert.equal(await secure('/',machine,'other.invalid:18443'),403)
     assert.equal(await secure('/servlet/SystemDataRes?action=network',machine),403)
+    const remotePage=(route,method='GET')=>new Promise((resolve,reject)=>{
+      require('node:https').request('https://'+localIp+':18443'+route,{
+        method,ca:cert.toString(),agent:false,family:4,
+        headers:{'X-TVSP':key,'X-TVSP-User':'test','X-TVSP-Password':'temporary-test'}
+      },res=>{
+        let html=''
+        res.setEncoding('utf8')
+        res.on('data',chunk=>html+=chunk)
+        res.on('end',()=>resolve({status:res.statusCode,html}))
+      }).on('error',reject).end()
+    })
+    const recordingsPath='/servlet/RemoteRecordings'
+    assert.match((await remotePage('/')).html,/meta name='remote-recordings'/)
+    assert.match((await remotePage(recordingsPath)).html,/Completed recordings tracked by TVSP/)
+    assert.equal((await remotePage(recordingsPath+'?action=delete&id=invalid','POST')).status,403)
+    assert.equal((await remotePage('/servlet/FileManagementDataRes')).status,403)
+    console.log('Verified remote recording list, blocked deletion and local-only file manager')
     console.log('Verified machine-name HTTPS and rejected unknown Host and remote settings')
     assert.equal(await secure('/servlet/SystemDataRes?action=network'),403)
     console.log('Automatic certificate download, reuse and verified HTTPS after restart passed')

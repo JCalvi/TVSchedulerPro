@@ -22,11 +22,12 @@
     ['Search','search','/servlet/EpgDataRes?action=22']
   ]
   if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
+  else if (find('meta[name=remote-recordings]')) pages.push(['Recordings','ManageFiles','/servlet/RemoteRecordings'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
     path.endsWith('/EpgDataRes') && action === 'now' ? 2 :
     guide || path.endsWith('/EpgDataRes') && action === '06' ? 3 :
     path.endsWith('/EpgDataRes') && action === '22' ? 4 :
-    path.endsWith('/FileManagementDataRes') ? 5 : 6
+    path.endsWith('/FileManagementDataRes') || path.endsWith('/RemoteRecordings') ? 5 : 6
 
   // Keep the original forms in place. Reparenting legacy table forms can break
   // the association between controls and their submit buttons.

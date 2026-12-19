@@ -123,7 +123,8 @@ sealed partial class Classic
                 if(Q("networkForm")!="1")return Results.BadRequest();
                 string[] clients=Q("clients").Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToArray();
                 if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
-                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null):new Listener(local);
+                var rules=Q("recordingRules").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null,RecordingRules:rules):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
             }
@@ -191,6 +192,10 @@ sealed partial class Classic
                   <div class="pad netRow"><label for="clients">Allowed clients</label>
                     <textarea name="clients" id="clients" rows="3" required placeholder="192.168.1.0/24">{H(clientsText)}</textarea>
                     <small>Enter the connecting devices’ IPv4 addresses or subnets, one per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
+                  <div class="pad netRow"><label for="recordingRules">Recording access</label>
+                    <textarea id="recordingRules" name="recordingRules" rows="4" spellcheck="false" placeholder="192.168.* = read&#10;192.168.1.* = full">{H(SelectedValue("recordingRules",string.Join("\n",saved.RecordingRules??[])))}</textarea>
+                    <small>Only allowed clients can connect. Enter one IP, subnet or wildcard range per line followed by = off, list, read or full. Most specific match wins. Unmatched clients have no recording access.</small>
+                    <small>List shows recording names. Read adds playback and download. Full also allows permanent deletion. Use off to exclude a device.</small></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}

@@ -107,6 +107,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
               '10':'delete this task',run:'run this task',keep:'keep this recording'},
             ChannelDataRes:{'06':'delete this channel'},
             ArchiveDataRes:{remove:'remove this archived schedule',deleteAllArchives:'delete all archives'},
+            RemoteRecordings:{delete:'permanently delete this recording'},
             FileManagementDataRes:{task:'run this task on the recording','01':'permanently delete this recording'},
             TaskManagementDataRes:{stop:'stop this task',remove:'remove this task log','08':'clear the task archive','04':'remove finished tasks'}
           };
@@ -160,12 +161,14 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     string agent="";
     IFormFile? upload;
     bool keyboard;
-    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S),"text/html; charset=utf-8");
+    RecordingLevel recordingLevel;
+    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S,recordingLevel!=RecordingLevel.Off),"text/html; charset=utf-8");
     static IResult Go(string url)=>Results.Redirect(url);
     static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
     public async Task<IResult> Render(HttpContext ctx)
     {
         var req=ctx.Request;
+        recordingLevel=req.IsHttps?ctx.RequestServices.GetRequiredService<Listener>().RecordingsFor(ctx.Connection.RemoteIpAddress):RecordingLevel.Off;
         agent=req.Headers.UserAgent.ToString();
         keyboard=req.Path.Value is "/servlet/ApplyTransformRes" or KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo;
         post=HttpMethods.IsPost(req.Method);
@@ -204,6 +207,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 Sys=>await SystemPage(),
                 Chan=>await Channels(),
                 Auto=>AutoPage(),
+                RemoteRoute=>RemoteRecordings(ctx),
                 "/servlet/FileManagementDataRes"=>Files(ctx),
                 "/servlet/ArchiveDataRes" when Action=="deleteAllArchives"=>Change(Sch,()=>store.Update(s=>s with {Archive=[]})),
                 "/servlet/ArchiveDataRes"=>ArchivePage(),

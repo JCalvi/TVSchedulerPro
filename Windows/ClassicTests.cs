@@ -192,6 +192,46 @@ sealed partial class Classic
             if(Subfolder(files,temp.FullName)||!Subfolder(files,file.DirectoryName!))throw new Exception("Recording folder boundary");
             files.Purge(Path.GetPathRoot(path),long.MaxValue);
             if(!File.Exists(path)) throw new Exception("Removed protected recording");
+            var remote=new Classic(db,guide,recorder,()=>Task.FromResult(new Dictionary<string,string>()));
+            var https=new DefaultHttpContext();
+            https.Request.Scheme="https";
+            db.Update(s=>s with {Managed=[savedFile]});
+            remote.fields["id"]=RecordingId(savedFile);
+            IResult TryRemote(RecordingLevel level,string action,bool send=false)
+            {
+                remote.recordingLevel=level;
+                remote.fields["action"]=action;
+                remote.post=send;
+                return remote.RemoteRecordings(https);
+            }
+            void Denied(RecordingLevel level,string action,bool send,int code)
+            {
+                if(TryRemote(level,action,send) is not IStatusCodeHttpResult result || result.StatusCode!=code)
+                    throw new Exception($"Unexpected recording access: {level} {action}");
+            }
+            Denied(RecordingLevel.Off,"",false,403);
+            Denied(RecordingLevel.List,"play",false,403);
+            Denied(RecordingLevel.List,"download",false,403);
+            Denied(RecordingLevel.Read,"delete",true,403);
+            Denied(RecordingLevel.Full,"delete",false,405);
+            if(TryRemote(RecordingLevel.Read,"play") is not Microsoft.AspNetCore.Http.HttpResults.FileStreamHttpResult video ||
+                !video.EnableRangeProcessing)throw new Exception("Remote playback unavailable");
+            video.FileStream.Dispose();
+            remote.fields["id"]="invalid";
+            Denied(RecordingLevel.Full,"delete",true,404);
+            remote.fields["id"]=RecordingId(savedFile);
+            File.AppendAllText(path,"changed");
+            Denied(RecordingLevel.Full,"delete",true,404);
+            if(!File.Exists(path))throw new Exception("Deleted changed recording");
+            file.Refresh();
+            savedFile=savedFile with {Size=file.Length,Modified=file.LastWriteTimeUtc};
+            db.Update(s=>s with {Managed=[savedFile]});
+            remote.fields["id"]=RecordingId(savedFile);
+            TryRemote(RecordingLevel.Full,"delete",true);
+            if(File.Exists(path)||db.Current.Managed.Count!=0)throw new Exception("Remote deletion failed");
+            File.WriteAllText(path,"fixture");
+            file.Refresh();
+            savedFile=savedFile with {Size=file.Length,Modified=file.LastWriteTimeUtc};
             var expired=files with {Managed=[savedFile with {Expires=DateTimeOffset.Now.AddDays(-1)}]};
             if(expired.Purge().Managed.Count!=0||File.Exists(path)) throw new Exception("Expired file was retained");
             Console.WriteLine("File retention and protected recording checks passed");

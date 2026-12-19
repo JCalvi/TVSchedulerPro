@@ -66,7 +66,7 @@ The installer creates the automatic **TVSPWindows** service. The tray is optiona
 
 ## Upgrading and restoring settings
 
-Stop the old TV Scheduler Pro service before installation to free port 8420. For guide and scheduling access from other devices see [optional LAN access](Windows/V299.md#optional-lan-access).
+Stop the old TV Scheduler Pro service before installation to free port 8420. See [optional LAN access](Windows/V299.md#optional-lan-access) for remote guide and scheduling access. Under **Settings → Network Access**, [recording access groups](Windows/V299.md#recording-access-groups) can grant individual IPs or subnets listing, playback and download, or deletion rights. Remote Recordings is off by default.
 
 Back up your application folder, ProgramData and recordings before upgrading. Install outside recording hours. The installer supports upgrades of an existing Windows edition; settings and recordings are retained.
 
