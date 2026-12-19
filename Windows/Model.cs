@@ -37,7 +37,10 @@ partial record State
     public Dictionary<string,string> Mapping {get; init;} = new();
     public List<Job> Jobs {get; init;} = [];
     public List<Job> Archive {get;init;}=[];
-    public List<SuppressedOccurrence> Suppressed {get;init;}=[];
+    // Older schedule.json files have no suppression list. Source-generated
+    // deserialization can supply null for missing init-only members.
+    List<SuppressedOccurrence> suppressed=[];
+    public List<SuppressedOccurrence> Suppressed {get=>suppressed;init=>suppressed=value??[];}
     public List<string> Watch {get;init;}=[];
     public List<string> Ignored {get;init;}=[];
     public List<string> Matches {get;init;}=[];

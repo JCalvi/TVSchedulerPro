@@ -238,6 +238,35 @@ static class Tests
             <title>News</title></programme></tv>
             """),state);
         Check(guide.Single().Start==now.AddHours(1),"Melbourne daylight saving XMLTV offset");
+        // Exercise the same source-generated contract and disk-loading path as
+        // an installed recorder upgrading from before occurrence suppression.
+        var stateJson=Contracts.Text(state);
+        Check(stateJson.Contains("\"Suppressed\":[]"),"suppression list is serialized");
+        var legacyStateJson=stateJson.Replace("\"Suppressed\":[],","").Replace(",\"Suppressed\":[]","");
+        Check(!legacyStateJson.Contains("\"Suppressed\":"),"legacy fixture omits suppression list");
+        var nullStateJson=stateJson.Replace("\"Suppressed\":[]","\"Suppressed\":null");
+        foreach(var oldStateJson in new[]{legacyStateJson,nullStateJson})
+        {
+            var upgradeRoot=Directory.CreateTempSubdirectory("tvsp-upgrade-");
+            try
+            {
+                File.WriteAllText(Path.Combine(upgradeRoot.FullName,"schedule.json"),oldStateJson);
+                var upgraded=new Store(upgradeRoot.FullName);
+                Check(upgraded.Current.Suppressed.Count==0&&upgraded.Current.Channels.ContainsKey("ABC")&&upgraded.Current.Rules.Count==1,
+                    "upgrade preserves settings and normalizes missing or null occurrence suppression");
+                upgraded.Update(s=>s.ApplyRules(guide,now));
+                Check(upgraded.Current.Jobs.Count==1,"upgraded EPG can apply Auto-Add");
+                var show=guide.Single();
+                upgraded.Update(s=>PvrApi.Add(s,new(PvrApi.ChannelId(channel),"Manual recording",
+                    show.End.ToUnixTimeSeconds(),show.End.AddMinutes(5).ToUnixTimeSeconds(),0,0),[],now));
+                Check(upgraded.Current.Jobs.Count==2,"upgraded PVR permits manual recordings");
+                var auto=upgraded.Current.Jobs.First(j=>j.Repeat==5);
+                upgraded.Update(s=>s.DeleteSchedule(auto.Id,now));
+                Check(new Store(upgradeRoot.FullName).Current.Suppressed.Any(x=>x.Start==auto.Show.Start),
+                    "upgraded state persists occurrence suppression");
+            }
+            finally {upgradeRoot.Delete(true);}
+        }
         Check(PvrApi.Channels(state).Single().Id==PvrApi.ChannelId(channel),"PVR stable channel identity");
         var pvrGuide=PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.ToUnixTimeSeconds(),now.AddHours(2).ToUnixTimeSeconds());
         Check(pvrGuide.Single().Title=="News" && pvrGuide.Single().Start==guide.Single().Start.ToUnixTimeSeconds(),"PVR UTC EPG");
