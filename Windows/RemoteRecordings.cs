@@ -23,6 +23,13 @@ sealed partial class Classic
 
     static string[] RemoteRoots(State state)=>state.Paths.Where(State.Local).Select(p=>Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).ToArray();
 
+    static string RecordingDuration(PvrRecording? info)
+    {
+        if(info==null||info.Duration<=0)return "—";
+        var t=TimeSpan.FromSeconds(info.Duration);
+        return t.TotalHours>=1?$"{(int)t.TotalHours}h {t.Minutes}m":$"{t.Minutes}m {t.Seconds:00}s";
+    }
+
     IResult RemoteRecordings(HttpContext ctx)
     {
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
@@ -68,7 +75,8 @@ sealed partial class Classic
                 catch { stream.Dispose(); throw; }
             }
 
-            var body=new StringBuilder(Band("ManageFiles","Recordings"));
+            var body=new StringBuilder("<div id='recordingsHeading' class='bar pageHeading'><h1>Recordings</h1></div>");
+            var metadata=PvrCatalogue.Snapshot(state).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             body.Append("<p class='pad'>Completed recordings tracked by TVSP.");
             if(read)body.Append(" If your browser cannot play a recording, download it and open it in a media player.");
             body.Append("</p>");
@@ -78,7 +86,10 @@ sealed partial class Classic
                 if(RemoteFile(state,item,roots,masks) is not FileInfo file)continue;
                 count++;
                 var name=H(file.Name);
-                body.Append($"<div class='pad bar' style='flex-wrap:wrap'><div style='flex:1 1 18rem;overflow-wrap:anywhere'><strong>{name}</strong><br><small>{file.LastWriteTime:g} · {file.Length/1048576.0:N1} MB</small></div>");
+                var info=metadata.GetValueOrDefault(file.FullName);
+                var channel=info?.Channel??"";
+                var episode=info?.EpisodeTitle??"";
+                body.Append($"<div class='pad bar' style='flex-wrap:wrap'><div style='flex:1 1 18rem;overflow-wrap:anywhere'><strong title='{H(info?.Description??"")}'>{name}</strong><br><small>{H(episode)}{(episode!=""?" · ":"")}{file.LastWriteTime:g} · {file.Length/1048576.0:N1} MB · {H(RecordingDuration(info))}</small></div><span class='recordingChannel'>{H(channel)}</span>");
                 if(read)
                 {
                     string link=RemoteRoute+"?id="+RecordingId(item)+"&amp;action=";

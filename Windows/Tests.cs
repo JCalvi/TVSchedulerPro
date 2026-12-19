@@ -276,6 +276,18 @@ static class Tests
             Check(PvrCatalogue.Scan(capture).Single().Id==rows[0].Id&&capture.Managed.Count==0,"PVR stable identity without retention ownership");
             File.Delete(media);
             Check(PvrCatalogue.Scan(capture).Length==0,"PVR removed recording disappears");
+            var dated=Path.Combine(sub.FullName,"(2025-03-28 22-12) Hard Quiz.ts");
+            File.WriteAllBytes(dated,[1,2,3]);
+            File.SetLastWriteTimeUtc(dated,DateTime.UtcNow.AddMinutes(-5));
+            var fallback=PvrCatalogue.Scan(capture).Single().Recording;
+            Check(fallback.Title=="Hard Quiz"&&fallback.Series=="Hard Quiz"&&
+                DateTimeOffset.FromUnixTimeSeconds(fallback.Start).LocalDateTime==new DateTime(2025,3,28,22,12,0),
+                "PVR dated filename fallback groups missing NFO by programme and keeps recording date");
+            var snapshot=PvrCatalogue.Snapshot(capture,true);
+            File.Delete(dated);
+            Check(PvrCatalogue.Snapshot(capture).Length==1,"PVR catalogue stays cached until a change notification");
+            PvrCatalogue.Invalidate();
+            Check(PvrCatalogue.Snapshot(capture).Length==0,"PVR change invalidates catalogue without polling");
         }
         finally {catalogueRoot.Delete(true);}
         var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};

@@ -77,6 +77,7 @@ static class PvrApi
         api.MapGet("/timers",(Store s)=>Results.Json(Timers(s.Current),Contracts.Web.PvrTimerArray));
         api.MapPost("/timers",(Store s,Listings g,PvrTimerRequest request)=>{s.Update(x=>Add(x,request,g.Shows));return Results.NoContent();});
         api.MapDelete("/timers/{id:int}",(Store s,int id)=>{s.Update(x=>Cancel(x,id));return Results.NoContent();});
+        api.MapGet("/recordings/events",(HttpContext ctx,RecordingEvents events)=>events.Stream(ctx));
         api.MapGet("/recordings",(Store s)=>Results.Json(PvrCatalogue.List(s.Current),Contracts.Web.PvrRecordingArray));
         api.MapMethods("/recordings/{id:guid}/stream",["GET","HEAD"],(Store s,Guid id)=>PvrCatalogue.Play(s,id));
     }

@@ -127,7 +127,7 @@ In **Email Notification**, select **Email on XMLTV update** for the Auto-Add sum
 
 ## Kodi PVR integration
 
-The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) for setup and validation of the experimental live streaming feature. The Kodi recording catalogue uses the configured capture folders and existing episode NFO files; it never imports legacy files into automatic deletion management. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.
+The standard Windows build includes the PVR backend API. See [PVR.md](PVR.md) for setup and validation of the experimental live streaming feature. The Kodi recording catalogue uses the configured capture folders and existing episode NFO files; it never imports legacy files into automatic deletion management. The desktop and remote recordings pages show available channel and duration information, episode subtitles and descriptions; Show/Hide Logos uses the configured channel logo folder. TVSP pushes recording changes to the Kodi add-on instead of periodically scanning the catalogue. The native Kodi client is maintained at https://github.com/JCalvi/pvr.tvschedulerpro.
 
 ## EPG Sources
 

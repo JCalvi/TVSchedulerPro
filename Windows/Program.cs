@@ -40,6 +40,8 @@ var store=new Store(Store.Root);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(listener);
 builder.Services.AddSingleton<Recorder>();
+builder.Services.AddSingleton<RecordingEvents>();
+builder.Services.AddHostedService<RecordingEvents>(s=>s.GetRequiredService<RecordingEvents>());
 builder.Services.AddHostedService<MetadataCleanup>();
 builder.Services.AddHostedService<Recorder>(s=>s.GetRequiredService<Recorder>());
 builder.Services.AddSingleton<Listings>();

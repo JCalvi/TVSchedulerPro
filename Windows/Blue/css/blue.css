@@ -441,7 +441,11 @@ main .watchEditTable th:last-child{width:100px}
 main .watchReportTable .programName{cursor:pointer;color:var(--accent)}
 main .watchReportTable .programName:hover{text-decoration:underline}
 main .formFooter select{width:min(100%,280px)}
-main .recordingTable td:nth-child(2),main .recordingTable th:nth-child(2){text-align:right;white-space:nowrap}
+main .recordingTable td:nth-child(3),main .recordingTable th:nth-child(3),main .recordingTable td:nth-child(4),main .recordingTable th:nth-child(4){text-align:right;white-space:nowrap}
+main .recordingTable .recordingName{overflow-wrap:anywhere}
+.recordingEpisode{display:block;opacity:.8;margin-top:3px}
+.recordingChannel{white-space:nowrap}
+@media(max-width:850px){main .recordingTable{min-width:880px!important}}
 main .recordingTable td:last-child img{width:23px;height:23px;object-fit:contain}
 main .recordingsBack{display:none}
 main .taskHelp .pad p+p{margin-top:10px}

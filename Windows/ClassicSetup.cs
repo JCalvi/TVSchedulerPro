@@ -159,7 +159,8 @@ sealed partial class Classic
             if(!CaptureFolder(folder,roots))return Results.NotFound();
             var folders=folder.GetDirectories().Where(d=>(d.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
                 .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
-            var links=string.Concat(folders.Select(d=>$"<tr><td colspan='3'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
+            var links=string.Concat(folders.Select(d=>$"<tr><td colspan='{(keyboard?3:5)}'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
+            var metadata=keyboard?null:PvrCatalogue.Snapshot(state).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             var rows=new StringBuilder();
             var files=folder.GetFiles().Where(Visible);
             var comparer=StringComparer.OrdinalIgnoreCase;
@@ -180,17 +181,26 @@ sealed partial class Classic
                         link+=$" <button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>";
                 }
                 if(!keyboard && link!="")link=$"<span class='recordingActions'>{link}</span>";
-                rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
+                if(keyboard)rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
+                else
+                {
+                    var info=metadata?.GetValueOrDefault(f.FullName);
+                    var detail=info?.EpisodeTitle??"";
+                    var name=$"<span title='{H(info?.Description??"")}'>{H(f.Name)}</span>";
+                    if(detail!="")name+=$"<small class='recordingEpisode'>{H(detail)}</small>";
+                    var channel=info?.Channel??"";
+                    rows.Append($"<tr><td class='separator recordingName'>{name}</td><td class='separator recordingChannel'>{H(channel)}</td><td class='separator recordingDuration'>{H(RecordingDuration(info))}</td><td class='separator recordingSize'>{f.Length/1024:N0} KB</td><td class='separator'>{link}</td></tr>");
+                }
             }
             var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;
             if(keyboard)return Html(Layout(header+PlayScript,fileRows));
-            if(fileRows=="")fileRows="<tr><td colspan='3' class='emptyState'>No recordings in this folder.</td></tr>";
+            if(fileRows=="")fileRows="<tr><td colspan='5' class='emptyState'>No recordings in this folder.</td></tr>";
             return Html(Screen("Recorded Files",$"""
-                <div class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm" method="get" action="{route}">
+                <div id="recordingsHeading" class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm flex" method="get" action="{route}">
                 <input type="hidden" name="path" value="{H(full)}"><label>Sort <select name="sort" onchange="this.form.submit()">{choices}</select></label></form></div>
                 <a class="recordingsBack" href="{H(back)}"><img src="/images/back.png" width="23" height="23" alt="">Back</a>
-                <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:145px"><col style="width:130px"></colgroup>
-                <thead><tr><th>File Name</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
+                <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:130px"></colgroup>
+                <thead><tr><th>File Name</th><th>Channel</th><th>Duration</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
                 """,PlayScript));
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException)

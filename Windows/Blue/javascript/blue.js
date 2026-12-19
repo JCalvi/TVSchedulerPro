@@ -381,7 +381,7 @@
 
   const listing=find('#nowNext')
   const logoView=guide&&find('#mainTable')?'guide':listing?'now':find('#mapping .mapForm')?'mapping':
-    path.endsWith('/ChannelDataRes')&&find('table.channelList')?'channels':find('#scheduleHeading')?'schedules':find('#homeHeading')?'home':null
+    path.endsWith('/ChannelDataRes')&&find('table.channelList')?'channels':find('#scheduleHeading')?'schedules':find('#homeHeading')?'home':find('#recordingsHeading')?'recordings':null
   let refreshLogos=()=>{}
   if(logoView && !login && !popup && find('meta[name=channel-logos]')){
     const key='tvsp-logos-'+logoView
@@ -419,7 +419,8 @@
       mapping:'main .dataList tbody tr > td:first-child:not([colspan])',
       home:'.scheduletable .scheduleChannel',
       schedules:'.scheduletable .scheduleChannel',
-      channels:'table.channelList .channelName'
+      channels:'table.channelList .channelName',
+      recordings:'.recordingChannel'
     }[logoView]
     // Reuse loaded images when Now & Next replaces its rows every 30 seconds.
     const images=new Map()

@@ -108,6 +108,7 @@ class Store
     readonly string path;
     volatile State state;
     public State Current => state;
+    internal event Action<State,State>? Changed;
     public string DataDirectory=>Path.GetDirectoryName(path)!;
     public Store(string directory)
     {
@@ -119,9 +120,11 @@ class Store
     }
     public void Update(Func<State,State> change,bool backup=false)
     {
+        State before,next;
         lock(gate)
         {
-            var next = change(state);
+            before=state;
+            next = change(state);
             if (ReferenceEquals(next,state)) return;
             using (var f = File.Create(path+".tmp"))
             {
@@ -132,6 +135,7 @@ class Store
             else File.Move(path+".tmp",path,true);
             state = next;
         }
+        Changed?.Invoke(before,next);
     }
     public void Set(Guid id, Func<Job,Job> change) => Update(s => {
         var jobs = s.Jobs.ToList();

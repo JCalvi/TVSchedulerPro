@@ -75,6 +75,7 @@ async function verify(){
     assert.deepEqual(await readJson('api/pvr/v1/timers'),[])
     assert.deepEqual(await readJson('api/pvr/v1/recordings'),[])
     assert.equal((await fetch(base+'/api/pvr/v1/recordings/00000000-0000-0000-0000-000000000000/stream',{headers:{'X-TVSP':key}})).status,404)
+    assert.equal((await fetch(base+'/api/pvr/v1/recordings/events')).status,401)
     console.log('Published authenticated PVR channels, EPG, timers and recordings routes passed')
     browser=await chromium.launch({channel:'msedge',headless:true})
     const hmac=(secret,value)=>require('node:crypto').createHmac('sha256',secret).update(value).digest()
@@ -1038,9 +1039,40 @@ async function verify(){
     console.log('Approved executable and archived stdout passed')
     const fileView=base+'/servlet/FileManagementDataRes'
     const recent=path.join(selected,'Z newer (Quiz).ts'), prior=path.join(selected,'A older.ts')
-    fs.writeFileSync(prior,'older')
-    fs.utimesSync(prior,1000000000,1000000000)
-    fs.writeFileSync(recent,'recording')
+    const eventStop=new AbortController()
+    try {
+      const events=await fetch(base+'/api/pvr/v1/recordings/events',{headers:{'X-TVSP':key},signal:eventStop.signal})
+      assert.equal(events.status,200)
+      const reader=events.body.getReader()
+      const decoder=new TextDecoder()
+      let pending=''
+      async function notification(){
+        while(!pending.includes('\n')){
+          const {value,done}=await reader.read()
+          assert.equal(done,false)
+          pending+=decoder.decode(value,{stream:true})
+        }
+        const split=pending.indexOf('\n'),line=pending.slice(0,split)
+        pending=pending.slice(split+1)
+        assert.equal(line,'recordings')
+      }
+      await notification()
+      fs.writeFileSync(prior,'older')
+      fs.utimesSync(prior,1000000000,1000000000)
+      fs.writeFileSync(path.join(selected,'A older.nfo'),'<episodedetails><title>Older</title><showtitle>Older</showtitle><studio>ABC TV</studio><runtime>60</runtime></episodedetails>')
+      fs.writeFileSync(recent,'recording')
+      const deadline=Date.now()+20000
+      const timeout=setTimeout(()=>eventStop.abort(),20000)
+      try {
+        do {
+          await notification()
+          const recordings=await readJson('api/pvr/v1/recordings')
+          if(recordings.some(x=>x.title==='Older'&&x.duration===3600))break
+          assert.ok(Date.now()<deadline,'No pushed recording metadata change')
+        }while(true)
+      }finally{clearTimeout(timeout)}
+      console.log('Authenticated recording notification pushed after filesystem changes')
+    }finally{eventStop.abort()}
     await page.goto(fileView)
     await page.locator('a').filter({hasText:'Test & Video'}).click()
     const names=()=>page.locator('td.separator:first-child').allTextContents()
@@ -1048,6 +1080,14 @@ async function verify(){
     const iconLink=img=>img==='play'?'button[data-play]':'a:has(img[src="/images/'+img+'.png"])'
     for(const icon of ['delete','RunTask','play'])assert.equal(await page.locator(iconLink(icon)).count(),2)
     assert.equal(await page.innerText('nav a.sel'),'Recordings')
+    assert.equal(await page.locator('.recordingChannel').filter({hasText:'ABC TV'}).count(),1)
+    assert.equal(await page.locator('.recordingDuration').filter({hasText:'1h 0m'}).count(),1)
+    const recordLogos=page.locator('#recordingsHeading .channelLogoButton')
+    await recordLogos.click()
+    await page.locator('.recordingChannel img.channelBadge').waitFor({timeout:5000})
+    assert.equal(await recordLogos.textContent(),'Hide Logos')
+    await recordLogos.click()
+    assert.equal(await page.locator('.recordingChannel img.channelBadge').count(),0)
     await capture('Recordings')
     await page.selectOption('nav select','modern')
     await page.mouse.move(1,1)

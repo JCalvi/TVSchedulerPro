@@ -3,19 +3,31 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using System.Text.RegularExpressions;
 
 // A read-only view of capture folders. Discovery never adds files to Managed
 // (automatic retention/deletion remains restricted to TVSP-owned recordings).
 static class PvrCatalogue
 {
     static readonly StringComparer Names=StringComparer.OrdinalIgnoreCase;
-    static readonly HashSet<string> Media=new([".ts",".mpg",".mpeg",".dvr-ms",".m2ts",".mkv",".mp4",".avi"],Names);
+    static readonly HashSet<string> Media=new([".ts",".tp",".mpg",".mpeg",".dvr-ms",".m2ts",".mkv",".mp4",".avi",".rec",".pva",".mpv",".mpa"],Names);
     static readonly HashSet<string> Images=new([".jpg",".jpeg",".png",".webp"],Names);
     internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,PvrRecording Recording,Guid? OldId);
     static readonly object Gate=new();
     static Entry[] cached=[];
     static string cacheKey="";
-    static long scannedAt=-10000;
+    static bool dirty=true;
+    internal static void Invalidate(){lock(Gate)dirty=true;}
+    internal static string Configuration(State s)=>string.Join("|",s.Paths)+":"+s.Get("capture_epnfo.path.details")+":"+s.Get("capture.path.details")+":"+s.Get("capture_art.path.details");
+    internal static IEnumerable<string> WatchRoots(State s)=>Roots(s).Concat(new[]{s.Get("capture_epnfo.path.details"),s.Get("capture.path.details"),s.Get("capture_art.path.details")}.Where(State.Local).Select(Path.GetFullPath)).Distinct(Names);
+    internal static bool RelevantFile(string path)=>Media.Contains(Path.GetExtension(path))||Images.Contains(Path.GetExtension(path))||Path.GetExtension(path).Equals(".nfo",StringComparison.OrdinalIgnoreCase)||Path.GetExtension(path).Equals(".xml",StringComparison.OrdinalIgnoreCase);
+    internal static bool Writing(State s,string path)=>Media.Contains(Path.GetExtension(path))&&Active(s,path);
+    static string Undated(string value)=>Regex.Replace(value,@"^\(\d{4}-\d{2}-\d{2} \d{2}[-.]\d{2}\)\s+","",RegexOptions.CultureInvariant).Trim();
+    static DateTimeOffset? FilenameDate(string stem)
+    {
+        var m=Regex.Match(stem,@"^\((\d{4}-\d{2}-\d{2} \d{2}[-.]\d{2})\)\s+");
+        return m.Success&&DateTime.TryParseExact(m.Groups[1].Value.Replace('.', '-'),"yyyy-MM-dd HH-mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var dt)?new DateTimeOffset(dt):null;
+    }
     static bool SafeDirectory(string path)
     {
         if(!State.Local(path)||!System.IO.Path.IsPathFullyQualified(path))return false;
@@ -91,7 +103,7 @@ static class PvrCatalogue
             !SafeFile(f)||f.Length<=0)return false;
         // Exclude temporary/partial output and recordings still open for writing,
         // even when another process or legacy TVSP created the file.
-        if(f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10))return false;
+        if(f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10)&&!s.Managed.Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
         using var test=File.Open(f.FullName,FileMode.Open,FileAccess.Read,FileShare.Read);
         return test.Length==f.Length;
     }
@@ -121,13 +133,15 @@ static class PvrCatalogue
                 var original=First(Value(xml,"ws_fullfilename"),Value(xml,"filename"));
                 if(original!=""&&!Names.Equals(Path.GetFileName(original),file.Name))xml=null;
                 var title=First(job?.Show.Title??"",Value(xml,"epg_title"),Value(xml,"ws_name"),Value(nfo,"title"),stem);
+                title=Undated(title);
                 var series=First(job?.Show.Title??"",Value(xml,"epg_title"),Value(nfo,"showtitle"),title);
                 if(Names.Equals(series,"TV Recordings"))series=title;
+                series=Undated(series);
                 var episode=First(job?.Show.Subtitle??"",Value(xml,"epg_subtitle"),Value(nfo,"tagline"),
-                    !Names.Equals(Value(nfo,"title"),series)?Value(nfo,"title"):"");
+                    !Names.Equals(Undated(Value(nfo,"title")),series)?Value(nfo,"title"):"");
                 var channel=First(job?.Show.Channel??"",Value(xml,"ws_channel"),Value(xml,"channel"),Value(nfo,"studio"));
                 var plot=First(job?.Show.Description??"",Value(xml,"epg_description"),Value(nfo,"plot"),Value(xml,"description"));
-                var start=job?.Start??Date(First(Value(xml,"ws_start"),Value(xml,"start"),Value(xml,"epg_start")))??new DateTimeOffset(file.CreationTimeUtc);
+                var start=job?.Start??Date(First(Value(xml,"ws_start"),Value(xml,"start"),Value(xml,"epg_start")))??FilenameDate(stem)??new DateTimeOffset(file.CreationTimeUtc);
                 long seconds=job!=null?(long)(job.End-job.Start).TotalSeconds:
                     (Date(First(Value(xml,"ws_stop"),Value(xml,"stop"))) is {} stop?(long)(stop-start).TotalSeconds:
                     (long)Number(nfo,"runtime",0)*60);
@@ -141,14 +155,14 @@ static class PvrCatalogue
         }
         return entries.OrderByDescending(e=>e.Recording.Start).ThenBy(e=>e.Id).ToArray();
     }
-    static Entry[] Snapshot(State s,bool force=false)
+    internal static Entry[] Snapshot(State s,bool force=false)
     {
-        var key=string.Join("|",s.Paths)+":"+s.Get("capture_epnfo.path.details")+":"+s.Get("capture.path.details")+":"+s.Get("capture_art.path.details");
+        var key=Configuration(s);
         lock(Gate)
         {
-            if(force||key!=cacheKey||Environment.TickCount64-scannedAt>=10000)
+            if(force||dirty||key!=cacheKey)
             {
-                cached=Scan(s);cacheKey=key;scannedAt=Environment.TickCount64;
+                cached=Scan(s);cacheKey=key;dirty=false;
             }
             return cached;
         }
