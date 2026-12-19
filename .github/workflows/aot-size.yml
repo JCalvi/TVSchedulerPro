@@ -12,16 +12,12 @@ jobs:
         include:
           - name: baseline
             option: ''
-          - name: resource-keys
-            option: '-p:UseSystemResourceKeys=true'
-          - name: event-source
-            option: '-p:EventSourceSupport=false'
-          - name: debugger
-            option: '-p:DebuggerSupport=false'
-          - name: http-activity
-            option: '-p:HttpActivityPropagationSupport=false'
-          - name: stack-traces
-            option: '-p:StackTraceSupport=false'
+          - name: tracing-off
+            option: '-p:EventSourceSupport=false -p:HttpActivityPropagationSupport=false'
+          - name: no-self-tests
+            option: ''
+          - name: combined
+            option: '-p:EventSourceSupport=false -p:HttpActivityPropagationSupport=false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -36,14 +32,28 @@ jobs:
           $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
           cmd.exe /d /c $compile
           if ($LASTEXITCODE) { throw "Native compile failed" }
+      - name: Exclude diagnostic entry points for measurement
+        if: matrix.name == 'no-self-tests' || matrix.name == 'combined'
+        shell: pwsh
+        working-directory: Windows
+        run: |
+          $path = 'Program.cs'
+          $source = Get-Content $path -Raw
+          $source = $source.Replace('if(args.Contains("--self-test")) { Acma.Verify(); Tests.Run(); Classic.Verify(); return; }', '').Replace('if(args.Contains("--helper-test")) { await Tests.Helpers(); return; }', '')
+          if ($source.Contains('Tests.Run()') -or $source.Contains('Tests.Helpers()')) { throw 'Diagnostic entry points not removed' }
+          Set-Content $path $source
       - name: Publish and measure
         shell: pwsh
         working-directory: Windows
         run: |
           $extra = @()
-          if ('${{ matrix.option }}') { $extra += '${{ matrix.option }}' }
+          if ('${{ matrix.option }}') { $extra += ('${{ matrix.option }}' -split ' ') }
           dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=1.0.218 -o dist @extra
           if ($LASTEXITCODE) { throw "Publish failed" }
+          if ('${{ matrix.name }}' -in @('baseline','tracing-off')) {
+            & .\dist\TVSchedulerPro.exe --self-test
+            if ($LASTEXITCODE) { throw 'Self-test failed' }
+          }
           $exe = Get-Item dist/TVSchedulerPro.exe
           $bytes = $exe.Length
           $assets = Get-ChildItem dist/Classic -File -Recurse
@@ -51,11 +61,14 @@ jobs:
           $result = [ordered]@{ variant = '${{ matrix.name }}'; exeBytes = $bytes; assetBytes = $assetBytes; assetCount = $assets.Count }
           $result | ConvertTo-Json | Set-Content size.json
           $result | ConvertTo-Json | Out-Host
+          $assets | Sort-Object Length -Descending | Select-Object @{n='Path';e={$_.FullName.Substring((Resolve-Path dist/Classic).Path.Length+1)}},Length | Export-Csv assets.csv -NoTypeInformation
           "Executable: $bytes bytes; web assets: $assetBytes bytes" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: size-${{ matrix.name }}
-          path: Windows/size.json
+          path: |
+            Windows/size.json
+            Windows/assets.csv
   compare:
     if: always()
     needs: benchmark
