@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
 jobs:
   benchmark:
-    runs-on: windows-2025
+    runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: baseline
             ref: c16f2e2c3fbb1c03fda9bfc1ccd380bd49cf9264
-          - name: classic-only
+          - name: combined
             ref: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -36,10 +36,8 @@ jobs:
         run: |
           dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=1.0.$env:GITHUB_RUN_NUMBER -o dist
           if ($LASTEXITCODE) { throw "Publish failed" }
-          if ($true) {
-            & .\dist\TVSchedulerPro.exe --self-test
-            if ($LASTEXITCODE) { throw 'Self-test failed' }
-          }
+          & .\dist\TVSchedulerPro.exe --self-test
+          if ($LASTEXITCODE) { throw 'Self-test failed' }
           $exe = Get-Item dist/TVSchedulerPro.exe
           $bytes = $exe.Length
           $assets = Get-ChildItem dist/Classic -File -Recurse
@@ -57,21 +55,29 @@ jobs:
             Windows/size.json
             Windows/assets.csv
       - uses: microsoft/setup-msbuild@v3
-        if: matrix.name == 'classic-only'
+        if: matrix.name == 'combined'
       - uses: actions/setup-node@v4
-        if: matrix.name == 'classic-only'
+        if: matrix.name == 'combined'
         with:
           node-version: 24
       - name: Build capture helpers and test published Classic interface
-        if: matrix.name == 'classic-only'
+        if: matrix.name == 'combined'
         shell: pwsh
         run: |
           ./Windows/build.ps1 -HelpersOnly
           if ($LASTEXITCODE) { throw 'Helper build failed' }
+          & .\Windows\dist\TVSchedulerPro.exe --helper-test
+          if ($LASTEXITCODE) { throw 'Helper tests failed' }
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
           if ($LASTEXITCODE) { throw 'Playwright install failed' }
           node Windows/checks/classic.cjs
           if ($LASTEXITCODE) { throw 'Classic browser test failed' }
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.name == 'combined'
+        with:
+          name: Classic-interface-experiment
+          path: classic-previews
+          if-no-files-found: ignore
   compare:
     if: always()
     needs: benchmark

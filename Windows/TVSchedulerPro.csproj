@@ -11,6 +11,10 @@
   <PropertyGroup Condition="'$(PublishAot)' == 'true'">
     <DefineConstants>$(DefineConstants);NATIVE_PREVIEW</DefineConstants>
     <OptimizationPreference>Size</OptimizationPreference>
+    <!-- The recorder does not require managed EventSource/HTTP Activity tracing.
+         This does not affect application logs or browser Server-Sent Events. -->
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
   </PropertyGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
