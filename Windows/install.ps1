@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-param([switch]$UseExistingFilters, [string]$RecordingFolder)
+param([string]$RecordingFolder)
 $ErrorActionPreference='Stop'
 if (![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell.' }
 $root = Join-Path $env:ProgramData 'TV Scheduler Pro Windows'
@@ -16,11 +16,17 @@ if ($RecordingFolder) {
 New-Item -Type Directory -Path $root | Out-Null
 icacls.exe $root /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
 if ($LASTEXITCODE) { throw 'Cannot secure data directory.' }
-if (!$UseExistingFilters) {
-    foreach ($filter in 'FileWriter.ax','TSMemoryShare.ax') {
-        $path = Join-Path $PSScriptRoot "win\$filter"
-        $result = Start-Process "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList "/s `"$path`"" -Wait -PassThru
-        if ($result.ExitCode) { throw "Could not register $path" }
+$filters=@{
+    'FileWriter.ax'=@('{04CBCC68-DD26-4005-92CD-E73817624836}')
+    'TSMemoryShare.ax'=@('{5C1EE80D-0C99-45D2-9C26-ECDD6F9CD5A7}','{E517C41B-DD4A-4546-A835-69E49FB0828D}')
+}
+foreach ($filter in $filters.Keys) {
+    $path = Join-Path $PSScriptRoot "win\$filter"
+    $result = Start-Process "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList ('/s "'+$path+'"') -Wait -PassThru
+    if ($result.ExitCode) { throw "Could not register $path" }
+    foreach ($id in $filters[$filter]) {
+        $registered = (Get-Item -LiteralPath "HKLM:\SOFTWARE\Classes\CLSID\$id\InprocServer32").GetValue('')
+        if ($registered -ne $path) { throw "Incorrect registration for $id. Expected $path" }
     }
 }
 if ($RecordingFolder) {

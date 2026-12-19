@@ -8,7 +8,7 @@ The Windows 10/11 x64 recorder uses .NET 10 Native AOT for scheduling, storage a
 
 [Code signing policy](../CODE_SIGNING.md) · [Privacy policy](../PRIVACY.md) · [GPL licence](../LICENSE) · [Component notices](../NOTICE.md)
 
-The installer is currently unsigned. It installs or updates an automatic Windows service, registers the TVSP DirectShow filters where needed and offers a tray shortcut for all users. The installation folder includes `LICENSE`, `NOTICE.md`, `PRIVACY.md`, `CODE_SIGNING.md` and `SOURCE.txt`.
+The installer is currently unsigned. It installs or updates an automatic Windows service, registers and verifies the dedicated TVSP Windows DirectShow filters and offers a tray shortcut for all users. The installation folder includes `LICENSE`, `NOTICE.md`, `PRIVACY.md`, `CODE_SIGNING.md` and `SOURCE.txt`.
 
 [Download the latest installer](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) and run **TVSchedulerPro-Setup-x64.exe** as an administrator outside recording hours. It installs to `C:\Program Files\TVSP Windows`, starts the automatic **TVSPWindows** service and offers to launch the tray at sign-in. No PowerShell script is required. Back up the application and ProgramData before upgrading. Exit the former PowerShell tray and remove any shortcut you made for it. Setup can upgrade an existing service in this same folder.
 
@@ -18,11 +18,28 @@ Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Acce
 
 Wait until recordings finish and exit the tray. In Windows **Settings → Apps → Installed apps** (Apps & features on Windows 10), choose **TV Scheduler Pro Windows → Uninstall**. Setup stops and removes its service and unregisters filters belonging to that installation. It retains the recorder profile in `%ProgramData%\TV Scheduler Pro Windows` and recordings. Keep these for reinstallation or remove them separately after checking backups.
 
+## Windows capture filters
+
+The installer registers and verifies these x64 classes on every install and upgrade. The Windows capture helpers also load the matching filters directly from their own directory, so missing global TVSP registrations cannot interrupt recording or Kodi live TV. Windows BDA drivers and system DirectShow components are still required. Setup leaves the v299 class IDs untouched.
+
+| Filter | Windows CLSID |
+| --- | --- |
+| FileWriter | `{04CBCC68-DD26-4005-92CD-E73817624836}` |
+| TSMemoryShare source | `{5C1EE80D-0C99-45D2-9C26-ECDD6F9CD5A7}` |
+| TSMemoryShare sink | `{E517C41B-DD4A-4546-A835-69E49FB0828D}` |
+
+To test the installed filters without starting a recording, run both commands in PowerShell. A successful check prints `0x00000000`. These checks do not tune a channel.
+
+```powershell
+& "$env:ProgramFiles\TVSP Windows\win\StreamProducer.exe" -check-filters
+& "$env:ProgramFiles\TVSP Windows\win\StreamConsumer.exe" -check-filters
+```
+
 ## Manual ZIP upgrade
 
 Download [TVSchedulerPro-win-x64.zip](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-win-x64.zip) from the latest release.
 
-For an existing TVSPWindows service, wait until recording finishes, then stop **TV Scheduler Pro Windows** in Services. Back up the existing application folder and the data in `%ProgramData%\TV Scheduler Pro Windows`. For the first upgrade from a build with loose DLLs or a separate `Runtime` folder, rename the old installation directory (for example to `TVSP Windows.old`) and create a new directory at the original path. Extract the ZIP contents directly there. Copy any custom keyboard themes from the backup if needed. The service executable and registered filter paths stay the same. Keep the old folder for rollback until you have tested a recording. Start the service and open [TV Scheduler Pro](http://localhost:8420/). The original key remains valid. Do not rerun install.ps1 for this upgrade.
+For an existing TVSPWindows service, wait until recording finishes, then stop **TV Scheduler Pro Windows** in Services. Back up the existing application folder and the data in `%ProgramData%\TV Scheduler Pro Windows`. For the first upgrade from a build with loose DLLs or a separate `Runtime` folder, rename the old installation directory (for example to `TVSP Windows.old`) and create a new directory at the original path. Extract the ZIP contents directly there. Copy any custom keyboard themes from the backup if needed. Use the installer for the first move to the dedicated Windows filter IDs. A ZIP copy alone does not register new COM classes. Keep the old folder for rollback until you have tested a recording. Start the service and open [TV Scheduler Pro](http://localhost:8420/). The original key remains valid. Do not rerun install.ps1 for this upgrade.
 
 **Choosing recording folders**
 
@@ -48,18 +65,18 @@ This runs the managed tests, publishes for win-x64, builds BaseClasses and six n
 
 ## First test on a PC already using x64 TV Scheduler Pro
 
-1. Stop the original recorder outside recording hours. Keep its x64 filters installed.
+1. Stop the original recorder outside recording hours. Its x64 registrations can remain in place.
 2. Copy the **contents** of dist to a new folder named C:\Program Files\TVSP Windows. Use elevated 64-bit PowerShell for installation.
 
 ```powershell
 Set-Location 'C:\Program Files\TVSP Windows'
-.\install.ps1 -UseExistingFilters
+.\install.ps1
 Get-Content "$env:ProgramData\TV Scheduler Pro Windows\access.txt"
 ```
 
 To record to an existing local folder, append `-RecordingFolder 'D:\TV'` to the installation command. Give SYSTEM write access and grant the playback account read access.
 
-On a clean test machine without registered filters, omit the switch to register the two packaged x64 filters globally. Registration changes which binaries other DirectShow clients use. The script creates an automatic LocalSystem service called TVSPWindows. It requires a new data directory and restricts it to administrators and SYSTEM. The default recordings folder inherits those permissions.
+The script registers the bundled x64 filters under the Windows edition's class IDs. The script creates an automatic LocalSystem service called TVSPWindows. It requires a new data directory and restricts it to administrators and SYSTEM. The default recordings folder inherits those permissions.
 
 3. Visit [the local recorder](http://localhost:8420/) on the recorder PC. Enter the access key. The default listener is local. See [V299 compatibility and optional features](V299.md).
 4. For individual .sof files, open [Windows tools](http://localhost:8420/windows) and choose **Setup → Migrate existing timers or tuners**. For a settings ZIP, use the **Settings Backup → Load Settings** form. Under Setup, find and select tuners or import a copy of the original sof\CaptureDevices.sof. Only currently detected IDs are selected. Import xml\Channels.xml from the original %ProgramData%\TV Scheduler Pro directory, or scan a frequency in kHz with bandwidth in MHz. A matching channel name replaces its tuning details. Scanning can delay recording starts, so avoid scanning near scheduled recordings.

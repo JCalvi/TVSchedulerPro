@@ -53,14 +53,14 @@ Type: files; Name: "{commonstartup}\{#Name}.lnk"; Tasks: not startup
 Filename: "{app}\{#Exe}"; Parameters: "--tray"; Description: "Start the TV Scheduler Pro Windows tray"; Flags: nowait postinstall skipifsilent runasoriginaluser runminimized
 [Messages]
 SetupWindowTitle=Setup - {#Name} v{#VersionText}
-WelcomeLabel2=Setup will install {#Name} v{#VersionText} and its tray icon.%n%nSetup starts the automatic recorder service and registers missing DirectShow filters. Wait for recordings to finish before upgrading.
+WelcomeLabel2=Setup will install {#Name} v{#VersionText} and its tray icon.%n%nSetup starts the automatic recorder service and registers the bundled x64 DirectShow filters, using dedicated Windows class IDs. Wait for recordings to finish before upgrading.
 FinishedLabel={#Name} v{#VersionText} has been installed.%n%nRight-click the TV Scheduler Pro Windows tray icon and choose Open Main Page. Use Copy Access Key to sign in.
 [Code]
 const
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\TVSPWindows';
-  Writer = '{F29F52D4-7C92-4B7C-B8AC-479767AFDF7C}';
-  SourceFilter = '{92FE2AAA-262B-4C9B-A204-7BE9C1067A3C}';
-  SinkFilter = '{A1E74C38-7A02-459A-9EE4-1597AE1849A8}';
+  Writer = '{04CBCC68-DD26-4005-92CD-E73817624836}';
+  SourceFilter = '{5C1EE80D-0C99-45D2-9C26-ECDD6F9CD5A7}';
+  SinkFilter = '{E517C41B-DD4A-4546-A835-69E49FB0828D}';
 var
   Stopped, Created, SetupDone, AddedWriter, AddedShare: Boolean;
 
@@ -145,9 +145,6 @@ begin
   if FileExists(ExpandConstant('{app}\win\Tray.exe')) or FileExists(ExpandConstant('{app}\TVSchedulerPro.jar')) then begin
     Result := 'This folder contains another installation of TV Scheduler Pro. Choose a separate folder.'; Exit;
   end;
-  if (RegisteredPath(SourceFilter) = '') <> (RegisteredPath(SinkFilter) = '') then begin
-    Result := 'Incomplete x64 TSMemoryShare registration. Repair the existing filters first.'; Exit;
-  end;
   if DirExists(Root) then begin
     if (Attributes(Root) and $400) <> 0 then begin
       Result := 'The service data folder cannot be a link or junction.'; Exit;
@@ -168,14 +165,18 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step <> ssPostInstall then Exit;
-  if RegisteredPath(Writer) = '' then begin
-    AddedWriter := RegisterFilter('FileWriter.ax', False);
-    if not AddedWriter then RaiseException('FileWriter registration failed. Check the x64 Visual C++ runtime.');
-  end;
-  if RegisteredPath(SourceFilter) = '' then begin
-    AddedShare := RegisterFilter('TSMemoryShare.ax', False);
-    if not AddedShare then RaiseException('TSMemoryShare registration failed. Check the x64 Visual C++ runtime.');
-  end;
+  // Register only the Windows edition classes, including on upgrades.
+  // Only undo newly introduced classes on a failed first installation.
+  AddedWriter := RegisteredPath(Writer) = '';
+  AddedShare := (RegisteredPath(SourceFilter) = '') and (RegisteredPath(SinkFilter) = '');
+  if not RegisterFilter('FileWriter.ax', False) then
+    RaiseException('FileWriter registration failed. Check the x64 Visual C++ runtime.');
+  if not RegisterFilter('TSMemoryShare.ax', False) then
+    RaiseException('TSMemoryShare registration failed. Check the x64 Visual C++ runtime.');
+  if (CompareText(RegisteredPath(Writer), ExpandConstant('{app}\win\FileWriter.ax')) <> 0)
+    or (CompareText(RegisteredPath(SourceFilter), ExpandConstant('{app}\win\TSMemoryShare.ax')) <> 0)
+    or (CompareText(RegisteredPath(SinkFilter), ExpandConstant('{app}\win\TSMemoryShare.ax')) <> 0) then
+    RaiseException('Could not verify all three x64 TVSP DirectShow registrations.');
   if not HasService then begin
     Created := Control('create TVSPWindows binPath= "\"' + ExpandConstant('{app}\{#Exe}') +
       '\"" start= auto DisplayName= "{#Name}"');

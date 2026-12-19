@@ -28,6 +28,14 @@
 #ifndef __GUIDS_DEFINED
 #define __GUIDS_DEFINED
 
+#ifdef TVSP_WINDOWS_HOST
+// {5C1EE80D-0C99-45D2-9C26-ECDD6F9CD5A7}
+DEFINE_GUID(CLSID_TSMemSourceFilter,
+0x5c1ee80d, 0x0c99, 0x45d2, 0x9c, 0x26, 0xec, 0xdd, 0x6f, 0x9c, 0xd5, 0xa7);
+// {E517C41B-DD4A-4546-A835-69E49FB0828D}
+DEFINE_GUID(CLSID_TSMemSinkFilter,
+0xe517c41b, 0xdd4a, 0x4546, 0xa8, 0x35, 0x69, 0xe4, 0x9f, 0xb0, 0x82, 0x8d);
+#else
 // source filter GUID
 // {92FE2AAA-262B-4c9b-A204-7BE9C1067A3C}
 DEFINE_GUID(CLSID_TSMemSourceFilter, 
@@ -38,4 +46,5 @@ DEFINE_GUID(CLSID_TSMemSourceFilter,
 DEFINE_GUID(CLSID_TSMemSinkFilter, 
 0xa1e74c38, 0x7a02, 0x459a, 0x9e, 0xe4, 0x15, 0x97, 0xae, 0x18, 0x49, 0xa8);
 
+#endif
 #endif

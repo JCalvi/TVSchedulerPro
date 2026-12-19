@@ -20,6 +20,7 @@
 */
 
 #include "CDataProducer.h"
+#include "../../PackagedFilter.h"
 
 const GUID CLSID_ATSCLocator = { 0x8872ff1b,0x98fa,0x4d7a,{0x8d,0x93,0xc9,0xf1,0x05,0x5f,0x85,0xbb}};
 const GUID IID_IATSCLocator = { 0xbf8d986f,0x8c2b,0x4131,{0x94,0xd7,0x4d,0x3d,0x9f,0xcc,0x21,0xef}};
@@ -221,7 +222,11 @@ HRESULT CDataProducer::addMemorySinkFilter()
 {
 	HRESULT hr = S_OK;
 
+#ifdef TVSP_WINDOWS_HOST
+    hr = packagedFilter(L"TSMemoryShare.ax",CLSID_TSMemSinkFilter,&m_pMemSink);
+#else
 	hr = m_pMemSink.CoCreateInstance(CLSID_TSMemSinkFilter);
+#endif
     if(FAILED(hr))
     {
         log("Could not CoCreateInstance CLSID_TSMemSinkFilter (0x%x)\r\n", hr);

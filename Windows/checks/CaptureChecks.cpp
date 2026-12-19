@@ -155,7 +155,7 @@ void writerChecks(){
     assert(module);
     auto factory=reinterpret_cast<HRESULT (STDAPICALLTYPE*)(REFCLSID,REFIID,LPVOID*)>(GetProcAddress(module,"DllGetClassObject"));
     CLSID cls;
-    assert(factory && SUCCEEDED(CLSIDFromString(L"{F29F52D4-7C92-4b7c-B8AC-479767AFDF7C}",&cls)));
+    assert(factory && SUCCEEDED(CLSIDFromString(L"{04CBCC68-DD26-4005-92CD-E73817624836}",&cls)));
     CComPtr<IClassFactory> creator;
     assert(SUCCEEDED(factory(cls,IID_PPV_ARGS(&creator))));
     CComPtr<IFileSinkFilter> sink;

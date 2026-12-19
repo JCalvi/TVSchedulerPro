@@ -29,6 +29,13 @@
 #include "Guids.h"
 #include "TSMemSource.h"
 #include "TSMemSink.h"
+#ifdef TVSP_WINDOWS_HOST
+#define TVSP_SINK_NAME L"TVSP Windows Memory Sink"
+#define TVSP_SOURCE_NAME L"TVSP Windows Memory Source"
+#else
+#define TVSP_SINK_NAME L"TS Memory Sink Filter"
+#define TVSP_SOURCE_NAME L"TS Memory Source Filter"
+#endif
 
 /////////////////////////////////////////////////////////////////////////////////////////////////
 // TSMemSource Filter and pins
@@ -57,7 +64,7 @@ const AMOVIESETUP_PIN sinkPin =
 const AMOVIESETUP_FILTER sinkFilter =
 {
     &CLSID_TSMemSinkFilter,     // Filter CLSID
-    L"TS Memory Sink Filter",	// String name
+    TVSP_SINK_NAME,	// String name
     MERIT_DO_NOT_USE,           // Filter merit
     1,                          // Number pins
     &sinkPin                    // Pin details
@@ -101,7 +108,7 @@ const AMOVIESETUP_PIN sourcePin =
 const AMOVIESETUP_FILTER sourceFilter =
 {
     &CLSID_TSMemSourceFilter,		// Filter CLSID
-    L"TS Memory Source Filter",		// String name
+    TVSP_SOURCE_NAME,		// String name
     MERIT_DO_NOT_USE,				// Filter merit
     1,								// Number pins
     &sourcePin						// Pin details
@@ -114,14 +121,14 @@ const AMOVIESETUP_FILTER sourceFilter =
 CFactoryTemplate g_Templates[2] = 
 {
 	{
-		L"TS Memory Sink Filter",			// Name
+		TVSP_SINK_NAME,			// Name
 		&CLSID_TSMemSinkFilter,				// CLSID
 		CTSMemSinkFilter::CreateInstance,	// Method to create an instance of MyComponent
 		NULL,								// Initialization function
 		&sinkFilter							// Set-up information (for filters)
 	},
 	{
-		L"TS Memory Source Filter",			// Name
+		TVSP_SOURCE_NAME,			// Name
 		&CLSID_TSMemSourceFilter,			// CLSID
 		CTSMemSourceFilter::CreateInstance,	// Method to create an instance of MyComponent
 		NULL,								// Initialization function

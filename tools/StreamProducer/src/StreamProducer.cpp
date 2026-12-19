@@ -30,6 +30,7 @@
 #include "CrashDump.h"
 #include "RegStore.h"
 #include "verInfo.h"
+#include "../../PackagedFilter.h"
 
 HANDLE createNamedEvent()
 {
@@ -96,6 +97,21 @@ std::string getMemShareName()
 
 int _tmain(int argc, _TCHAR* argv[])
 {
+#ifdef TVSP_WINDOWS_HOST
+    if(argc==2 && strcmp(argv[1],"-check-filters")==0){
+        if(FAILED(CoInitialize(NULL)))return 1;
+        HRESULT check;
+        {
+            CComPtr<IBaseFilter> filter;
+            check=packagedFilter(L"TSMemoryShare.ax",CLSID_TSMemSinkFilter,&filter);
+            CComPtr<IMemSinkSettings> settings;
+            if(SUCCEEDED(check))check=filter.QueryInterface(&settings);
+        }
+        CoUninitialize();
+        printf("Bundled tuner sink check: 0x%08lx\n",static_cast<unsigned long>(check));
+        return FAILED(check)?2:0;
+    }
+#endif
 	BOOL testMode = FALSE;
 
 	SetUnhandledExceptionFilter(MyUnHandleExceptionFilter);

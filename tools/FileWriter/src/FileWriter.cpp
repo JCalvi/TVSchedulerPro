@@ -27,6 +27,11 @@
 
 
 #include "FileWriterUIDs.h"
+#ifdef TVSP_WINDOWS_HOST
+#define TVSP_WRITER_NAME L"TVSP Windows File Writer"
+#else
+#define TVSP_WRITER_NAME L"(DWSP) FileWriter"
+#endif
 #include "FileWriter.h"
 #include "../../CaptureIO.h"
 #include <string>
@@ -56,7 +61,7 @@ const AMOVIESETUP_PIN sudPins =
 const AMOVIESETUP_FILTER sudDump =
 {
     &CLSID_Dump,                // Filter CLSID
-    L"(DWSP) FileWriter",       // String name
+    TVSP_WRITER_NAME,       // String name
     MERIT_DO_NOT_USE,           // Filter merit
     1,                          // Number pins
     &sudPins                    // Pin details
@@ -67,7 +72,7 @@ const AMOVIESETUP_FILTER sudDump =
 //  Object creation stuff
 //
 CFactoryTemplate g_Templates[]= {
-    L"(DWSP) FileWriter", &CLSID_Dump, CDump::CreateInstance, NULL, &sudDump
+    TVSP_WRITER_NAME, &CLSID_Dump, CDump::CreateInstance, NULL, &sudDump
 };
 int g_cTemplates = 1;
 

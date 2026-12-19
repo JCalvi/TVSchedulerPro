@@ -2,7 +2,7 @@
 
 TV Scheduler Pro is a Windows TV recording and scheduling application for digital television tuners. It runs as a background Windows service, with a browser-based interface and an optional Windows system tray application.
 
-The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The recorder is compiled to native machine code and does not require a separately installed .NET runtime.
+The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The [Windows capture filters](Windows/README.md#windows-capture-filters) use their own CLSIDs, independent of v299. Setup registers them on every install and upgrade. The recorder is compiled to native machine code and does not require a separately installed .NET runtime.
 
 ## Download
 

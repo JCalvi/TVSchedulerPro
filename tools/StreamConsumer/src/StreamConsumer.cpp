@@ -33,6 +33,7 @@
 #include "CrashDump.h"
 #include "RegStore.h"
 #include "verInfo.h"
+#include "../../PackagedFilter.h"
 
 HANDLE createNamedEvent()
 {
@@ -157,6 +158,27 @@ void printCapabilities()
 
 int _tmain(int argc, _TCHAR* argv[])
 {
+#ifdef TVSP_WINDOWS_HOST
+    if(argc==2 && strcmp(argv[1],"-check-filters")==0){
+        if(FAILED(CoInitialize(NULL)))return 1;
+        HRESULT check;
+        {
+            CComPtr<IBaseFilter> filter;
+            check=packagedFilter(L"TSMemoryShare.ax",CLSID_TSMemSourceFilter,&filter);
+            CComPtr<IMemSourceSettings> settings;
+            if(SUCCEEDED(check))check=filter.QueryInterface(&settings);
+            CLSID writer;
+            if(SUCCEEDED(check))check=CLSIDFromString(L"{04CBCC68-DD26-4005-92CD-E73817624836}",&writer);
+            CComPtr<IBaseFilter> output;
+            if(SUCCEEDED(check))check=packagedFilter(L"FileWriter.ax",writer,&output);
+            CComPtr<IFileSinkFilter> sink;
+            if(SUCCEEDED(check))check=output.QueryInterface(&sink);
+        }
+        CoUninitialize();
+        printf("Bundled recording source and writer check: 0x%08lx\n",static_cast<unsigned long>(check));
+        return FAILED(check)?2:0;
+    }
+#endif
 	BOOL testMode = FALSE;
 
 	SetUnhandledExceptionFilter(MyUnHandleExceptionFilter);

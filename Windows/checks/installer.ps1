@@ -75,42 +75,80 @@ if ((Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Upgrade changed ke
 Invoke-SetupTest "$app\unins000.exe" 'uninstall'
 if ((Get-Service TVSPWindows -ErrorAction SilentlyContinue) -or (Test-Path "$app\TVSchedulerPro.exe")) { throw 'Incomplete uninstall' }
 if (!(Test-Path "$root\keep.txt") -or (Get-FileHash "$root\access.txt").Hash -ne $key) { throw 'Uninstall altered data' }
-# Stand in for a prior recorder with both x64 filters registered outside {app}.
-$filters=@{
+# Disposable runner: sentinel registrations for v299, never invoked by TVSP.
+$legacy=@{
     'FileWriter.ax'=@('{F29F52D4-7C92-4B7C-B8AC-479767AFDF7C}')
     'TSMemoryShare.ax'=@('{92FE2AAA-262B-4C9B-A204-7BE9C1067A3C}','{A1E74C38-7A02-459A-9EE4-1597AE1849A8}')
 }
-function Check-Filters([bool]$external) {
+$filters=@{
+    'FileWriter.ax'=@('{04CBCC68-DD26-4005-92CD-E73817624836}')
+    'TSMemoryShare.ax'=@('{5C1EE80D-0C99-45D2-9C26-ECDD6F9CD5A7}','{E517C41B-DD4A-4546-A835-69E49FB0828D}')
+}
+function Check-Filters([string]$directory) {
     foreach ($file in $filters.Keys) {
         foreach ($id in $filters[$file]) {
             $keyPath="HKLM:\SOFTWARE\Classes\CLSID\$id\InprocServer32"
-            if (!$external) {
+            if (!$directory) {
                 if (Test-Path $keyPath) { throw "Filter left registered $file" }
-            } elseif ((Get-Item $keyPath).GetValue('') -ne (Resolve-Path "dist\win\$file").Path) {
-                throw "Changed external registration $file"
+            } elseif ((Get-Item $keyPath).GetValue('') -ne (Resolve-Path "$directory\$file").Path) {
+                throw "Incorrect registration for $file"
             }
         }
     }
 }
-Check-Filters $false
-foreach ($file in $filters.Keys) {
-    $path=(Resolve-Path "dist\win\$file").Path
-    if ((Start-Process regsvr32.exe -ArgumentList "/s `"$path`"" -Wait -PassThru).ExitCode) { throw "Cannot register $file" }
+Check-Filters ''
+function Check-Legacy {
+    foreach ($file in $legacy.Keys) {
+        foreach ($id in $legacy[$file]) {
+            $key=Get-Item "HKLM:\SOFTWARE\Classes\CLSID\$id\InprocServer32"
+            if ($key.GetValue('') -ne "$env:RUNNER_TEMP\v299\$file") { throw "Legacy registration changed for $id" }
+        }
+    }
 }
+foreach ($file in $legacy.Keys) {
+    foreach ($id in $legacy[$file]) {
+        $key="HKLM:\SOFTWARE\Classes\CLSID\$id\InprocServer32"
+        if (Test-Path $key) { throw 'Unexpected existing legacy filter on CI' }
+        New-Item $key -Force | Out-Null
+        Set-Item -LiteralPath $key -Value "$env:RUNNER_TEMP\v299\$file"
+    }
+}
+Check-Legacy
 Invoke-SetupTest $setup 'side-by-side'
 Confirm-Recorder
-Check-Filters $true
+Check-Filters "$app\win"
+function Confirm-PrivateFilters {
+    foreach ($helper in 'StreamProducer','StreamConsumer') {
+        & "$app\win\$helper.exe" -check-filters
+        if ($LASTEXITCODE) { throw "Private DirectShow activation failed for $helper" }
+    }
+}
+Confirm-PrivateFilters
+Check-Legacy
+# Confirm the packaged filters work without their own registrations.
+foreach ($file in $filters.Keys) {
+    $path=(Resolve-Path "$app\win\$file").Path
+    if ((Start-Process regsvr32.exe -ArgumentList ('/u /s "'+$path+'"') -Wait -PassThru).ExitCode) { throw "Cannot unregister $file" }
+}
+Check-Filters ''
+Confirm-PrivateFilters
+Write-Host 'Both helpers activated bundled filters without registration'
+# Upgrade must repair an incomplete pair as well as a missing writer.
+$path=(Resolve-Path 'dist\win\TSMemoryShare.ax').Path
+if ((Start-Process regsvr32.exe -ArgumentList ('/s "'+$path+'"') -Wait -PassThru).ExitCode) { throw 'Cannot stage partial registration' }
+Remove-Item -LiteralPath ('HKLM:\SOFTWARE\Classes\CLSID\'+$filters['TSMemoryShare.ax'][0]+'\InprocServer32') -Recurse
+Invoke-SetupTest $setup 'repair-partial'
+Confirm-Recorder
+Check-Filters "$app\win"
+Confirm-PrivateFilters
 foreach ($arg in '-unregister','-register') {
     & "$app\TVSchedulerPro.exe" $arg
     if ($LASTEXITCODE -or (Get-ItemPropertyValue HKCU:\Software\TVSPWindows\Tray SkipStartup) -ne [int]($arg -eq '-unregister')) { throw "Startup toggle failed $arg" }
 }
 Invoke-SetupTest "$app\unins000.exe" 'remove-side-by-side'
-Check-Filters $true
-foreach ($file in $filters.Keys) {
-    $path=(Resolve-Path "dist\win\$file").Path
-    if ((Start-Process regsvr32.exe -ArgumentList "/u /s `"$path`"" -Wait -PassThru).ExitCode) { throw "Cannot unregister $file" }
-}
-Write-Host 'Startup commands and external x64 registration preservation passed'
+Check-Filters ''
+Check-Legacy
+Write-Host 'Verified Windows filter registration, repair, uninstall and unchanged v299 CLSIDs'
 Move-Item -LiteralPath $root -Destination "$root-installer-$env:GITHUB_RUN_ID"
 Move-Item -LiteralPath $old -Destination $root
 Write-Host 'Installer, service, startup shortcut, upgrade, uninstall and retained data passed'

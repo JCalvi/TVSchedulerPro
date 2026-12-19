@@ -21,6 +21,7 @@
 
 #include "../../ProgramDataPaths.h"
 #include "CDataConsumer.h"
+#include "../../PackagedFilter.h"
 #include "shlobj.h"
 
 
@@ -832,7 +833,11 @@ HRESULT CDataConsumer::addDumpFilter()
 	HRESULT hr = S_OK;
 
 	CLSID dumpCID;
-	CComBSTR bstrNetworkType ("{F29F52D4-7C92-4b7c-B8AC-479767AFDF7C}");
+	#ifdef TVSP_WINDOWS_HOST
+    CComBSTR bstrNetworkType (L"{04CBCC68-DD26-4005-92CD-E73817624836}");
+#else
+    CComBSTR bstrNetworkType ("{F29F52D4-7C92-4B7C-B8AC-479767AFDF7C}");
+#endif
 	hr = CLSIDFromString(bstrNetworkType, &dumpCID);
 	if (FAILED (hr))
 	{
@@ -840,7 +845,11 @@ HRESULT CDataConsumer::addDumpFilter()
 		return hr;
 	}
 
+#ifdef TVSP_WINDOWS_HOST
+    hr = packagedFilter(L"FileWriter.ax",dumpCID,&m_pDumpFilter);
+#else
 	hr = m_pDumpFilter.CoCreateInstance(dumpCID);
+#endif
 	if (FAILED (hr))
 	{
 		log("Could not CoCreateInstance Dump Filter (0x%x)\r\n", hr);
@@ -1110,7 +1119,11 @@ HRESULT CDataConsumer::addMemorySource()
 {
 	HRESULT hr = S_OK;
 
+#ifdef TVSP_WINDOWS_HOST
+    hr = packagedFilter(L"TSMemoryShare.ax",CLSID_TSMemSourceFilter,&m_pSource);
+#else
 	hr = m_pSource.CoCreateInstance(CLSID_TSMemSourceFilter);
+#endif
 	if(FAILED(hr))
 	{
 		log("CoCreate Failed for CLSID_TSMemSourceFilter (0x%x)\r\r\n", hr);
