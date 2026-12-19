@@ -146,6 +146,12 @@ jobs:
           gh release create "$tag" --target "$sha" --title "TV Scheduler Pro $version" \
             "${flags[@]}" --notes-file notes.md --generate-notes "$setup" "$archive" SHA256SUMS.txt
           gh release view "$tag" --json url,assets,isDraft
+          # Verify published release assets against Defender-scanned hashes.
+          verify_dir=$(mktemp -d)
+          gh release download "$tag" --dir "$verify_dir" --pattern "$setup" --pattern "$archive" --pattern SHA256SUMS.txt
+          cmp SHA256SUMS.txt "$verify_dir/SHA256SUMS.txt"
+          (cd "$verify_dir" && sha256sum --check SHA256SUMS.txt)
+          echo "Published release assets match Defender-scanned SHA256 hashes."
 
   retention:
     # Always retain the five highest numbered automated releases. Mark a release
