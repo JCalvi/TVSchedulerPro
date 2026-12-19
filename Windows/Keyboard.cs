@@ -21,6 +21,7 @@ sealed partial class Classic
             if(doc.Attribute("back") is XAttribute b) back=b.Value;
             html=html.Replace("</body>","<script>window.Initialize=function(){const home="+Contracts.Text(back)+";"+MenuKeys+"}</script></body>");
         }
+        if(sheet=="kb-showfiles")html=html.Replace("File Manager Table","Recordings");
         if(sheet=="kb-root") html=html.Replace("<IFRAME ","<IFRAME onload='this.contentWindow.focus()' ",StringComparison.OrdinalIgnoreCase);
         html=html.Replace("</head>","""
                 <style>html{background:url('/themes/calvi/images/background.jpg') center top/cover no-repeat fixed}</style>
@@ -104,33 +105,41 @@ sealed partial class Classic
     IResult KeyFiles()
     {
         if(Action is "folder" or "empty" or "deleteFolder") return FolderMenu();
-        var files=RecordingFiles().OrderByDescending(f=>f.LastWriteTimeUtc).ToList();
+        var masks=RecordingMasks(S);
+        var files=PvrCatalogue.Snapshot(S).Where(e=>masks.Contains(Path.GetExtension(e.Path))).OrderByDescending(e=>e.Modified).ToList();
         var managed=S.Managed.Select(f=>f.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var chosen=files.FirstOrDefault(f=>f.Path.Equals(Q("file"),StringComparison.OrdinalIgnoreCase));
         if(Action=="info")
         {
-            var chosen=files.SingleOrDefault(f=>f.FullName.Equals(Q("file"),StringComparison.OrdinalIgnoreCase));
             if(chosen==null) return Go(KFiles);
             var options=new List<(string,string)>{("Back",KFiles)};
-            if(managed.Contains(chosen.FullName)) foreach(var t in S.Tasks.Where(t=>t.Value.Enabled))
-                options.Add(("Run "+t.Key,KFiles+"?action=task&task="+U(t.Key)+"&file="+U(chosen.FullName)));
-            if(managed.Contains(chosen.FullName)) options.Add(("Delete recording",KFiles+"?action=01&file="+U(chosen.FullName)));
-            return Buttons($"{chosen.FullName} — {chosen.Length/1048576:N0} MB — {chosen.LastWriteTime:g}",KFiles,options.ToArray());
+            if(managed.Contains(chosen.Path)) foreach(var t in S.Tasks.Where(t=>t.Value.Enabled))
+                options.Add(("Run "+t.Key,KFiles+"?action=task&task="+U(t.Key)+"&file="+U(chosen.Path)));
+            options.Add(("Delete recording",KFiles+"?action=01&file="+U(chosen.Path)+"&revision="+chosen.Recording.Revision));
+            return Buttons($"{chosen.Path} — {chosen.Size/1048576:N0} MB — {chosen.Modified.ToLocalTime():g}",KFiles,options.ToArray());
         }
         if(Action=="task")
         {
             if(!post)return ConfirmKey("Run "+Q("task")+"?",KFiles,KFiles+"?action=task&task="+U(Q("task"))+"&file="+U(Q("file")));
-            Files();
+            if(chosen==null||!managed.Contains(chosen.Path)||S.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)
+                throw new InvalidDataException("Recording or task unavailable.");
+            _=TaskQueue.Start(store,Q("task"),chosen.Path);
             return Go(KFiles);
         }
         if(Action=="01")
         {
-            if(!post) return ConfirmKey("Delete "+Path.GetFileName(Q("file"))+"?",KFiles,KFiles+"?action=01&file="+U(Q("file")));
-            Files();
+            if(chosen==null||chosen.Recording.Revision!=Q("revision"))
+                return Buttons("Recording changed. Refresh the recordings list.",KFiles,("Back",KFiles));
+            var target=KFiles+"?action=01&file="+U(chosen.Path)+"&revision="+chosen.Recording.Revision;
+            if(!post)return ConfirmKey("Delete "+Path.GetFileName(chosen.Path)+"?",KFiles,target);
+            store.Update(s=>PvrCatalogue.DeleteEntry(s,chosen));
+            PvrCatalogue.Invalidate();
+            store.SignalRecordingFilesChanged();
             return Go(KFiles);
         }
-        var folders=files.Where(f=>managed.Contains(f.FullName)).Select(f=>f.DirectoryName!).Distinct().Order()
+        var folders=files.Where(f=>managed.Contains(f.Path)).Select(f=>Path.GetDirectoryName(f.Path)!).Distinct().Order()
             .Select(dir=>new XElement("file",new XElement("name",dir),new XElement("size"),new XElement("action",KFiles+"?action=folder&dir="+U(dir))));
-        var rows=files.Select(f=>new XElement("file",new XElement("name",f.Name),new XElement("size",A("units","MB"),f.Length/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.FullName))));
+        var rows=files.Select(f=>new XElement("file",new XElement("name",Path.GetFileName(f.Path)),new XElement("size",A("units","MB"),f.Size/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.Path))));
         var all=(S.Int("filebrowser.dirsattop",1)==1?folders.Concat(rows):rows.Concat(folders)).ToList();
         int start=Offset(all.Count);
         return Html(KView("kb-showfiles",new XElement("files",A("back",KHome),A("path","Recordings"),A("start",start),A("show",PageSize),
@@ -150,7 +159,7 @@ sealed partial class Classic
                 if(!post) return ConfirmKey(Action+" "+job.Show.Title+"?",detail,KSchedule+"?action="+Action+"&id="+job.Id);
                 if(Action=="delete") store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id||Running(j)).ToList()});
                 else store.Set(job.Id,j=>!j.Pending?j:Action=="extend"?j with {After=j.After+S.Int("schedule.extend",5)}:
-                    Action=="stop"?j with {Status="Cancelled"}:Running(j)?j:j with {Status="Skipped"});
+                    Action=="stop"?j.RequestStop(DateTimeOffset.UtcNow):Running(j)?j:j with {Status="Skipped"});
                 return Go(KSchedule);
             }
             var list=new List<(string,string)>{("Back",KSchedule)};

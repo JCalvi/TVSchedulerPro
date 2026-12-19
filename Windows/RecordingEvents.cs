@@ -8,7 +8,15 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
     readonly List<FileSystemWatcher> watchers=[];
     System.Threading.Timer? quiet;
     string configuration="";
-    int rebuildNeeded;
+    int rebuildNeeded,pendingFlags;
+    const int Recordings=1,Timers=2;
+    long recordingVersion,timerVersion;
+    void Queue(int flags,bool rebuild=false)
+    {
+        Interlocked.Or(ref pendingFlags,flags);
+        if(rebuild)Interlocked.Exchange(ref rebuildNeeded,1);
+        changes.Writer.TryWrite(rebuild);
+    }
     // A one-shot settling period for external files; no timer is armed while idle.
     void FileChanged(object sender,FileSystemEventArgs e)
     {
@@ -20,17 +28,24 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
     void WatchError(object sender,ErrorEventArgs e)
     {
         log.LogWarning(e.GetException(),"Recording folder notification was interrupted");
-        Interlocked.Exchange(ref rebuildNeeded,1);
-        changes.Writer.TryWrite(true);
+        Queue(Recordings,true);
     }
     void StateChanged(State before,State after)
     {
-        if(PvrCatalogue.Configuration(before)!=PvrCatalogue.Configuration(after)||
+        bool jobsChanged=!ReferenceEquals(before.Jobs,after.Jobs);
+        bool timerChanged=(jobsChanged&&!before.Jobs.Where(j=>j.Pending).SequenceEqual(after.Jobs.Where(j=>j.Pending)))||!ReferenceEquals(before.Channels,after.Channels);
+        bool recordingsChanged=PvrCatalogue.Configuration(before)!=PvrCatalogue.Configuration(after)||
             (!ReferenceEquals(before.Managed,after.Managed)&&!before.Managed.SequenceEqual(after.Managed))||
-            (!ReferenceEquals(before.Jobs,after.Jobs)&&before.Jobs.Any(j=>j.Pending&&j.File!=""&&!after.Jobs.Any(k=>k.Id==j.Id&&k.Pending&&k.File==j.File)))||
-            !ReferenceEquals(before.Channels,after.Channels))
-            changes.Writer.TryWrite(false);
+            (jobsChanged&&before.Jobs.Any(j=>j.Pending&&j.File!=""&&!after.Jobs.Any(k=>k.Id==j.Id&&k.Pending&&k.File==j.File)))||
+            !ReferenceEquals(before.Channels,after.Channels);
+        int flags=(recordingsChanged?Recordings:0)|(timerChanged?Timers:0);
+        if(flags!=0)Queue(flags);
+        // The catalogue excludes files changed in the previous ten seconds.
+        // Recheck once after a capture finishes, even if no sidecar is written.
+        if(jobsChanged&&before.Jobs.Any(j=>j.Pending&&j.File!=""&&!after.Jobs.Any(k=>k.Id==j.Id&&k.Pending&&k.File==j.File)))
+            lock(gate)quiet?.Change(TimeSpan.FromSeconds(11),Timeout.InfiniteTimeSpan);
     }
+    void FilesChanged()=>Queue(Recordings);
     void Configure(State state,bool force=false)
     {
         var key=PvrCatalogue.Configuration(state);
@@ -54,29 +69,36 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             {log.LogWarning(ex,"Unable to watch a recording folder");}
         }
     }
-    void Notify()
+    void Notify(int flags)
     {
-        PvrCatalogue.Invalidate();
-        lock(gate){var previous=pulse;pulse=new(TaskCreationOptions.RunContinuationsAsynchronously);previous.TrySetResult();}
+        if((flags&Recordings)!=0)PvrCatalogue.Invalidate();
+        lock(gate){
+            if((flags&Recordings)!=0)recordingVersion++;
+            if((flags&Timers)!=0)timerVersion++;
+            var previous=pulse;pulse=new(TaskCreationOptions.RunContinuationsAsynchronously);previous.TrySetResult();
+        }
     }
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
-        lock(gate)quiet=new(_=>changes.Writer.TryWrite(false),null,Timeout.Infinite,Timeout.Infinite);
+        lock(gate)quiet=new(_=>Queue(Recordings),null,Timeout.Infinite,Timeout.Infinite);
         store.Changed+=StateChanged;
+        store.RecordingFilesChanged+=FilesChanged;
         try
         {
-            Configure(store.Current,true);Notify();
+            Configure(store.Current,true);Notify(Recordings|Timers);
             await foreach(var rebuild in changes.Reader.ReadAllAsync(stop))
             {
                 var force=Interlocked.Exchange(ref rebuildNeeded,0)!=0;
-                Configure(store.Current,rebuild||force);
-                Notify();
+                var flags=Interlocked.Exchange(ref pendingFlags,0);
+                if((flags&Recordings)!=0||rebuild||force)Configure(store.Current,rebuild||force);
+                if(flags!=0)Notify(flags);
             }
         }
         catch(OperationCanceledException) when(stop.IsCancellationRequested){}
         finally
         {
             store.Changed-=StateChanged;
+            store.RecordingFilesChanged-=FilesChanged;
             lock(gate){quiet?.Dispose();quiet=null;}
             foreach(var watcher in watchers)watcher.Dispose();
             watchers.Clear();
@@ -90,11 +112,14 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
         var stop=linked.Token;
         try
         {
+            long lastRecordings=-1,lastTimers=-1;
             while(!stop.IsCancellationRequested)
             {
-                Task next;
-                lock(gate)next=pulse.Task;
-                await ctx.Response.WriteAsync("recordings\n",stop);
+                Task next;long recordings,timers;
+                lock(gate){next=pulse.Task;recordings=recordingVersion;timers=timerVersion;}
+                if(recordings!=lastRecordings)await ctx.Response.WriteAsync("recordings\n",stop);
+                if(timers!=lastTimers)await ctx.Response.WriteAsync("timers\n",stop);
+                lastRecordings=recordings;lastTimers=timers;
                 await ctx.Response.Body.FlushAsync(stop);
                 await next.WaitAsync(stop);
             }

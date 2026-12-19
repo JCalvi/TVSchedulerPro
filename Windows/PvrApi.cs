@@ -8,7 +8,7 @@ using System.Globalization;
 record PvrChannel(int Id,string Name,int Number,bool Radio);
 record PvrProgramme(int Id,int ChannelId,string Title,long Start,long End,string Description);
 record PvrTimer(int Id,int ChannelId,string Title,long Start,long End,int Before,int After,string Status,bool ReadOnly);
-record PvrRecording(string Id,int ChannelId,string Channel,string Title,string Description,long Start,int Duration,string EpisodeTitle="",string Series="",int Season=-1,int Episode=-1,string Artwork="");
+record PvrRecording(string Id,int ChannelId,string Channel,string Title,string Description,long Start,int Duration,string EpisodeTitle="",string Series="",int Season=-1,int Episode=-1,string Artwork="",string Revision="");
 record PvrTimerRequest(int ChannelId,string Title,long Start,long End,int Before,int After);
 static class PvrApi
 {
@@ -18,7 +18,7 @@ static class PvrApi
         return id==0?1:id;
     }
     internal static int ChannelId(Channel c)=>Id(FormattableString.Invariant($"channel:{c.Frequency}:{c.Bandwidth}:{c.ProgramId}:{c.Name}"));
-    static int TimerId(Job j)=>Id("timer:"+j.Id.ToString("N"));
+    internal static int TimerId(Job j)=>Id("timer:"+j.Id.ToString("N"));
     static int ProgrammeId(int channel,long start)=>Id(FormattableString.Invariant($"epg:{channel}:{start}"));
     static T[] Unique<T>(IEnumerable<T> values,Func<T,int> id)
     {
@@ -59,12 +59,12 @@ static class PvrApi
         var show=match is null?new Show(c.Name,request.Title,start,end,""):match with {Start=start,End=end};
         return s.Add(show,request.Before,request.After);
     }
-    static State Cancel(State s,int id)
+    internal static State Cancel(State s,int id,DateTimeOffset? now=null)
     {
-        var jobs=s.Jobs.Where(j=>j.Pending&&TimerId(j)==id).ToArray();
-        if(jobs.Length!=1||jobs[0].Repeat!=0||jobs[0].Status is "Starting" or "Recording")
-            throw new InvalidDataException("Only waiting one-off timers can be cancelled from Kodi");
-        return s with {Jobs=s.Jobs.Select(j=>j.Id==jobs[0].Id?j with {Status="Cancelled"}:j).ToList()};
+        var jobs=s.Jobs.Concat(s.Archive).DistinctBy(j=>j.Id).Where(j=>TimerId(j)==id).ToArray();
+        if(jobs.Length!=1||jobs[0].Repeat!=0)throw new InvalidDataException("Unknown or recurring timer");
+        if(!jobs[0].Pending)return s; // A repeated stop after completion is harmless.
+        return s with {Jobs=s.Jobs.Select(j=>j.Id==jobs[0].Id?j.RequestStop(now??DateTimeOffset.UtcNow):j).ToList()};
     }
     public static void Map(WebApplication app)
     {
@@ -79,6 +79,7 @@ static class PvrApi
         api.MapDelete("/timers/{id:int}",(Store s,int id)=>{s.Update(x=>Cancel(x,id));return Results.NoContent();});
         api.MapGet("/recordings/events",(HttpContext ctx,RecordingEvents events)=>events.Stream(ctx));
         api.MapGet("/recordings",(Store s)=>Results.Json(PvrCatalogue.List(s.Current),Contracts.Web.PvrRecordingArray));
+        api.MapDelete("/recordings/{id:guid}",(Store s,Guid id,string? revision)=>PvrCatalogue.Delete(s,id,revision));
         api.MapMethods("/recordings/{id:guid}/stream",["GET","HEAD"],(Store s,Guid id)=>PvrCatalogue.Play(s,id));
     }
 }

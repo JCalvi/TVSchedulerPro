@@ -299,9 +299,14 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         Graph consumer;
         try
         {
-            _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
             if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
-            store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
+            bool claimed=false;
+            store.Set(j.Id,x=>{
+                if(!x.Pending||x.End<=DateTimeOffset.UtcNow)return x;
+                claimed=true;return x with {Status="Starting",File=path,RetryAt=null};
+            });
+            if(!claimed){File.Delete(path);return;}
+            _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
             CaptureHistory.Write(j.Id,$"Starting {c.Name} {c.Frequency} kHz service {c.ProgramId} video {c.Video} audio {c.Audio}/{c.AudioType} mode {c.Mode} buffer {feed.Producer.BufferMiB} MiB {selection.Map} signal {feed.Producer.Signal}");
             object[] args=[feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path];
             if(selection.Map!=null)args=[..args,selection.Map];
@@ -344,7 +349,14 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 stalled?"No FileWriter progress for 60 seconds":
                 consumerExited?"Recording consumer exited unexpectedly":
                 !s.Consumer.Clean?"Recording consumer failed to close cleanly":"No usable output";
-            store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished"}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+            var stoppedEmpty=j.StopAt.HasValue&&!failed&&s.Consumer.Clean&&!ok;
+            store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished",Error="",RetryAt=null}:
+                stoppedEmpty?x with {Status="Cancelled",Error="",RetryAt=null}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+            if(stoppedEmpty)
+            {
+                CaptureHistory.Write(id,"Stopped before recording data arrived");
+                continue;
+            }
             CaptureHistory.Write(id,ok?"Closed "+j.File:reason+" "+j.File);
             var quality=s.Consumer.Metrics.Summary;
             bool analyse=ok && j.File.EndsWith(".ts",StringComparison.OrdinalIgnoreCase);

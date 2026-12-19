@@ -247,6 +247,14 @@ static class Tests
             detailed.Start.AddMinutes(5).ToUnixTimeSeconds(),detailed.End.ToUnixTimeSeconds(),0,0),[detailed],now).Jobs.Single();
         Check(pvrTimer.Show.Subtitle==detailed.Subtitle&&pvrTimer.Show.Description==detailed.Description&&
             pvrTimer.Show.Episode==detailed.Episode&&pvrTimer.Show.Start==detailed.Start.AddMinutes(5),"PVR Record now retains EPG metadata and requested window");
+        var pvrRunning=pvrTimer with {Status="Recording",File="active.ts"};
+        var pvrStopTime=pvrRunning.Start.AddMinutes(1);
+        var pvrStopped=PvrApi.Cancel(state with {Jobs=[pvrRunning]},PvrApi.TimerId(pvrRunning),pvrStopTime).Jobs.Single();
+        Check(pvrStopped.Pending&&pvrStopped.Status=="Recording"&&pvrStopped.End==pvrStopTime&&pvrStopped.Show.End==pvrRunning.Show.End,
+            "PVR stop requests finalization without cancelling the active capture or changing programme metadata");
+        var pvrFinished=state with {Jobs=[pvrStopped with {Status="Finished"}]};
+        Check(ReferenceEquals(pvrFinished,PvrApi.Cancel(pvrFinished,PvrApi.TimerId(pvrRunning),pvrStopTime)),
+            "PVR repeated stop after finalization is harmless");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try
         {
@@ -274,7 +282,14 @@ static class Tests
                 rows[0].Recording.Artwork==art&&rows[0].Recording.ChannelId==PvrApi.ChannelId(channel),
                 "PVR legacy discovery, NFO metadata, overlapping roots and active/locked exclusions");
             Check(PvrCatalogue.Scan(capture).Single().Id==rows[0].Id&&capture.Managed.Count==0,"PVR stable identity without retention ownership");
-            File.Delete(media);
+            using(var playing=File.Open(media,FileMode.Open,FileAccess.Read,FileShare.Read))
+            {
+                bool refused=false;
+                try{PvrCatalogue.DeleteEntry(capture,rows[0]);}catch(Exception e) when(e is IOException or InvalidDataException){refused=true;}
+                Check(refused&&File.Exists(media),"PVR cannot delete a playing recording");
+            }
+            var deletedLegacy=PvrCatalogue.DeleteEntry(capture,rows[0]);
+            Check(!File.Exists(media)&&deletedLegacy.Managed.Count==0,"PVR explicit legacy deletion without automatic retention ownership");
             Check(PvrCatalogue.Scan(capture).Length==0,"PVR removed recording disappears");
             var dated=Path.Combine(sub.FullName,"(2025-03-28 22-12) Hard Quiz.ts");
             File.WriteAllBytes(dated,[1,2,3]);
@@ -284,6 +299,10 @@ static class Tests
                 DateTimeOffset.FromUnixTimeSeconds(fallback.Start).LocalDateTime==new DateTime(2025,3,28,22,12,0),
                 "PVR dated filename fallback groups missing NFO by programme and keeps recording date");
             var snapshot=PvrCatalogue.Snapshot(capture,true);
+            File.AppendAllText(dated,"changed");
+            bool staleRefused=false;
+            try{PvrCatalogue.DeleteEntry(capture,snapshot.Single());}catch(Exception e) when(e is IOException or InvalidDataException){staleRefused=true;}
+            Check(staleRefused&&File.Exists(dated),"PVR refuses stale recording deletion");
             File.Delete(dated);
             Check(PvrCatalogue.Snapshot(capture).Length==1,"PVR catalogue stays cached until a change notification");
             PvrCatalogue.Invalidate();

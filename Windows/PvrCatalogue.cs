@@ -5,14 +5,14 @@ using System.Xml;
 using System.Xml.Linq;
 using System.Text.RegularExpressions;
 
-// A read-only view of capture folders. Discovery never adds files to Managed
+// A catalogue of capture folders. Discovery never adds files to Managed
 // (automatic retention/deletion remains restricted to TVSP-owned recordings).
 static class PvrCatalogue
 {
     static readonly StringComparer Names=StringComparer.OrdinalIgnoreCase;
     static readonly HashSet<string> Media=new([".ts",".tp",".mpg",".mpeg",".dvr-ms",".m2ts",".mkv",".mp4",".avi",".rec",".pva",".mpv",".mpa"],Names);
     static readonly HashSet<string> Images=new([".jpg",".jpeg",".png",".webp"],Names);
-    internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,PvrRecording Recording,Guid? OldId);
+    internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,DateTime Created,PvrRecording Recording,Guid? OldId);
     static readonly object Gate=new();
     static Entry[] cached=[];
     static string cacheKey="";
@@ -123,6 +123,8 @@ static class PvrCatalogue
                 jobs.TryGetValue(file.FullName,out var job);
                 var stamp=file.LastWriteTimeUtc;
                 var size=file.Length;
+                var created=file.CreationTimeUtc;
+                var revision=Revision(file);
                 var stem=Path.GetFileNameWithoutExtension(file.Name);
                 var nfoPath=Sidecar(s,file,"capture_epnfo.path.details",stem+".nfo");
                 var nfo=ReadXml(nfoPath,"episodedetails");
@@ -148,8 +150,8 @@ static class PvrCatalogue
                 var id=Identity(file.FullName);
                 var recording=new PvrRecording(id.ToString("D"),s.Channels.TryGetValue(channel,out var c)?PvrApi.ChannelId(c):0,
                     channel,title,plot,start.ToUnixTimeSeconds(),(int)Math.Clamp(seconds,0,int.MaxValue),
-                    episode,series.Replace('/','-').Replace('\\','-'),Number(nfo,"season"),Number(nfo,"episode"),Artwork(s,file,nfoPath,Value(nfo,"thumb")));
-                entries.Add(new(id,file.FullName,size,stamp,recording,job?.Id));
+                    episode,series.Replace('/','-').Replace('\\','-'),Number(nfo,"season"),Number(nfo,"episode"),Artwork(s,file,nfoPath,Value(nfo,"thumb")),revision);
+                entries.Add(new(id,file.FullName,size,stamp,created,recording,job?.Id));
             }
             catch(Exception e) when(Recoverable(e)){}
         }
@@ -168,6 +170,41 @@ static class PvrCatalogue
         }
     }
     internal static PvrRecording[] List(State s)=>Snapshot(s).Select(e=>e.Recording).ToArray();
+    static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"{file.FullName.ToUpperInvariant()}|{file.CreationTimeUtc.Ticks}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")));
+    internal static State DeleteEntry(State s,Entry entry)
+    {
+        var file=new FileInfo(entry.Path);
+        if(!Eligible(s,file,Roots(s))||file.Length!=entry.Size||file.LastWriteTimeUtc!=entry.Modified||
+            file.CreationTimeUtc!=entry.Created||Revision(file)!=entry.Recording.Revision)
+            throw new InvalidDataException("Recording changed or is in use. Refresh the recordings list.");
+        // Exclusive access against readers and writers; allow our own filesystem
+        // deletion. A playing or active capture cannot be removed.
+        using(var handle=file.Open(FileMode.Open,FileAccess.Read,FileShare.Delete))
+        {
+            file.Refresh();
+            if(!SafeFile(file)||handle.Length!=entry.Size||file.LastWriteTimeUtc!=entry.Modified||
+                file.CreationTimeUtc!=entry.Created||File.GetLastWriteTimeUtc(handle.SafeFileHandle)!=entry.Modified)
+                throw new InvalidDataException("Recording changed. Refresh the recordings list.");
+            file.Delete();
+        }
+        MetadataCleanup.Deleted(s,file.FullName);
+        return s with {Managed=s.Managed.Where(m=>!Names.Equals(m.File,file.FullName)).ToList()};
+    }
+    internal static IResult Delete(Store store,Guid id,string? revision)
+    {
+        var entry=Snapshot(store.Current).FirstOrDefault(e=>e.Id==id);
+        if(entry==null)return Results.NotFound();
+        if(string.IsNullOrEmpty(revision)||entry.Recording.Revision!=revision)return Results.StatusCode(409);
+        try
+        {
+            store.Update(s=>DeleteEntry(s,entry));
+            Invalidate();
+            store.SignalRecordingFilesChanged();
+            return Results.NoContent();
+        }
+        catch(Exception e) when(Recoverable(e)||e is InvalidDataException){return Results.StatusCode(409);}
+    }
     internal static IResult Play(Store store,Guid id)
     {
         var s=store.Current;

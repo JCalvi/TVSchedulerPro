@@ -36,6 +36,7 @@ sealed partial class Classic
         var xsl=Q("xsl")=="kb-buttons"?"kb-buttons":"kb-root";
         if(xsl=="kb-root") { xml="root"; xsl="kb-buttons"; }
         var doc=XElement.Load(Path.Combine(Root,"themes","calvi","xml",xml+".xml"));
+        if(xml=="root")foreach(var button in doc.Elements("button").Where(b=>(string?)b.Attribute("name")=="File Manager"))button.SetAttributeValue("name","Recordings");
         if(theme=="estuary"&&xml=="root")return EstuaryHome(doc);
         return KView(xsl,doc);
     }

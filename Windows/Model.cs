@@ -19,10 +19,14 @@ record Rule(string Channel, string Title, int Before, int After, bool Enabled=tr
     public bool Accept(State s,Show p)=> (!ExcludeRepeats||p.Flags?.Contains(0)!=true) &&
         (Channel=="*"||Channel==p.Channel) && Names().Any(n=>s.MatchesShow(n,p));
 }
-record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null)
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null,DateTimeOffset? StopAt=null)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
-    public DateTimeOffset End => Show.End.AddMinutes(After);
+    public DateTimeOffset End => StopAt??Show.End.AddMinutes(After);
+    // A manual stop keeps the job active until the recorder has closed its graph.
+    internal Job RequestStop(DateTimeOffset now)=>Status is "Starting" or "Recording"
+        ? this with {StopAt=StopAt??(now<Start?Start:now<End?now:End),RetryAt=null}
+        : Pending?this with {Status="Cancelled",RetryAt=null}:this;
     public bool Pending => Status is "Waiting" or "Recording" or "Starting" or "Conflict";
 }
 partial record State
@@ -109,6 +113,8 @@ class Store
     volatile State state;
     public State Current => state;
     internal event Action<State,State>? Changed;
+    internal event Action? RecordingFilesChanged;
+    internal void SignalRecordingFilesChanged()=>RecordingFilesChanged?.Invoke();
     public string DataDirectory=>Path.GetDirectoryName(path)!;
     public Store(string directory)
     {

@@ -1046,7 +1046,7 @@ async function verify(){
       const reader=events.body.getReader()
       const decoder=new TextDecoder()
       let pending=''
-      async function notification(){
+      async function notification(expected='recordings'){
         while(!pending.includes('\n')){
           const {value,done}=await reader.read()
           assert.equal(done,false)
@@ -1054,9 +1054,10 @@ async function verify(){
         }
         const split=pending.indexOf('\n'),line=pending.slice(0,split)
         pending=pending.slice(split+1)
-        assert.equal(line,'recordings')
+        assert.equal(line,expected)
       }
       await notification()
+      await notification('timers')
       fs.writeFileSync(prior,'older')
       fs.utimesSync(prior,1000000000,1000000000)
       fs.writeFileSync(path.join(selected,'A older.nfo'),'<episodedetails><title>Older</title><showtitle>Older</showtitle><studio>ABC TV</studio><runtime>60</runtime></episodedetails>')
@@ -1153,6 +1154,23 @@ async function verify(){
     assert.deepEqual(await names(),[path.basename(recent)])
     assert.ok(!fs.existsSync(prior) && fs.existsSync(recent))
     console.log('Legacy recording actions, desktop playback, snapshot checks and sort selector passed')
+    const kodiDelete=path.join(selected,'Kodi deletion test.ts')
+    fs.writeFileSync(kodiDelete,'disposable')
+    fs.utimesSync(kodiDelete,1000000000,1000000000)
+    let kodiRow
+    for(let n=0;n<80&&!kodiRow;n++){
+      const rows=await readJson('api/pvr/v1/recordings')
+      kodiRow=rows.find(x=>x.title==='Kodi deletion test')
+      if(!kodiRow)await wait(250)
+    }
+    assert.ok(kodiRow,'PVR catalogue did not discover disposable capture')
+    const deleteURL=base+'/api/pvr/v1/recordings/'+kodiRow.id+'?revision='
+    assert.equal((await fetch(deleteURL+'0'.repeat(64),{method:'DELETE',headers:{'X-TVSP':key}})).status,409)
+    assert.ok(fs.existsSync(kodiDelete))
+    assert.equal((await fetch(deleteURL+kodiRow.revision,{method:'DELETE',headers:{'X-TVSP':key}})).status,204)
+    assert.ok(!fs.existsSync(kodiDelete))
+    assert.ok(!(await readJson('api/pvr/v1/recordings')).some(x=>x.id===kodiRow.id))
+    console.log('Kodi recording deletion and stale revision rejection passed')
     await page.goto(sys+'19')
     assert.equal(await page.locator('[name=epg_theme]').count(),0)
     assert.doesNotMatch(await page.innerText('main'),/Default EPG Theme/)
