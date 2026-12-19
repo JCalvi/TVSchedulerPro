@@ -656,7 +656,7 @@ async function verify(){
       const picker=page.locator('.locationPicker')
       assert.equal(await picker.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)')
       assert.equal(await picker.getByRole('button',{name:'Update frequency list'}).count(),1)
-      assert.equal(await picker.getByRole('button',{name:'Scan frequency'}).count(),1)
+      assert.equal(await picker.locator('button').filter({hasText:'Scan frequency'}).count(),1)
       assert.match(await picker.innerText(),/ACMA .* Australian regions/)
       const australia=picker.locator('a.locationRow').filter({hasText:'Australia'})
       await capture('ChannelCountries')
