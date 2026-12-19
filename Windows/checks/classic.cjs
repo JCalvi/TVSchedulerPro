@@ -1332,7 +1332,8 @@ async function verify(){
       for(let n=0;n<i;n++)await page.keyboard.press('ArrowDown')
       await enter()
       assert.equal(new URL(page.url()).pathname,'/servlet/'+destination)
-      assert.ok(await page.locator('link[href*="/themes/calvi/"]').count(),destination)
+      // An event-driven recordings refresh can replace the document after Enter.
+      await page.locator('link[href*="/themes/calvi/"]').first().waitFor({state:'attached'})
       if(i===0){
         await page.keyboard.press('ArrowDown')
         await enter()
