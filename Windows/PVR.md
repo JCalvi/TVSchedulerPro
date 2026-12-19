@@ -14,6 +14,14 @@ The authenticated, loopback-only /api/pvr/v1 routes are implemented in PvrApi.cs
 
 A live view uses a temporary TS-Mux consumer on the existing multiplex producer. Only one viewer is supported initially. The live capture is limited to 4 GiB or two hours with a 5 GiB free-disk reserve; it requires the actual FileWriter position sidecar. Live sessions are reclaimed when a competing scheduled recording needs the tuner. Live playback and hardware preemption still require physical testing. Timeshifting is not implemented.
 
+## Recordings and Kodi TV Shows
+
+Kodi's TV → Recordings list is a read-only catalogue of completed media in TVSP's configured capture folders (including subfolders and recordings from v299). It uses schedule history, capture XML and episode NFO metadata when available, and falls back to the filename and file timestamps. Local NFO thumbnails are supported inside the capture or artwork folders. No separate Kodi capture path is required. Linked folders/files, active captures, files still being written and files modified in the last ten seconds are excluded. The add-on refreshes the list about every 30 seconds; unknown durations may be zero.
+
+Kodi Record schedules a normal TVSP capture using its configured path selection, filename patterns and XML/NFO options. Matching guide metadata is retained while the requested recording time is preserved. The temporary live RAM buffer is separate and does not appear in the catalogue.
+
+An existing Kodi TV Shows video source pointing to the same folder continues to work, with the same physical recordings and NFO files. PVR and library watched/resume state are separate. Discovery never grants TVSP retention/deletion ownership of older files, and deletion from Kodi PVR remains disabled.
+
 ## Source and licence
 
 The backend remains part of TVSP, retaining its existing source notices and rights. The independently written GPL-3.0-or-later Kodi client and its third-party SDK/JSON attribution are documented in the new client repository. No historical TVSP source or third-party code has been relicensed by this split.

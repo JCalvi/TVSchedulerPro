@@ -8,7 +8,7 @@ using System.Globalization;
 record PvrChannel(int Id,string Name,int Number,bool Radio);
 record PvrProgramme(int Id,int ChannelId,string Title,long Start,long End,string Description);
 record PvrTimer(int Id,int ChannelId,string Title,long Start,long End,int Before,int After,string Status,bool ReadOnly);
-record PvrRecording(string Id,int ChannelId,string Channel,string Title,string Description,long Start,int Duration);
+record PvrRecording(string Id,int ChannelId,string Channel,string Title,string Description,long Start,int Duration,string EpisodeTitle="",string Series="",int Season=-1,int Episode=-1,string Artwork="");
 record PvrTimerRequest(int ChannelId,string Title,long Start,long End,int Before,int After);
 static class PvrApi
 {
@@ -45,13 +45,19 @@ static class PvrApi
     static PvrTimer[] Timers(State s)=>Unique(s.Jobs.Where(j=>j.Pending&&s.Channels.ContainsKey(j.Show.Channel))
         .Select(j=>new PvrTimer(TimerId(j),ChannelId(s.Channels[j.Show.Channel]),j.Show.Title,
             j.Show.Start.ToUnixTimeSeconds(),j.Show.End.ToUnixTimeSeconds(),j.Before,j.After,j.Status,j.Repeat!=0)),t=>t.Id);
-    static State Add(State s,PvrTimerRequest request)
+    internal static State Add(State s,PvrTimerRequest request,IEnumerable<Show> guide,DateTimeOffset? now=null)
     {
         var c=ChannelFor(s,request.ChannelId);
         var start=DateTimeOffset.FromUnixTimeSeconds(request.Start);
         var end=DateTimeOffset.FromUnixTimeSeconds(request.End);
-        if(end<=DateTimeOffset.UtcNow || end-start>TimeSpan.FromDays(7))throw new InvalidDataException("Invalid recording window");
-        return s.Add(new Show(c.Name,request.Title,start,end,""),request.Before,request.After);
+        if(end<=(now??DateTimeOffset.UtcNow) || end-start>TimeSpan.FromDays(7))throw new InvalidDataException("Invalid recording window");
+        // Preserve the requested recording window, including Record now, while
+        // using the real guide entry to populate filenames and capture XML/NFO.
+        var matches=guide.Where(p=>p.Channel==c.Name && p.Start<=start && start<p.End).ToArray();
+        var match=matches.FirstOrDefault(p=>p.Title.Equals(request.Title,StringComparison.OrdinalIgnoreCase))
+            ??(matches.Length==1 && matches[0].Start==start?matches[0]:null);
+        var show=match is null?new Show(c.Name,request.Title,start,end,""):match with {Start=start,End=end};
+        return s.Add(show,request.Before,request.After);
     }
     static State Cancel(State s,int id)
     {
@@ -59,47 +65,6 @@ static class PvrApi
         if(jobs.Length!=1||jobs[0].Repeat!=0||jobs[0].Status is "Starting" or "Recording")
             throw new InvalidDataException("Only waiting one-off timers can be cancelled from Kodi");
         return s with {Jobs=s.Jobs.Select(j=>j.Id==jobs[0].Id?j with {Status="Cancelled"}:j).ToList()};
-    }
-    // Only completed, tracked recordings in configured capture folders may be
-    // read. IDs are opaque GUIDs, not user-supplied filesystem paths.
-    static FileInfo? RecordingFile(State s,Job j)
-    {
-        if(j.Status!="Finished"||string.IsNullOrEmpty(j.File)||!Path.IsPathFullyQualified(j.File))return null;
-        try
-        {
-            var f=new FileInfo(j.File);
-            var tracked=s.Managed.FirstOrDefault(m=>string.Equals(m.File,f.FullName,StringComparison.OrdinalIgnoreCase));
-            if(tracked==null||!f.Exists||f.Length!=tracked.Size||f.LastWriteTimeUtc!=tracked.Modified||
-                (f.Attributes&FileAttributes.ReparsePoint)!=0)return null;
-            var allowed=s.Paths.Append(s.Folder).Select(p=>Path.TrimEndingDirectorySeparator(Path.GetFullPath(p)))
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bool inside=false;
-            for(var d=f.Directory;d!=null;d=d.Parent)
-            {
-                if(!d.Exists||(d.Attributes&FileAttributes.ReparsePoint)!=0)return null;
-                inside|=allowed.Contains(Path.TrimEndingDirectorySeparator(d.FullName));
-            }
-            return inside?f:null;
-        }
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){return null;}
-    }
-    static IEnumerable<Job> RecordedJobs(State s)=>s.Jobs.Concat(s.Archive).DistinctBy(j=>j.Id);
-    static PvrRecording[] Recordings(State s)=>RecordedJobs(s).Where(j=>RecordingFile(s,j)!=null)
-        .Select(j=>new PvrRecording(j.Id.ToString("D"),s.Channels.TryGetValue(j.Show.Channel,out var c)?ChannelId(c):0,
-            j.Show.Channel,j.Show.Title,j.Show.Description,j.Start.ToUnixTimeSeconds(),
-            (int)Math.Clamp((j.End-j.Start).TotalSeconds,0,int.MaxValue))).ToArray();
-    static IResult Play(Store store,Guid id)
-    {
-        var s=store.Current;
-        var j=RecordedJobs(s).FirstOrDefault(x=>x.Id==id);
-        if(j==null||RecordingFile(s,j) is not FileInfo f)return Results.NotFound();
-        var stream=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.Read,65536,true);
-        try
-        {
-            if(stream.Length!=f.Length||RecordingFile(store.Current,j)==null){stream.Dispose();return Results.NotFound();}
-            return Results.File(stream,"application/octet-stream",enableRangeProcessing:true);
-        }
-        catch {stream.Dispose();throw;}
     }
     public static void Map(WebApplication app)
     {
@@ -110,9 +75,9 @@ static class PvrApi
         api.MapGet("/epg/{channel:int}",(Store s,Listings g,int channel,long start,long end)=>
             Results.Json(Guide(s.Current,g.Shows,channel,start,end),Contracts.Web.PvrProgrammeArray));
         api.MapGet("/timers",(Store s)=>Results.Json(Timers(s.Current),Contracts.Web.PvrTimerArray));
-        api.MapPost("/timers",(Store s,PvrTimerRequest request)=>{s.Update(x=>Add(x,request));return Results.NoContent();});
+        api.MapPost("/timers",(Store s,Listings g,PvrTimerRequest request)=>{s.Update(x=>Add(x,request,g.Shows));return Results.NoContent();});
         api.MapDelete("/timers/{id:int}",(Store s,int id)=>{s.Update(x=>Cancel(x,id));return Results.NoContent();});
-        api.MapGet("/recordings",(Store s)=>Results.Json(Recordings(s.Current),Contracts.Web.PvrRecordingArray));
-        api.MapMethods("/recordings/{id:guid}/stream",["GET","HEAD"],(Store s,Guid id)=>Play(s,id));
+        api.MapGet("/recordings",(Store s)=>Results.Json(PvrCatalogue.List(s.Current),Contracts.Web.PvrRecordingArray));
+        api.MapMethods("/recordings/{id:guid}/stream",["GET","HEAD"],(Store s,Guid id)=>PvrCatalogue.Play(s,id));
     }
 }

@@ -242,6 +242,42 @@ static class Tests
         var pvrGuide=PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.ToUnixTimeSeconds(),now.AddHours(2).ToUnixTimeSeconds());
         Check(pvrGuide.Single().Title=="News" && pvrGuide.Single().Start==guide.Single().Start.ToUnixTimeSeconds(),"PVR UTC EPG");
         Check(PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.AddHours(3).ToUnixTimeSeconds(),now.AddHours(4).ToUnixTimeSeconds()).Length==0,"PVR EPG time range");
+        var detailed=guide.Single() with {Subtitle="Episode subtitle",Description="Full plot",Episode="1.2"};
+        var timer=PvrApi.Add(state,new(PvrApi.ChannelId(channel),detailed.Title,
+            detailed.Start.AddMinutes(5).ToUnixTimeSeconds(),detailed.End.ToUnixTimeSeconds(),0,0),[detailed],now).Jobs.Single();
+        Check(timer.Show.Subtitle==detailed.Subtitle&&timer.Show.Description==detailed.Description&&
+            timer.Show.Episode==detailed.Episode&&timer.Show.Start==detailed.Start.AddMinutes(5),"PVR Record now retains EPG metadata and requested window");
+        var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
+        try
+        {
+            var sub=Directory.CreateDirectory(Path.Combine(catalogueRoot.FullName,"sub"));
+            var media=Path.Combine(sub.FullName,"Legacy.ts");
+            var pending=Path.Combine(sub.FullName,"Active.ts");
+            var locked=Path.Combine(sub.FullName,"Locked.ts");
+            var art=Path.Combine(sub.FullName,"Legacy.jpg");
+            foreach(var path in new[]{media,pending,locked,art})
+            {
+                File.WriteAllBytes(path,[1,2,3]);
+                File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddMinutes(-5));
+            }
+            File.WriteAllText(Path.ChangeExtension(media,".nfo"),new XElement("episodedetails",
+                new XElement("title","Legacy programme"),new XElement("showtitle","TV Recordings"),
+                new XElement("tagline","The episode"),new XElement("runtime",60),
+                new XElement("studio","ABC"),new XElement("plot","The plot"),
+                new XElement("thumb",art)).ToString());
+            var capture=state with {Folder=catalogueRoot.FullName,Jobs=[new(Guid.NewGuid(),detailed,0,0,Status:"Recording",File:pending)]};
+            capture=capture.SetOptions(("capture.path",catalogueRoot.FullName+";"+sub.FullName),("capture_epnfo.path.details","same"));
+            using var writer=File.Open(locked,FileMode.Open,FileAccess.Write,FileShare.ReadWrite);
+            var rows=PvrCatalogue.Scan(capture);
+            Check(rows.Length==1&&rows[0].Recording.Title=="Legacy programme"&&rows[0].Recording.Series=="Legacy programme"&&
+                rows[0].Recording.EpisodeTitle=="The episode"&&rows[0].Recording.Duration==3600&&
+                rows[0].Recording.Artwork==art&&rows[0].Recording.ChannelId==PvrApi.ChannelId(channel),
+                "PVR legacy discovery, NFO metadata, overlapping roots and active/locked exclusions");
+            Check(PvrCatalogue.Scan(capture).Single().Id==rows[0].Id&&capture.Managed.Count==0,"PVR stable identity without retention ownership");
+            File.Delete(media);
+            Check(PvrCatalogue.Scan(capture).Length==0,"PVR removed recording disappears");
+        }
+        finally {catalogueRoot.Delete(true);}
         var wakeState=state with {Jobs=[new(Guid.NewGuid(),guide.Single(),2,10)]};
         var imminent= wakeState.Jobs.Single() with {Before=50};
         var dueJobs=state with {Jobs=[imminent,imminent with {Id=Guid.NewGuid()}]};

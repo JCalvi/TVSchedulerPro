@@ -105,4 +105,4 @@ TV Scheduler Pro comes without warranty, including any implied warranty of merch
 
 ## Kodi PVR integration
 
-The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. The Windows installer includes the authenticated PVR server API and experimental shared-tuner live streaming. Install the Kodi add-on separately. See [PVR setup and testing](Windows/PVR.md).
+The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. The Windows installer includes the authenticated PVR server API and experimental shared-tuner live streaming. Install the Kodi add-on separately. Kodi TV → Recordings discovers existing and new completed captures in the configured capture folders, including legacy files, and uses their episode NFO metadata and local artwork. Kodi Record creates a regular TVSP recording using those same paths. See [PVR setup and testing](Windows/PVR.md).
