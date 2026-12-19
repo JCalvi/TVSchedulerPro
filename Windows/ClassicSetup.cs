@@ -111,12 +111,11 @@ sealed partial class Classic
                 if(state.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)throw new InvalidDataException("Task unavailable.");
                 _=TaskQueue.Start(store,Q("task"),file.FullName);
             });
-            return Change(destination,()=>store.Update(s=>{
+            return Change(destination,()=>{
                 if(Busy(file)||!Valid())throw new InvalidDataException("Recording changed. No file deleted.");
-                file.Delete();
-                MetadataCleanup.Deleted(s,file.FullName);
-                return s with {Managed=s.Managed.Where(x=>!x.File.Equals(file.FullName,StringComparison.OrdinalIgnoreCase)).ToList()};
-            }));
+                var revision=PvrCatalogue.Revision(file);
+                PvrCatalogue.DeleteFile(store,file.FullName,revision);
+            });
         }
         var dir=Q("path",Q("dir"));
         if(dir=="" && roots.Length==1 && !Flag("locations") && Directory.Exists(roots[0]))dir=roots[0];

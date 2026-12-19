@@ -44,7 +44,7 @@ static class PvrApi
     }
     static PvrTimer[] Timers(State s)=>Unique(s.Jobs.Where(j=>j.Pending&&s.Channels.ContainsKey(j.Show.Channel))
         .Select(j=>new PvrTimer(TimerId(j),ChannelId(s.Channels[j.Show.Channel]),j.Show.Title,
-            j.Show.Start.ToUnixTimeSeconds(),j.Show.End.ToUnixTimeSeconds(),j.Before,j.After,j.Status,j.Repeat!=0)),t=>t.Id);
+            j.Show.Start.ToUnixTimeSeconds(),(j.PlannedEnd?.AddMinutes(-j.After)??j.Show.End).ToUnixTimeSeconds(),j.Before,j.After,j.Status,j.Repeat!=0)),t=>t.Id);
     internal static State Add(State s,PvrTimerRequest request,IEnumerable<Show> guide,DateTimeOffset? now=null)
     {
         var c=ChannelFor(s,request.ChannelId);
@@ -57,14 +57,45 @@ static class PvrApi
         var match=matches.FirstOrDefault(p=>p.Title.Equals(request.Title,StringComparison.OrdinalIgnoreCase))
             ??(matches.Length==1 && matches[0].Start==start?matches[0]:null);
         var show=match is null?new Show(c.Name,request.Title,start,end,""):match with {Start=start,End=end};
+        // Instant start markers can differ by seconds between repeated Kodi
+        // requests. One overlapping occurrence of a matched programme suffices.
+        var clock=now??DateTimeOffset.UtcNow;
+        if(s.Jobs.Any(j=>j.Pending&&j.Show.Channel==c.Name&&
+            j.Show.Title.Equals(show.Title,StringComparison.OrdinalIgnoreCase)&&j.Start<end&&j.End>start&&
+            (match!=null||start<=clock.AddSeconds(3)&&j.Start<=clock.AddSeconds(3))))
+            return s;
         return s.Add(show,request.Before,request.After);
     }
     internal static State Cancel(State s,int id,DateTimeOffset? now=null)
     {
         var jobs=s.Jobs.Concat(s.Archive).DistinctBy(j=>j.Id).Where(j=>TimerId(j)==id).ToArray();
-        if(jobs.Length!=1||jobs[0].Repeat!=0)throw new InvalidDataException("Unknown or recurring timer");
-        if(!jobs[0].Pending)return s; // A repeated stop after completion is harmless.
-        return s with {Jobs=s.Jobs.Select(j=>j.Id==jobs[0].Id?j.RequestStop(now??DateTimeOffset.UtcNow):j).ToList()};
+        if(jobs.Length==0)return s; // Already removed elsewhere.
+        if(jobs.Length!=1)throw new InvalidDataException("Ambiguous timer");
+        return s.CancelOccurrence(jobs[0].Id,now??DateTimeOffset.UtcNow);
+    }
+    internal static State Edit(State s,int id,PvrTimerRequest request,DateTimeOffset? now=null)
+    {
+        var clock=now??DateTimeOffset.UtcNow;
+        var j=s.Jobs.SingleOrDefault(x=>TimerId(x)==id);
+        if(j==null||!j.Pending)throw new InvalidDataException("Timer is no longer editable");
+        var c=ChannelFor(s,request.ChannelId);
+        var start=DateTimeOffset.FromUnixTimeSeconds(request.Start);
+        var end=DateTimeOffset.FromUnixTimeSeconds(request.End);
+        if(string.IsNullOrWhiteSpace(request.Title)||end<=start||request.Before is <0 or >720||request.After is <0 or >720||
+            end.AddMinutes(request.After)<=clock||end-start>TimeSpan.FromDays(7))
+            throw new InvalidDataException("Invalid recording window");
+        var running=j.Status is "Starting" or "Recording";
+        if(j.StopAt.HasValue)throw new InvalidDataException("Recording is stopping");
+        if(running&&(c.Name!=j.Show.Channel||start.ToUnixTimeSeconds()!=j.Show.Start.ToUnixTimeSeconds()||request.Before!=j.Before||
+            request.Title!=j.Show.Title))throw new InvalidDataException("Only the end of an active recording can be changed");
+        if(j.Repeat!=0&&!running)throw new InvalidDataException("Edit recurring schedules in TVSP");
+        if(s.Jobs.Any(x=>x.Id!=j.Id&&x.Pending&&x.Show.Channel==c.Name&&x.Show.Start==start))
+            throw new InvalidDataException("Duplicate timer");
+        var show=c.Name==j.Show.Channel&&request.Title==j.Show.Title?j.Show with {Start=start,End=end}:
+            new Show(c.Name,request.Title,start,end,"");
+        var edited=running?j with {PlannedEnd=end.AddMinutes(request.After),After=request.After}:
+            j with {Show=show,Before=request.Before,After=request.After,PlannedEnd=null};
+        return s with {Jobs=s.Jobs.Select(x=>x.Id==j.Id?edited:x).ToList()};
     }
     public static void Map(WebApplication app)
     {
@@ -76,6 +107,7 @@ static class PvrApi
             Results.Json(Guide(s.Current,g.Shows,channel,start,end),Contracts.Web.PvrProgrammeArray));
         api.MapGet("/timers",(Store s)=>Results.Json(Timers(s.Current),Contracts.Web.PvrTimerArray));
         api.MapPost("/timers",(Store s,Listings g,PvrTimerRequest request)=>{s.Update(x=>Add(x,request,g.Shows));return Results.NoContent();});
+        api.MapPut("/timers/{id:int}",(Store s,int id,PvrTimerRequest request)=>{s.Update(x=>Edit(x,id,request));return Results.NoContent();});
         api.MapDelete("/timers/{id:int}",(Store s,int id)=>{s.Update(x=>Cancel(x,id));return Results.NoContent();});
         api.MapGet("/recordings/events",(HttpContext ctx,RecordingEvents events)=>events.Stream(ctx));
         api.MapGet("/recordings",(Store s)=>Results.Json(PvrCatalogue.List(s.Current),Contracts.Web.PvrRecordingArray));

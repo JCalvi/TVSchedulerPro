@@ -77,6 +77,47 @@ async function verify(){
     assert.equal((await fetch(base+'/api/pvr/v1/recordings/00000000-0000-0000-0000-000000000000/stream',{headers:{'X-TVSP':key}})).status,404)
     assert.equal((await fetch(base+'/api/pvr/v1/recordings/events')).status,401)
     console.log('Published authenticated PVR channels, EPG, timers and recordings routes passed')
+    // Exercise a persistent web subscription against Kodi's timer operations.
+    const syncAbort=new AbortController()
+    const syncTimeout=setTimeout(()=>syncAbort.abort(),15000)
+    try {
+      const headers={'X-TVSP':key,'Content-Type':'application/json'}
+      const url=base+'/api/pvr/v1/timers'
+      const web=await fetch(base+'/servlet/ScheduleDataRes?action=watch&version=initial',{headers,signal:syncAbort.signal})
+      assert.equal(web.status,200)
+      assert.match(web.headers.get('content-type'),/text\/event-stream/)
+      const reader=web.body.getReader(),decoder=new TextDecoder()
+      let pending=''
+      const event=async()=>{
+        while(!pending.includes('\n\n')){
+          const {value,done}=await reader.read()
+          assert.equal(done,false)
+          pending+=decoder.decode(value,{stream:true})
+        }
+        const n=pending.indexOf('\n\n'), message=pending.slice(0,n)
+        pending=pending.slice(n+2)
+        assert.match(message,/^data: [a-f0-9]+:\d+$/)
+        return message
+      }
+      let old=await event()
+      const timer={channelId:abc.id,title:'TVSP sync test',start:pvrStart+3600,end:pvrStart+5400,before:0,after:0}
+      assert.equal((await fetch(url,{method:'POST',headers,body:JSON.stringify(timer)})).status,204)
+      let changed=await event();assert.notEqual(changed,old)
+      const id=(await readJson('api/pvr/v1/timers')).find(x=>x.title===timer.title).id
+      const updated={...timer,end:timer.end+300}
+      assert.equal((await fetch(url+'/'+id,{method:'PUT',headers,body:JSON.stringify(updated)})).status,204)
+      old=changed;changed=await event();assert.notEqual(changed,old)
+      assert.equal((await readJson('api/pvr/v1/timers')).find(x=>x.id===id).end,updated.end)
+      assert.equal((await fetch(url+'/'+id,{method:'DELETE',headers})).status,204)
+      old=changed;changed=await event();assert.notEqual(changed,old)
+      assert.deepEqual(await readJson('api/pvr/v1/timers'),[])
+      const job=(await readJson('state')).jobs.find(x=>x.show.title===timer.title)
+      const removed=await fetch(base+'/servlet/ScheduleDataRes?action=04&id='+job.id,{method:'POST',headers,redirect:'manual'})
+      assert.equal(removed.status,302)
+      assert.equal((await fetch(url+'/'+id,{method:'DELETE',headers})).status,204)
+      assert.deepEqual((await readJson('state')).jobs,[])
+      console.log('Kodi add/edit/delete pushed to the TVSP web event stream; repeated deletion passed')
+    }finally{clearTimeout(syncTimeout);syncAbort.abort()}
     browser=await chromium.launch({channel:'msedge',headless:true})
     const hmac=(secret,value)=>require('node:crypto').createHmac('sha256',secret).update(value).digest()
     for(const dest of ['kb','main']){

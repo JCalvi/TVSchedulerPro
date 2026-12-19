@@ -170,37 +170,43 @@ static class PvrCatalogue
         }
     }
     internal static PvrRecording[] List(State s)=>Snapshot(s).Select(e=>e.Recording).ToArray();
-    static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+    internal static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         $"{file.FullName.ToUpperInvariant()}|{file.CreationTimeUtc.Ticks}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")));
-    internal static State DeleteEntry(State s,Entry entry)
+    internal static State DeleteEntry(State s,Entry entry)=>DeleteFile(s,entry.Path,entry.Recording.Revision);
+    // All explicit deletion surfaces use the same path, revision and sharing checks.
+    // Recent closed files may be removed by the desktop UI; Kodi discovery retains
+    // its settling delay. A revision is checked again while holding a file handle.
+    internal static State DeleteFile(State s,string path,string revision)
     {
-        var file=new FileInfo(entry.Path);
-        if(!Eligible(s,file,Roots(s))||file.Length!=entry.Size||file.LastWriteTimeUtc!=entry.Modified||
-            file.CreationTimeUtc!=entry.Created||Revision(file)!=entry.Recording.Revision)
+        var file=new FileInfo(path);
+        if(!Roots(s).Any(r=>Under(file.FullName,r))||!SafeFile(file)||!Media.Contains(file.Extension)||
+            Active(s,file.FullName)||Revision(file)!=revision)
             throw new InvalidDataException("Recording changed or is in use. Refresh the recordings list.");
-        // Exclusive access against readers and writers; allow our own filesystem
-        // deletion. A playing or active capture cannot be removed.
         using(var handle=file.Open(FileMode.Open,FileAccess.Read,FileShare.Delete))
         {
             file.Refresh();
-            if(!SafeFile(file)||handle.Length!=entry.Size||file.LastWriteTimeUtc!=entry.Modified||
-                file.CreationTimeUtc!=entry.Created||File.GetLastWriteTimeUtc(handle.SafeFileHandle)!=entry.Modified)
+            if(!SafeFile(file)||Revision(file)!=revision||File.GetLastWriteTimeUtc(handle.SafeFileHandle)!=file.LastWriteTimeUtc||
+                handle.Length!=file.Length)
                 throw new InvalidDataException("Recording changed. Refresh the recordings list.");
             file.Delete();
         }
         MetadataCleanup.Deleted(s,file.FullName);
         return s with {Managed=s.Managed.Where(m=>!Names.Equals(m.File,file.FullName)).ToList()};
     }
+    internal static void DeleteFile(Store store,string path,string revision)
+    {
+        store.Update(s=>DeleteFile(s,path,revision));
+        Invalidate();
+        store.SignalRecordingFilesChanged();
+    }
     internal static IResult Delete(Store store,Guid id,string? revision)
     {
         var entry=Snapshot(store.Current).FirstOrDefault(e=>e.Id==id);
-        if(entry==null)return Results.NotFound();
+        if(entry==null)return Results.NoContent(); // Already removed; opaque ID cannot address another file.
         if(string.IsNullOrEmpty(revision)||entry.Recording.Revision!=revision)return Results.StatusCode(409);
         try
         {
-            store.Update(s=>DeleteEntry(s,entry));
-            Invalidate();
-            store.SignalRecordingFilesChanged();
+            DeleteFile(store,entry.Path,revision!);
             return Results.NoContent();
         }
         catch(Exception e) when(Recoverable(e)||e is InvalidDataException){return Results.StatusCode(409);}

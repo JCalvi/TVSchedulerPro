@@ -29,26 +29,23 @@ sealed partial class Classic
             bool remove=Action=="deleteFolder";
             if(!post)return ConfirmKey($"Delete {entries.Length} tracked recordings in {folder}"+(remove?" and remove the empty folder?":"?"),
                 back,KFiles+"?action="+Action+"&dir="+U(folder)+"&stamp="+stamp);
-            store.Update(s=>{
-                var current=FolderEntries(s,folder);
-                if(FolderStamp(current)!=Q("stamp")||s.Jobs.Any(j=>Running(j)&&Path.GetDirectoryName(j.File)==folder))
-                    throw new InvalidDataException("Folder changed or busy.");
-                if(remove&&!Subfolder(s,folder))throw new InvalidDataException("Choose a recording subfolder.");
-                var files=current.Select(f=>new FileInfo(f.File)).ToArray();
-                for(int i=0;i<files.Length;i++)
-                    if(!files[i].Exists||files[i].LinkTarget!=null||files[i].Length!=current[i].Size||files[i].LastWriteTimeUtc!=current[i].Modified)
-                        throw new InvalidDataException("A recording changed. Reload the folder.");
-                var allowed=current.Select(f=>f.File).Concat(current.SelectMany(f=>MetadataCleanup.Candidates(s,f.File).Select(x=>x.Path)));
-                if(remove&&Directory.EnumerateFileSystemEntries(folder).Except(allowed,StringComparer.OrdinalIgnoreCase).Any())
-                    throw new InvalidDataException("Folder contains other files or subfolders.");
-                foreach(var file in files)
-                {
-                    file.Delete();
-                    MetadataCleanup.Deleted(s,file.FullName);
-                }
-                if(remove)Directory.Delete(folder,false);
-                return s with {Managed=s.Managed.Except(current).ToList()};
-            });
+            // Validate the whole selection first; each successful deletion
+            // commits and notifies even if a later file becomes busy.
+            var state=S;
+            var current=FolderEntries(state,folder);
+            if(FolderStamp(current)!=Q("stamp")||state.Jobs.Any(j=>Running(j)&&Path.GetDirectoryName(j.File)==folder))
+                throw new InvalidDataException("Folder changed or busy.");
+            if(!Subfolder(state,folder)&&remove)throw new InvalidDataException("Choose a recording subfolder.");
+            var files=current.Select(x=>new FileInfo(x.File)).ToArray();
+            for(int n=0;n<files.Length;n++)
+                if(!files[n].Exists||files[n].LinkTarget!=null||files[n].Length!=current[n].Size||files[n].LastWriteTimeUtc!=current[n].Modified)
+                    throw new InvalidDataException("A recording changed. Reload the folder.");
+            var allowed=current.Select(x=>x.File).Concat(current.SelectMany(x=>MetadataCleanup.Candidates(state,x.File).Select(y=>y.Path)));
+            if(remove&&Directory.EnumerateFileSystemEntries(folder).Except(allowed,StringComparer.OrdinalIgnoreCase).Any())
+                throw new InvalidDataException("Folder contains other files or subfolders.");
+            var revisions=files.Select(PvrCatalogue.Revision).ToArray();
+            for(int n=0;n<files.Length;n++)PvrCatalogue.DeleteFile(store,files[n].FullName,revisions[n]);
+            if(remove)Directory.Delete(folder,false);
             return Go(KFiles);
         }
         var choices=new List<(string,string)>{("Back",KFiles),($"Empty {entries.Length} tracked recordings",KFiles+"?action=empty&dir="+U(folder))};

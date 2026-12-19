@@ -248,7 +248,7 @@ app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
 }));
 static string RuleJson(Rule r)=>Contracts.Text(r);
 app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
-app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Set(id,j=>j.RequestStop(DateTimeOffset.UtcNow)));
+app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Update(s=>s.CancelOccurrence(id,DateTimeOffset.UtcNow)));
 PvrApi.Map(app);
 Console.WriteLine($"Open http://localhost:{listener.LocalPort} using the key in {tokenFile}");
 #if NATIVE_PREVIEW

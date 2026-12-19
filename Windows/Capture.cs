@@ -351,7 +351,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 !s.Consumer.Clean?"Recording consumer failed to close cleanly":"No usable output";
             var stoppedEmpty=j.StopAt.HasValue&&!failed&&s.Consumer.Clean&&!ok;
             store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished",Error="",RetryAt=null}:
-                stoppedEmpty?x with {Status="Cancelled",Error="",RetryAt=null}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+                stoppedEmpty?x with {Status=x.Repeat is >=1 and <=4?"Skipped":"Cancelled",Error="",RetryAt=null}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
             if(stoppedEmpty)
             {
                 CaptureHistory.Write(id,"Stopped before recording data arrived");
@@ -372,7 +372,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             var state=store.Current;
             if(ok)
             {
-                try { Classic.RememberEpisode(store.DataDirectory,j.Show); }
+                try { if(j.End>=j.Show.End)Classic.RememberEpisode(store.DataDirectory,j.Show); }
                 catch(Exception ex){log.LogWarning(ex,"Could not save recording to repeat history");}
                 try { state.SaveDetails(j,log); }
                 catch(Exception ex){log.LogWarning(ex,"Could not save recording metadata");}

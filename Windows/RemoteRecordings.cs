@@ -51,13 +51,7 @@ sealed partial class Classic
                 if(entry==null || RemoteFile(state,entry,roots,masks) is not FileInfo file)return Results.NotFound();
                 if(Action=="delete")
                 {
-                    return Change(RemoteRoute,()=>store.Update(s=>{
-                        if(!s.Managed.Contains(entry) || RemoteFile(s,entry,RemoteRoots(s),RecordingMasks(s)) is not FileInfo current)
-                            throw new InvalidDataException("Recording changed.");
-                        current.Delete();
-                        MetadataCleanup.Deleted(s,current.FullName);
-                        return s with {Managed=s.Managed.Where(x=>!x.File.Equals(current.FullName,StringComparison.OrdinalIgnoreCase)).ToList()};
-                    }));
+                    return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,PvrCatalogue.Revision(file)));
                 }
 
                 var mime=file.Extension.ToLowerInvariant() switch {

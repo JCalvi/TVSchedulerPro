@@ -27,6 +27,10 @@ gh attestation verify .\TVSchedulerPro-win-x64.zip --repo JCalvi/TVSchedulerPro 
 
 Check that the reported source commit matches the tag for the version you intended to install. Verify the manual ZIP before extracting it. Releases through v1.0.202 predate these attestations. [SHA-256 verification](CODE_SIGNING.md#verify-a-download) is also available.
 
+## Kodi and TVSP synchronisation
+
+The [Kodi PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) and TVSP use the same recording engine. Create, edit, extend, cancel or stop one-off timers from either interface. Individual recurring occurrences can be cancelled or stopped in Kodi while TVSP manages the series rules. Completed recordings can be deleted from Kodi or TVSP, with active and open files protected. Changes are pushed over persistent connections to Kodi and the TVSP schedule and recording lists; no periodic list polling. An interrupted connection reconnects and catches up. See [PVR setup](Windows/PVR.md).
+
 ## Features
 
 - Schedule television recordings manually or directly from the electronic programme guide (EPG).

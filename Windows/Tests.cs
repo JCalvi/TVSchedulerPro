@@ -255,6 +255,26 @@ static class Tests
         var pvrFinished=state with {Jobs=[pvrStopped with {Status="Finished"}]};
         Check(ReferenceEquals(pvrFinished,PvrApi.Cancel(pvrFinished,PvrApi.TimerId(pvrRunning),pvrStopTime)),
             "PVR repeated stop after finalization is harmless");
+        var pvrDup=PvrApi.Add(state with {Jobs=[pvrTimer]},new(PvrApi.ChannelId(channel),detailed.Title,
+            detailed.Start.AddMinutes(6).ToUnixTimeSeconds(),detailed.End.ToUnixTimeSeconds(),0,0),[detailed],now);
+        Check(pvrDup.Jobs.Count==1,"PVR overlapping instant requests for one programme are deduplicated");
+        var pvrEdited=PvrApi.Edit(state with {Jobs=[pvrTimer]},PvrApi.TimerId(pvrTimer),
+            new(PvrApi.ChannelId(channel),pvrTimer.Show.Title,pvrTimer.Show.Start.ToUnixTimeSeconds(),pvrTimer.Show.End.AddMinutes(5).ToUnixTimeSeconds(),0,3),now).Jobs.Single();
+        Check(pvrEdited.Id==pvrTimer.Id&&pvrEdited.After==3&&pvrEdited.Show.End==pvrTimer.Show.End.AddMinutes(5),"PVR timer edits preserve identity");
+        var pvrActiveEdited=PvrApi.Edit(state with {Jobs=[pvrRunning]},PvrApi.TimerId(pvrRunning),
+            new(PvrApi.ChannelId(channel),pvrRunning.Show.Title,pvrRunning.Show.Start.ToUnixTimeSeconds(),pvrRunning.Show.End.AddMinutes(5).ToUnixTimeSeconds(),0,0),now).Jobs.Single();
+        Check(pvrActiveEdited.Show.End==pvrRunning.Show.End&&pvrActiveEdited.End==pvrRunning.Show.End.AddMinutes(5),
+            "PVR active extension preserves original programme and updates capture deadline");
+        var pvrRecurring=pvrTimer with {Repeat=1};
+        var pvrSkipped=PvrApi.Cancel(state with {Jobs=[pvrRecurring]},PvrApi.TimerId(pvrRecurring),now);
+        Check(pvrSkipped.Jobs.Single().Status=="Skipped"&&pvrSkipped.Advance(now).Jobs.Any(x=>x.Pending&&x.Repeat==1),"PVR skip preserves recurring schedule");
+        var pvrAuto=pvrTimer with {Repeat=5,Show=detailed};
+        var pvrRemoved=(state with {Jobs=[pvrAuto]}).DeleteSchedule(pvrAuto.Id,now);
+        Check(pvrRemoved.Jobs.Count==0&&pvrRemoved.Suppressed.Any(x=>x.Channel==detailed.Channel&&x.Start==detailed.Start),
+            "Deleted Auto-Add occurrence remains suppressed after removal");
+        var pvrRescan=(pvrRemoved with {Rules=[new(detailed.Channel,detailed.Title,0,0)]}).ApplyRules([detailed],now);
+        Check(pvrRescan.Jobs.Count==0,"Cancelled Auto-Add occurrence is not recreated by a rescan");
+        Check(ReferenceEquals(pvrRemoved,PvrApi.Cancel(pvrRemoved,PvrApi.TimerId(pvrAuto),now)),"Repeated delete of removed timer is harmless");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try
         {

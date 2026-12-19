@@ -49,7 +49,7 @@ partial record State
         Write("capture_epnfo.path.details",stem+".nfo",new XElement("episodedetails",
             new XElement("title",p.Title),new XElement("showtitle",p.Title),new XElement("tagline",p.Subtitle),
             new XElement("season",0),new XElement("displayepisode",epoch),new XElement("id",epoch),
-            new XElement("runtime",j.StopAt.HasValue?Math.Max(0,(int)Math.Round((j.End-j.Start).TotalMinutes)):minutes),new XElement("studio",p.Channel),new XElement("premiered",aired),
+            new XElement("runtime",(j.StopAt.HasValue||j.PlannedEnd.HasValue)?Math.Max(0,(int)Math.Round((j.End-j.Start).TotalMinutes)):minutes),new XElement("studio",p.Channel),new XElement("premiered",aired),
             new XElement("aired",aired),new XElement("plot",plot),genres.Select(g=>new XElement("genre",g)),
             new XElement("mpaa",p.Rating),directors.Select(d=>new XElement("director",d)),
             image==""?null:new XElement("thumb",image),

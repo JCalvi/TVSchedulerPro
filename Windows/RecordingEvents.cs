@@ -11,6 +11,8 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
     int rebuildNeeded,pendingFlags;
     const int Recordings=1,Timers=2;
     long recordingVersion,timerVersion;
+    readonly string generation=Guid.NewGuid().ToString("N");
+    internal string Version(bool timers){lock(gate)return generation+":"+(timers?timerVersion:recordingVersion);}
     void Queue(int flags,bool rebuild=false)
     {
         Interlocked.Or(ref pendingFlags,flags);
@@ -103,6 +105,32 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             foreach(var watcher in watchers)watcher.Dispose();
             watchers.Clear();
         }
+    }
+    internal async Task WebStream(HttpContext ctx,bool timers,string previous)
+    {
+        ctx.Response.ContentType="text/event-stream";
+        ctx.Response.Headers.CacheControl="no-store";
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted,lifetime.ApplicationStopping);
+        var stop=linked.Token;
+        try
+        {
+            await ctx.Response.StartAsync(stop);
+            await ctx.Response.Body.FlushAsync(stop);
+            while(!stop.IsCancellationRequested)
+            {
+                Task next;string version;
+                lock(gate){next=pulse.Task;version=generation+":"+(timers?timerVersion:recordingVersion);}
+                if(version!=previous)
+                {
+                    await ctx.Response.WriteAsync("data: "+version+"\n\n",stop);
+                    await ctx.Response.Body.FlushAsync(stop);
+                    previous=version;
+                }
+                await next.WaitAsync(stop);
+            }
+        }
+        catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+        catch(IOException){}
     }
     internal async Task Stream(HttpContext ctx)
     {

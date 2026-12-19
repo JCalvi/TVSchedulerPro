@@ -132,9 +132,7 @@ sealed partial class Classic
                 return Buttons("Recording changed. Refresh the recordings list.",KFiles,("Back",KFiles));
             var target=KFiles+"?action=01&file="+U(chosen.Path)+"&revision="+chosen.Recording.Revision;
             if(!post)return ConfirmKey("Delete "+Path.GetFileName(chosen.Path)+"?",KFiles,target);
-            store.Update(s=>PvrCatalogue.DeleteEntry(s,chosen));
-            PvrCatalogue.Invalidate();
-            store.SignalRecordingFilesChanged();
+            PvrCatalogue.DeleteFile(store,chosen.Path,chosen.Recording.Revision);
             return Go(KFiles);
         }
         var folders=files.Where(f=>managed.Contains(f.Path)).Select(f=>Path.GetDirectoryName(f.Path)!).Distinct().Order()
@@ -157,9 +155,9 @@ sealed partial class Classic
             if(Action is "delete" or "extend" or "stop" or "skip")
             {
                 if(!post) return ConfirmKey(Action+" "+job.Show.Title+"?",detail,KSchedule+"?action="+Action+"&id="+job.Id);
-                if(Action=="delete") store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id||Running(j)).ToList()});
-                else store.Set(job.Id,j=>!j.Pending?j:Action=="extend"?j with {After=j.After+S.Int("schedule.extend",5)}:
-                    Action=="stop"?j.RequestStop(DateTimeOffset.UtcNow):Running(j)?j:j with {Status="Skipped"});
+                if(Action=="delete") store.Update(s=>s.DeleteSchedule(job.Id,DateTimeOffset.UtcNow));
+                else if(Action=="extend")store.Set(job.Id,j=>j.Extend(S.Int("schedule.extend",5)));
+                else store.Update(s=>s.CancelOccurrence(job.Id,DateTimeOffset.UtcNow,Action=="skip"));
                 return Go(KSchedule);
             }
             var list=new List<(string,string)>{("Back",KSchedule)};
@@ -173,7 +171,7 @@ sealed partial class Classic
         }
         var past=N("filter")==1;
         var now=DateTimeOffset.Now;
-        var jobs=S.Jobs.Where(j=>(j.End<now)==past).OrderBy(j=>j.Start).ToList();
+        var jobs=S.Jobs.Where(j=>(!j.Pending)==past).OrderBy(j=>j.Start).ToList();
         int start=Offset(jobs.Count);
         return Html(KView("kb-schedules",new XElement("schedules",A("start",start),A("show",PageSize),A("total",jobs.Count),
             A("end",Math.Min(start+PageSize,jobs.Count)),A("filter",past?1:0),jobs.Skip(start).Take(PageSize).Select(j=>

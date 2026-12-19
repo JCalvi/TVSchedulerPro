@@ -176,7 +176,36 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         ("/servlet/ApplyTransformRes" or KGuide or KSearch or KSchedule,"")=>true,
         _=>false
     };
-    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S,remoteWeb?webLevel:null),"text/html; charset=utf-8");
+    string? listWatch;
+    IResult Html(string content)
+    {
+        var html=keyboard?content:Decorate(content,S,remoteWeb?webLevel:null);
+        if(listWatch!=null)
+        {
+            var script="<script>const tvspWatchUrl="+Contracts.Text(listWatch)+";"+ListWatchScript+"</script>";
+            html=html.Replace("</body>",script+"</body>",StringComparison.OrdinalIgnoreCase);
+        }
+        return Results.Content(html,"text/html; charset=utf-8");
+    }
+    const string ListWatchScript="""
+        (() => {
+          // EventSource reconnects only when its persistent connection is lost.
+          // No timer requests, background scans or refresh polling.
+          const stream=new EventSource(tvspWatchUrl);
+          let changed=false;
+          const refresh=()=>{
+            if(!changed||document.hidden||document.activeElement?.matches('input,textarea,select,[contenteditable]'))return;
+            changed=false;
+            stream.close();
+            location.reload();
+          };
+          stream.onmessage=()=>{changed=true;refresh();};
+          document.addEventListener('visibilitychange',refresh);
+          document.addEventListener('focusout',()=>queueMicrotask(refresh));
+          window.addEventListener('pagehide',()=>stream.close(),{once:true});
+        })();
+        """;
+
     static IResult Go(string url)=>Results.Redirect(url);
     static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
     public async Task<IResult> Render(HttpContext ctx)
@@ -195,6 +224,23 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 var form=await req.ReadFormAsync();
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
                 upload=form.Files.GetFile("file");
+            }
+            bool timerList=req.Path.Value is Sch or KSchedule;
+            bool recordingList=req.Path.Value is KFiles or RemoteRoute or "/servlet/FileManagementDataRes";
+            if(!post&&(timerList||recordingList))
+            {
+                var events=ctx.RequestServices.GetRequiredService<RecordingEvents>();
+                bool allowed=timerList?webLevel.Schedules!='-':webLevel.Recordings!='-';
+                // Local keyboard/desktop and remote recording/schedule access
+                // have already passed the route-level middleware permissions.
+                if(Action=="watch")
+                {
+                    if(!allowed)return Results.StatusCode(403);
+                    await events.WebStream(ctx,timerList,Q("version"));
+                    return Results.Empty;
+                }
+                if(allowed&&Action==""&&Q("id")=="")
+                    listWatch=req.Path.Value+"?action=watch&version="+U(events.Version(timerList));
             }
             if(remoteWeb && req.Path.Value=="/settings.html" && webLevel.Settings=='R')
                 return Html(SettingsSummary());

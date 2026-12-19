@@ -19,10 +19,12 @@ record Rule(string Channel, string Title, int Before, int After, bool Enabled=tr
     public bool Accept(State s,Show p)=> (!ExcludeRepeats||p.Flags?.Contains(0)!=true) &&
         (Channel=="*"||Channel==p.Channel) && Names().Any(n=>s.MatchesShow(n,p));
 }
-record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null,DateTimeOffset? StopAt=null)
+record SuppressedOccurrence(string Channel,DateTimeOffset Start,DateTimeOffset End);
+record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null,DateTimeOffset? StopAt=null,DateTimeOffset? PlannedEnd=null)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
-    public DateTimeOffset End => StopAt??Show.End.AddMinutes(After);
+    public DateTimeOffset End => StopAt??PlannedEnd??Show.End.AddMinutes(After);
+    internal Job Extend(int minutes)=>Pending&&!StopAt.HasValue?this with {After=Math.Clamp(After+minutes,0,720),PlannedEnd=PlannedEnd?.AddMinutes(Math.Clamp(After+minutes,0,720)-After)}:this;
     // A manual stop keeps the job active until the recorder has closed its graph.
     internal Job RequestStop(DateTimeOffset now)=>Status is "Starting" or "Recording"
         ? this with {StopAt=StopAt??(now<Start?Start:now<End?now:End),RetryAt=null}
@@ -35,6 +37,7 @@ partial record State
     public Dictionary<string,string> Mapping {get; init;} = new();
     public List<Job> Jobs {get; init;} = [];
     public List<Job> Archive {get;init;}=[];
+    public List<SuppressedOccurrence> Suppressed {get;init;}=[];
     public List<string> Watch {get;init;}=[];
     public List<string> Ignored {get;init;}=[];
     public List<string> Matches {get;init;}=[];
@@ -49,9 +52,28 @@ partial record State
         if (!Channels.ContainsKey(show.Channel) || string.IsNullOrWhiteSpace(show.Title) ||
             show.End <= show.Start || before is < 0 or > 720 || after is < 0 or > 720)
             throw new InvalidDataException("Check channel, title, times and padding.");
-        if (Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start && j.Status != "Cancelled"))
+        if (Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start && j.Status is not ("Cancelled" or "Skipped")))
             return this;
-        return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)] };
+        return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)], Suppressed=Suppressed.Where(x=>x.Channel!=show.Channel||x.Start!=show.Start).ToList() };
+    }
+    // Cancelling an individual occurrence must not remove the recurring rule.
+    internal State CancelOccurrence(Guid id,DateTimeOffset now,bool skip=false)
+    {
+        var j=Jobs.Find(x=>x.Id==id);
+        if(j==null||!j.Pending)return this;
+        var next=j.Status is "Starting" or "Recording"?j.RequestStop(now):
+            j with {Status=skip||j.Repeat is >=1 and <=4?"Skipped":"Cancelled",RetryAt=null};
+        var suppressed=Suppressed.Where(x=>x.End>now&&!(x.Channel==j.Show.Channel&&x.Start==j.Show.Start)).ToList();
+        if(j.Show.End>now)suppressed.Add(new(j.Show.Channel,j.Show.Start,j.Show.End));
+        return this with {Jobs=Jobs.Select(x=>x.Id==id?next:x).ToList(),Suppressed=suppressed};
+    }
+    internal State DeleteSchedule(Guid id,DateTimeOffset now)
+    {
+        var j=Jobs.Find(x=>x.Id==id);
+        if(j==null)return this;
+        if(j.Status is "Starting" or "Recording")return this;
+        var next=j.Pending?CancelOccurrence(id,now):this;
+        return next with {Jobs=next.Jobs.Where(x=>x.Id!=id).ToList()};
     }
     public List<Show> ScanConflicts {get;init;}=[];
     public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now, ScanReport? report=null)
@@ -66,6 +88,8 @@ partial record State
         foreach(var show in candidates)
         {
             if(!rule.Accept(this,show)||!handled.Add((show.Channel,show.Start))) continue;
+            if(state.Suppressed.Any(x=>x.Channel==show.Channel&&x.Start==show.Start&&x.End>now))
+            {if(report!=null)report.Cancelled++;continue;}
             if(IsIgnored(show)) { if(report!=null) report.Ignored++; continue; }
             var existing=state.Jobs.Find(j => (j.Show.Channel==show.Channel && j.Show.Start==show.Start) ||
                 rule.CheckType!=0 && SameProgramme(rule.CheckType==2?j.Show with {Channel=show.Channel}:j.Show,show));
