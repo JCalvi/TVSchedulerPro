@@ -11,17 +11,21 @@ sealed class Graph : IAsyncDisposable
     public bool Exited => process.HasExited;
     public bool Clean {get;private set;}
     public Guid? RecordingId;
+    public readonly CaptureMetrics Metrics=new();
+    public int BufferMiB {get;private set;}=50;
+    public long LastProgress=Environment.TickCount64;
     public volatile string Failure="";
     public volatile string BufferStatus="";
     public string Signal {get;private set;} = "";
     Graph(Process p) => process=p;
 
-    static Process Launch(string name, params object[] args)
+    static Process Launch(string name,object[] args,int bufferMiB=50)
     {
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"win",name+".exe")) {
             WorkingDirectory=AppContext.BaseDirectory, UseShellExecute=false,
             RedirectStandardInput=name=="StreamProducer" && args.Length==4 && args[3] is "-live",
             CreateNoWindow=true, RedirectStandardOutput=true };
+        if(name=="StreamProducer")info.Environment["TVSP_RING_MIB"]=bufferMiB.ToString(System.Globalization.CultureInfo.InvariantCulture);
         foreach(var arg in args) info.ArgumentList.Add(arg.ToString()!);
         return Process.Start(info) ?? throw new IOException("Cannot start "+name);
     }
@@ -45,7 +49,9 @@ sealed class Graph : IAsyncDisposable
         if(!await ready.Task.WaitAsync(ct))throw new IOException("Producer failed signal validation");
     }
     public static Task<Graph> Start(string name,CancellationToken ct,params object[] args)=>StartCore(name,ct,false,args);
-    public static Task<Graph> StartLiveProducer(CancellationToken ct,params object[] args)=>StartCore("StreamProducer",ct,true,[..args,"-live"]);
+    public static Task<Graph> Producer(State config,CancellationToken ct,bool live,params object[] args)=>
+        StartCore("StreamProducer",ct,live,live ? [..args,"-live"] : args,config.BufferMiB);
+    public static Task<Graph> Consumer(Guid id,CancellationToken ct,object[] args)=>StartCore("StreamConsumer",ct,false,args,50,id);
     // One outstanding request under Recorder.access. Discard the graph on any timeout.
     volatile TaskCompletionSource<bool>? reply;
     public bool CanRetune=>process.StartInfo.RedirectStandardInput&&!Exited&&ready.Task.IsCompletedSuccessfully&&ready.Task.Result;
@@ -61,9 +67,9 @@ sealed class Graph : IAsyncDisposable
         if(!await ack.Task.WaitAsync(ct))throw new IOException("Retune rejected");
         Retuned=true;
     }
-    static async Task<Graph> StartCore(string name,CancellationToken ct,bool early,params object[] args)
+    static async Task<Graph> StartCore(string name,CancellationToken ct,bool early,object[] args,int bufferMiB=50,Guid? recordingId=null)
     {
-        var g=new Graph(Launch(name,args));
+        var g=new Graph(Launch(name,args,bufferMiB)){RecordingId=recordingId,BufferMiB=bufferMiB};
         string stage="before graph build",detail="";
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -72,6 +78,7 @@ sealed class Graph : IAsyncDisposable
             while(await g.process.StandardOutput.ReadLineAsync(timeout.Token) is string line)
             {
                 line=line.Trim();
+                g.Observe(line);
                 if(line=="GRAPH_BUILT")stage="during graph run";
                 if(line.StartsWith("LOG:")||line.StartsWith("ERROR:")||line.StartsWith("WARNING:"))
                     detail=(detail+" "+line).Trim();
@@ -95,6 +102,16 @@ sealed class Graph : IAsyncDisposable
         }
         catch { await g.DisposeAsync(); throw; }
     }
+    void Observe(string line)
+    {
+        if(line=="WRITER_PROGRESS")Interlocked.Exchange(ref LastProgress,Environment.TickCount64);
+        if(RecordingId is not Guid id)return;
+        if(line.StartsWith("DISK:") || line.StartsWith("BUFFER:") || line.StartsWith("WARNING:") || line.StartsWith("SIGNAL_DATA:") || line.StartsWith("ERROR:"))
+        {
+            Metrics.Observe(line);
+            CaptureHistory.Write(id,line);
+        }
+    }
     Task drain=Task.CompletedTask;
     async Task Drain()
     {
@@ -107,7 +124,7 @@ sealed class Graph : IAsyncDisposable
                 BufferStatus=line[(line.IndexOf(':')+1)..].Trim();
             if(line=="RETUNE_OK"||line=="RETUNE_FAILED")reply?.TrySetResult(line=="RETUNE_OK");
             if(line.Trim()=="GRAPH_RUNNING")ready.TrySetResult(true);
-            if(RecordingId is Guid id && (line.StartsWith("SIGNAL_DATA:")||line.StartsWith("WARNING:")||line.StartsWith("BUFFER:")||line.StartsWith("ERROR:"))) CaptureHistory.Write(id,line);
+            Observe(line);
             if(line.StartsWith("SIGNAL_DATA:")) Signal=line[12..].Trim();
             else if(line.StartsWith("WARNING:")) Console.Error.WriteLine(line);
         }
@@ -146,25 +163,25 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     record Feed(string Tuner,Graph Producer);
     record Session(Feed Feed,Graph Consumer,int Mode)
     {
-        long last=-1,changed=Environment.TickCount64,checkedAt;
-        bool progressSeen;
+        readonly ProgressWatch watch=new(Environment.TickCount64);
         public bool Stalled(string path)
         {
-            // FileWriter reserves disk space in chunks. Its .info sidecar
-            // contains the actual byte offset, independent of the file size.
+            if(Mode==1)return false; // DVR-MS uses a different writer.
             long now=Environment.TickCount64;
-            if(now-checkedAt<5000)return false;
-            checkedAt=now;
+            if(!watch.Due(now))return false;
+            long? position=null;
             try
             {
-                if(!File.Exists(path+".info"))return progressSeen && now-changed>=60000;
-                progressSeen=true;
-                using var stream=File.Open(path+".info",FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-                long position=stream.Length>=8?new BinaryReader(stream).ReadInt64():0;
-                if(position!=last){last=position;changed=now;}
-                return now-changed>=60000;
+                // Support older filters too. Preallocated length alone is not progress.
+                if(File.Exists(path+".info"))
+                {
+                    using var stream=File.Open(path+".info",FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                    if(stream.Length>=8)position=new BinaryReader(stream).ReadInt64();
+                }
+                else if(File.Exists(path))position=new FileInfo(path).Length;
             }
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { return progressSeen && now-changed>=60000; }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException) {}
+            return watch.Stalled(now,Interlocked.Read(ref Consumer.LastProgress),position);
         }
     }
     readonly Dictionary<(int,int),Feed> feeds=new();
@@ -183,7 +200,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                     jobs.TryGetValue(x.Key,out var j)?j.Show.Channel+" · "+j.Show.Title+
                     (x.Value.Consumer.BufferStatus is {Length:>0} buffer?" · "+buffer:""):x.Key.ToString()).ToArray();
                 return new ProducerInfo(feed.Producer.Id,feed.Tuner,pair.Key.Item1,pair.Key.Item2,
-                    feed.Producer.Exited?"Stopped":"Running",titles);
+                    feed.Producer.Exited?"Stopped":$"Running · {feed.Producer.BufferMiB} MiB",titles);
             }).ToArray();
         }
         finally { access.Release(); }
@@ -264,7 +281,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 store.Set(j.Id,x=>x.Pending ? x with {Status="Conflict"} : x);
                 return;
             }
-            var producer=await Graph.Start("StreamProducer",ct,c.Frequency,c.Bandwidth,tuner);
+            var producer=await Graph.Producer(config,ct,false,c.Frequency,c.Bandwidth,tuner);
             feeds[c.Mux]=feed=new(tuner,producer);
         }
         await feed.Producer.WaitReady(ct);
@@ -285,10 +302,10 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
             if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
             store.Set(j.Id,x=>x.Pending ? x with {Status="Starting",File=path,RetryAt=null} : x);
-            CaptureHistory.Write(j.Id,$"Starting {c.Name} {c.Frequency} kHz service {c.ProgramId} video {c.Video} audio {c.Audio}/{c.AudioType} mode {c.Mode} {selection.Map} signal {feed.Producer.Signal}");
+            CaptureHistory.Write(j.Id,$"Starting {c.Name} {c.Frequency} kHz service {c.ProgramId} video {c.Video} audio {c.Audio}/{c.AudioType} mode {c.Mode} buffer {feed.Producer.BufferMiB} MiB {selection.Map} signal {feed.Producer.Signal}");
             object[] args=[feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path];
             if(selection.Map!=null)args=[..args,selection.Map];
-            consumer=await Graph.Start("StreamConsumer",ct,args);
+            consumer=await Graph.Consumer(j.Id,ct,args);
         }
         catch
         {
@@ -302,7 +319,6 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             { log.LogWarning(e,"Could not release empty capture file"); }
             throw;
         }
-        consumer.RecordingId=j.Id;
         active.Add(j.Id,new(feed,consumer,c.Mode));
         CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
         _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"),path,feed.Tuner,c.Mode);
@@ -330,14 +346,16 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 !s.Consumer.Clean?"Recording consumer failed to close cleanly":"No usable output";
             store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished"}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
             CaptureHistory.Write(id,ok?"Closed "+j.File:reason+" "+j.File);
+            var quality=s.Consumer.Metrics.Summary;
+            bool analyse=ok && j.File.EndsWith(".ts",StringComparison.OrdinalIgnoreCase);
+            CaptureHistory.Write(id,"Quality: "+quality+(analyse?" · TS analysis pending":" · TS not analysed"));
             if(!ok && j.Pending)
             {
                 Mail.Notify(store.Current,"onwarning",reason);
                 _=TaskQueue.Start(store,store.Current.Get("tasks.nodataerrortask"),j.File,s.Feed.Tuner,s.Mode);
                 continue;
             }
-            if(ok && j.File.EndsWith(".ts",StringComparison.OrdinalIgnoreCase))
-                _=TransportCheck.Analyse(j,ct);
+            if(analyse)_=TransportCheck.Analyse(j,ct,quality);
             if(j.Status!="Recording") continue;
             var state=store.Current;
             if(ok)

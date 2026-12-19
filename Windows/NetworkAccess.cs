@@ -189,9 +189,10 @@ sealed partial class Classic
                   {download}
                   <div class="pad netRow"><label for="webRules">Web access</label>
                     <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
-                    <small><strong>Schedules / Recordings / Settings</strong> · W = write and read, R = read, <code>-</code> = blocked. Recordings also accepts L for listing only. R includes play and download.</small>
-                    <small>Use WWR or W,W,R to manage schedules and recordings with a read-only Settings summary. Only WWW can administer Settings, change permissions or run tasks.</small>
-                    <small>Enter one IPv4 address, CIDR subnet or wildcard range per line, e.g. 192.168.0.0/16 = RRR. The most specific match wins. Unmatched clients are blocked. Use --- to exclude a device. Use WWW only for trusted administrators.</small></div>
+                    <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+                      <small><strong>Schedules / Recordings / Settings</strong><br>W = write · R = read · L = list · - = blocked</small>
+                      <button type="button" id="webRulesHelp" aria-label="Web access help" aria-haspopup="dialog" style="border:0;background:transparent;padding:4px;flex:none" onclick="document.getElementById('webRulesGuide').showModal()"><img src="/images/help.png" alt="" width="24" height="24"></button>
+                    </div></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}
@@ -201,6 +202,18 @@ sealed partial class Classic
                 <p>Stop TV Scheduler Pro Windows. Edit %ProgramData%\TV Scheduler Pro Windows\listener.json or replace it with listener.json.bak. To return to local access on port 8420, rename listener.json. Start the service again.</p>
               </details>
             </form>
+            <dialog id="webRulesGuide" aria-labelledby="webRulesTitle" style="max-width:min(32rem,85vw);border:1px solid #8996a8;border-radius:12px;padding:1.25rem;background:Canvas;color:CanvasText">
+              <h2 id="webRulesTitle">Web access</h2>
+              <p>Enter one IPv4 address, CIDR subnet or wildcard range per line. The most specific match wins. Unmatched devices are blocked.</p>
+              <p><strong>Schedules / Recordings / Settings</strong></p>
+              <p>W includes read and write. R allows viewing, including playing and downloading recordings. L lists recordings only. A hyphen blocks a section.</p>
+              <p><code>192.168.0.0/16 = RRR</code> — Read only<br>
+              <code>192.168.1.* = WWW</code> — Administrator<br>
+              <code>192.168.1.50 = WWR</code> — Manage schedules and recordings, view a Settings summary<br>
+              <code>192.168.1.51 = ---</code> — Block this device</p>
+              <p>WWR and W,W,R are equivalent. Only WWW can change Settings, manage permissions or run administrative tasks. Grant it only to trusted devices. The access key is still required.</p>
+              <form method="dialog"><button type="submit" autofocus>Close</button></form>
+            </dialog>
             <script>
               const toggleLan=document.getElementById('lan'),lanGroup=document.getElementById('lanFields');
               const showLanFields=()=>(lanGroup.hidden=lanGroup.disabled=!toggleLan.checked);

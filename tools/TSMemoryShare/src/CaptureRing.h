@@ -19,9 +19,9 @@ namespace CaptureRing {
         const LONG64 end=start+length;
         const int pos=int(start%shareDataSize);
         const int first=length<shareDataSize-pos?length:shareDataSize-pos;
-        InterlockedExchange64(&ring->reservedEnd,end);
-        memcpy(ring->data+pos,bytes,first);
-        if(length>first)memcpy(ring->data,bytes+first,length-first);
+        InterlockedExchange64(ring->reservation(),end);
+        memcpy(ring->data()+pos,bytes,first);
+        if(length>first)memcpy(ring->data(),bytes+first,length-first);
         InterlockedExchange64(&ring->published,((end/shareDataSize)<<32)|(end%shareDataSize));
         return true;
     }
@@ -36,17 +36,17 @@ namespace CaptureRing {
         if(available<=shareDataSize){
             const int pos=int(cursor%shareDataSize);
             const int first=block<shareDataSize-pos?block:shareDataSize-pos;
-            memcpy(dest,ring->data+pos,first);
-            if(first<block)memcpy(dest+first,ring->data,block-first);
+            memcpy(dest,ring->data()+pos,first);
+            if(first<block)memcpy(dest+first,ring->data(),block-first);
             // Do not deliver a sample overwritten during either part of the copy.
-            if(snapshot(&ring->reservedEnd)-cursor<=shareDataSize){
+            if(snapshot(ring->reservation())-cursor<=shareDataSize){
                 cursor+=block;
                 return copied;
             }
         }
         // Keep the oldest intact packets with 1/8 ring headroom. Preserve the
         // reader's TS packet phase even though capacity is not divisible by 188.
-        LONG64 skip=snapshot(&ring->reservedEnd)-cursor-shareDataSize*7/8;
+        LONG64 skip=snapshot(ring->reservation())-cursor-LONG64(shareDataSize)*7/8;
         if(skip<=0)return invalid;
         cursor+=((skip+187)/188)*188;
         return overrun;

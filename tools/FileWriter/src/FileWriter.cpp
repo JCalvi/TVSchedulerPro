@@ -495,6 +495,7 @@ HRESULT CDump::OpenFile()
         return CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,NULL,CREATE_ALWAYS,flags,NULL);
     };
     currentPosition=currentFileLength=0;
+    nextProgress=nextWarning=worstWrite=slowWrites=0;
     writeResult=S_OK;
     m_hFile=create(m_pFileName);
     if(m_hFile==INVALID_HANDLE_VALUE)return CaptureIO::error("open recording",GetLastError());
@@ -516,6 +517,7 @@ HRESULT CDump::CloseFile()
 {
     CAutoLock lock(&m_Lock);
     if(m_hFile==INVALID_HANDLE_VALUE)return writeResult;
+    const auto closing=GetTickCount64();
     auto keepFirst=[&](HRESULT hr){if(SUCCEEDED(writeResult))writeResult=hr;};
     if(chunkReserve==1 && (currentFileLength || FAILED(writeResult)))
         keepFirst(CaptureIO::resize(m_hFile,currentPosition,"final truncation"));
@@ -533,6 +535,9 @@ HRESULT CDump::CloseFile()
         // Preserve the last confirmed offset for diagnosis on failed captures.
         if(SUCCEEDED(writeResult))DeleteFileW((std::wstring(m_pFileName)+L".info").c_str());
     }
+    char stats[180];
+    sprintf_s(stats,"DISK:peak=%llu slow=%llu close=%llu bytes=%lld\r\n",worstWrite,slowWrites,GetTickCount64()-closing,currentPosition);
+    captureMessage(stats);
     return writeResult;
 }
 
@@ -544,6 +549,7 @@ HRESULT CDump::Write(PBYTE pbData,LONG length)
     if(!length)return S_OK;
     if(!pbData || length<0)return writeResult=E_INVALIDARG;
 
+    const auto started=GetTickCount64();
     const LONGLONG end=currentPosition+length;
     if(end>currentFileLength){
         const LONGLONG next=currentFileLength+(growBy>0?growBy:100000000);
@@ -562,11 +568,23 @@ HRESULT CDump::Write(PBYTE pbData,LONG length)
         currentFileLength=target;
     }
     writeResult=CaptureIO::write(m_hFile,pbData,length,currentPosition,"write recording");
-    if(SUCCEEDED(writeResult) && m_hInfoFile!=INVALID_HANDLE_VALUE){
-        writeResult=CaptureIO::seek(m_hInfoFile,0,"seek progress");
-        LONGLONG offset=0;
-        if(SUCCEEDED(writeResult))writeResult=CaptureIO::write(m_hInfoFile,
-            reinterpret_cast<const BYTE*>(&currentPosition),sizeof(currentPosition),offset,"publish progress");
+    if(SUCCEEDED(writeResult) && m_hInfoFile!=INVALID_HANDLE_VALUE)
+        writeResult=CaptureIO::progress(m_hInfoFile,currentPosition);
+    const auto now=GetTickCount64(),elapsed=now-started;
+    if(elapsed>worstWrite)worstWrite=elapsed;
+    if(elapsed>=250){
+        ++slowWrites;
+        if(now>=nextWarning){
+            char line[128];
+            sprintf_s(line,"WARNING:Disk sample took %llu ms at %lld bytes\r\n",elapsed,currentPosition);
+            captureMessage(line);
+            nextWarning=now+30000;
+        }
+    }
+    // Independent watchdog for configurations that disable the progress file.
+    if(SUCCEEDED(writeResult) && now>=nextProgress){
+        captureMessage("WRITER_PROGRESS\r\n");
+        nextProgress=now+5000;
     }
     return writeResult;
 }

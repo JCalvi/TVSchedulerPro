@@ -70,6 +70,8 @@ Stop the old TV Scheduler Pro service before installation to free port 8420. For
 
 Back up your application folder, ProgramData and recordings before upgrading. Install outside recording hours. The installer supports upgrades of an existing Windows edition; settings and recordings are retained.
 
+Set the per-tuner RAM buffer under **Settings → General Options → Capture Settings** (50 MiB by default). Check **Schedules → Schedule Log** for [recording quality and disk timings](Windows/README.md#recording-diagnostics). The **?** beside Web access explains permissions and subnet examples.
+
 Use **Settings → Settings Backup** to export or restore selected settings groups. Existing TV Scheduler Pro settings and recordings can also be migrated; review imported tasks, capture paths and schedules before enabling automatic recording.
 
 For manual ZIP upgrades, migration, advanced configuration and rollback, see the [Windows installation and configuration guide](Windows/README.md).

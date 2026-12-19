@@ -368,6 +368,11 @@ STDMETHODIMP CTSMemSourceFilter::Stop()
     // Never join the streaming thread while holding its copy lock.
     HRESULT hr=CSource::Stop();
     CAutoLock lock(&m_Lock);
+    if(isOpen()){
+        char report[96];
+        sprintf_s(report,"BUFFER:Final peak %d%%\r\n",peak);
+        captureMessage(report);
+    }
     closeSharedMemory();
     m_fileCurrentPos=-1;
     return hr;

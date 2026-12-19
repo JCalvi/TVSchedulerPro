@@ -161,7 +161,13 @@ Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checke
 
 ## Recording diagnostics
 
-Running Producers shows buffer usage for each recording. The percentage is the unread part of the 50 MiB tuner buffer for that reader. The capture log includes 30-second peaks, early warnings at 75%, and the number of packets skipped if a reader falls behind. A recovered overrun can leave a gap in the recording. Other recordings sharing the tuner keep their own read positions.
+**Settings → General Options → Capture Settings → Tuner buffer (MiB)** sets the RAM allocated for each new tuner producer. The default is 50 MiB. Enter 16–256 MiB. An active producer keeps its size until it closes. Recordings, live TV and broadcast guide readers using that producer share the same allocation. Four separate producers at 96 MiB use 384 MiB for these buffers. FileWriter registry options such as `growBy` and `fileBuffering` affect disk writes separately.
+
+Running Producers shows the buffer size and usage for each recording. The percentage is the unread part of that buffer for the reader. The capture log includes 30-second peaks, early warnings at 75%, and the number of packets skipped if a reader falls behind. A recovered overrun can leave a gap in the recording. Other recordings sharing the tuner keep their own read positions.
+
+**Schedules → Schedule Log → Recording quality** shows input overruns, skipped input packets, peak buffer use, peak sample write time, slow write count and close time. Writes of 250 ms or more count as slow. The measured time includes any allocation and progress update. Warnings are limited to one every 30 seconds. After a TS recording finishes, reopen the log when analysis completes for the total TS errors and continuity errors. Input skips cover the whole multiplex. They are separate from continuity errors in the recorded programme.
+
+The tuner watchdog uses elapsed time to avoid false failures on clock changes. FileWriter publishes the confirmed eight-byte `.info` offset after each successful sample when progress files are enabled. A separate five-second progress signal lets the recorder detect 60 seconds without successful writes even when no sidecar appears. DVR-MS uses a different writer. The existing capture retry policy applies.
 
 Disk errors identify the failed operation and Windows error number. The writer retries short writes, updates progress only after confirmed writes, and checks final truncation and flushing before success. A failed capture can leave its last progress file for diagnosis. A stopped tuner and a recording reader receiving no new data are reported separately. Use the schedule log to inspect failures and retry history. Update the recorder and both native filters together.
 

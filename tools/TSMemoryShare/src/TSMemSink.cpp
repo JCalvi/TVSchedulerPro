@@ -174,7 +174,7 @@ CTSMemSinkFilter::CTSMemSinkFilter(LPUNKNOWN pUnk, HRESULT *phr) :
         return;
     }
 
-	GetLocalTime(&lastData);
+	InterlockedExchange64(&lastData,GetTickCount64());
 }
 
 // Destructor
@@ -300,7 +300,6 @@ STDMETHODIMP CTSMemSinkFilter::Run(REFERENCE_TIME tStart)
 			return ERROR_INVALID_NAME;
 		}
 
-		LogString("Creating shared memory name:(%s) size:(%d)\r\n", convertedShareName, shareDataSize);
 
 		int createResult = createSharedMemory(convertedShareName);
 
@@ -316,7 +315,8 @@ STDMETHODIMP CTSMemSinkFilter::Run(REFERENCE_TIME tStart)
 		LogString("Shared memory already open\r\n");
 	}
 
-	LogString("Filter Running\r\n");
+	InterlockedExchange64(&lastData,GetTickCount64());
+    LogString("Filter Running\r\n");
 
     return CBaseFilter::Run(tStart);
 }
@@ -405,44 +405,10 @@ STDMETHODIMP CTSMemSinkFilter::set_ShareName(LPCOLESTR pszShareName)
 
 STDMETHODIMP CTSMemSinkFilter::get_IsDataFlowing(BOOL *dataFlowing)
 {
-	/*
-	const __int64 nano100SecInWeek=(__int64)10000000*60*60*24*7;
-	const __int64 nano100SecInDay=(__int64)10000000*60*60*24;
-	const __int64 nano100SecInHour=(__int64)10000000*60*60;
-	const __int64 nano100SecInMin=(__int64)10000000*60;
-	*/
-	const __int64 nano100SecInSec=(__int64)10000000;
-
-	SYSTEMTIME now;
-	GetLocalTime(&now);
-
-	FILETIME lastWrittenFT;
-	FILETIME nowTF;
-
-	SystemTimeToFileTime(&lastData, &lastWrittenFT);
-	SystemTimeToFileTime(&now, &nowTF);
-
-	__int64 *lastWrittenPT = (__int64*)&lastWrittenFT;
-	__int64 *nowPT = (__int64*)&nowTF;
-
-	// take 10 sec off our now time
-	//(*nowPT) -= (__int64) 15 * nano100SecInSec;
-
-	__int64 diff = (*nowPT) - (*lastWrittenPT);
-	__int64 timeAllowed = ((__int64) 15 * nano100SecInSec);
-
-	if(diff > timeAllowed)
-	{
-		LogString("No data flowing detected (%d) (%d)!\r\n", (int)diff, (int)timeAllowed);
-		*dataFlowing = FALSE;
-	}
-	else
-	{
-		LogString("Data flowing (%d) (%d)!\r\n", (int)diff, (int)timeAllowed);
-		*dataFlowing = TRUE;
-	}
-
-	return NOERROR;
+    CheckPointer(dataFlowing,E_POINTER);
+    const ULONGLONG last=InterlockedCompareExchange64(&lastData,0,0);
+    *dataFlowing=GetTickCount64()-last<=15000;
+    return S_OK;
 }
 
 STDMETHODIMP CTSMemSinkFilter::set_SignalData(long quality, long strength)
@@ -511,7 +477,7 @@ HRESULT CTSMemSinkFilter::Write(PBYTE pbData, LONG lDataLength)
 
     if(lDataLength > 0)
 	{
-		GetLocalTime(&lastData);
+		InterlockedExchange64(&lastData,GetTickCount64());
 	}
 
     return S_OK;

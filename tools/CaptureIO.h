@@ -40,6 +40,17 @@ namespace CaptureIO {
         },bytes,length,position);
         return code?error(operation,code):S_OK;
     }
+    // The handle is synchronous. Supply offset zero on every sample instead
+    // of doing a separate seek. A short write resumes at its confirmed offset.
+    inline HRESULT progress(HANDLE file,LONGLONG confirmed){
+        LONGLONG offset=0;
+        DWORD code=writeAll([&](const BYTE* p,DWORD size,DWORD* done){
+            OVERLAPPED at={};
+            at.Offset=static_cast<DWORD>(offset);
+            return WriteFile(file,p,size,done,&at);
+        },reinterpret_cast<const BYTE*>(&confirmed),sizeof confirmed,offset);
+        return code?error("publish progress",code):S_OK;
+    }
     inline HRESULT seek(HANDLE file,LONGLONG offset,const char* operation) {
         LARGE_INTEGER to;
         to.QuadPart=offset;

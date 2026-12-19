@@ -106,6 +106,7 @@ class CDump : public CUnknown, public IFileSinkFilter
 	HANDLE   m_hInfoFile;               // Handle to file for dumping
 	HANDLE   m_hLogFile;
     HRESULT writeResult;
+    ULONGLONG nextProgress=0,nextWarning=0,worstWrite=0,slowWrites=0;
 
     LPOLESTR m_pFileName;           // The filename where we dump
 

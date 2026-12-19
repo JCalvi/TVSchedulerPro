@@ -47,6 +47,8 @@ partial record State
     public Dictionary<string,List<Criterion>> Criteria {get;init;}=new();
     public string Access {get;init;}="";
     public string Get(string key,string fallback="")=>Options.GetValueOrDefault(key,fallback);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int BufferMiB { get { int size=Int("capture.ring.mib",50);return size is >=16 and <=256?size:50; } }
     public int Int(string key,int fallback=0)=>int.TryParse(Get(key),out int n)?n:fallback;
     public bool On(string key)=>Get(key) is "1" or "true";
     public string[] Paths=>Get("capture.path",Folder).Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);

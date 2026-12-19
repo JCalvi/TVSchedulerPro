@@ -24,23 +24,22 @@
 #include <windows.h>
 #include <stddef.h>
 
-//#define shareDataSize 15000000
-#define shareDataSize 52428800
+// Capacity is immutable for one attachment. Keep the existing offsets for readers.
+extern int shareDataSize;
+constexpr int defaultRingBytes=50*1024*1024;
 
 typedef struct sharedDataMap
 {
 	// Low 32 bits = offset, high 32 bits = laps. Kodi reads these at 0 and 4.
     volatile LONG64 published;
-	int quality;
+	int capacity;
 	long signalQuality;
 	long signalStrength;
-	BYTE data[shareDataSize];
-    // Announce a write before copying, so lagging readers can reject a
-    // concurrent overwrite even before the new head has been published.
-    volatile LONG64 reservedEnd;
+	BYTE* data(){return reinterpret_cast<BYTE*>(this)+20;}
+    // Preserve the original aligned trailer behind the payload.
+    volatile LONG64* reservation(){return reinterpret_cast<volatile LONG64*>(data()+shareDataSize+4);}
 } SHARED_DATA;
-static_assert(offsetof(SHARED_DATA,data)==20,"Kodi live ring header changed");
-static_assert(offsetof(SHARED_DATA,reservedEnd)%8==0,"Interlocked alignment");
+static_assert(offsetof(SHARED_DATA,signalStrength)==16 && sizeof(SHARED_DATA)==24,"Live ring layout changed");
 HANDLE sharedDataReady();
 
 int createSharedMemory(char *pShareName);

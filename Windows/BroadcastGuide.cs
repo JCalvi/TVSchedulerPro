@@ -108,10 +108,10 @@ partial class Recorder
             .Select(j=>state.Channels[j.Show.Channel].Mux).Except(tuned).Count();
     }
 
-    static async Task ReadGuideMux(BroadcastGuide decoder,Channel channel,string? tuner,string? share,CancellationToken token)
+    async Task ReadGuideMux(BroadcastGuide decoder,Channel channel,string? tuner,string? share,CancellationToken token)
     {
         // An independent reader never stops or retunes the recording producer.
-        await using var graph=share==null ? await Graph.Start("StreamProducer",token,channel.Frequency,channel.Bandwidth,tuner!) : null;
+        await using var graph=share==null ? await Graph.Producer(store.Current,token,false,channel.Frequency,channel.Bandwidth,tuner!) : null;
         using var ring=new LiveRing(share ?? graph!.Share);
         var buffer=new byte[65536];
         long deadline=Environment.TickCount64+30000;

@@ -294,10 +294,21 @@ static class Tests
         Check(job.Start==now.AddMinutes(58) && job.End==now.AddMinutes(100),"deduplication and padding");
         var interrupted=CaptureHistory.Interrupted(job with {Status="Recording"},now,"test");
         Check(interrupted.Status=="Waiting" && interrupted.RetryAt>now && CaptureHistory.Interrupted(job,job.End,"test").Status=="Failed","restart within recording window");
+        var monitor=new ProgressWatch(0);
+        Check(!monitor.Stalled(59999,0,null) && monitor.Stalled(60000,0,null) &&
+            !monitor.Stalled(65000,64000,null) && !monitor.Stalled(125000,64000,1000) &&
+            monitor.Stalled(185000,64000,1000),"Missing, live and frozen recording progress");
+        var metrics=new CaptureMetrics();
+        metrics.Observe("BUFFER:Buffer 10% full, peak 72%");
+        metrics.Observe("WARNING:Buffer overrun, skipped 240 TS packets, resuming");
+        metrics.Observe("DISK:peak=380 slow=2 close=5 bytes=30080");
+        Check(metrics.Peak==100 && metrics.Overruns==1 && metrics.Skipped==240 && metrics.Summary.Contains("380 ms") &&
+            new State().BufferMiB==50 && state.SetOptions(("capture.ring.mib","96")).BufferMiB==96 &&
+            state.SetOptions(("capture.ring.mib","9999")).BufferMiB==50,"Capture metrics and bounded tuner buffer");
         var ts=new TransportCheck();
         byte[] packet=new byte[188]; packet[0]=0x47;
         foreach(int cc in new[]{15,0,1,3}) { packet[3]=(byte)(16+cc); ts.Packet(packet); }
-        Check(ts.Errors==1 && ts.Packets==4,"TS continuity wrap and loss");
+        Check(ts.Errors==1 && ts.Packets==4 && ts.ContinuityErrors==1,"TS continuity wrap and loss");
         // Synthetic PAT/PMT: configured service id differs from actual service
         // but AV PIDs identify the selected programme. Include unrelated TS.
         var liveChannel=new Channel("Test",219500,7,1585,514,672,1,2);

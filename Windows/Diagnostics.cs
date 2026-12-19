@@ -47,10 +47,55 @@ static class CaptureHistory
 }
 
 // MPEG-TS continuity counters advance on payload packets only.
+sealed class ProgressWatch(long started)
+{
+    long changed=started,checkedAt=started,last;
+    public bool Due(long now)
+    {
+        if(now-checkedAt<5000)return false;
+        checkedAt=now;
+        return true;
+    }
+    public bool Stalled(long now,long heartbeat,long? position)
+    {
+        if(position is long value && value>last){last=value;changed=now;}
+        return now-Math.Max(changed,heartbeat)>=60000;
+    }
+}
+
+sealed class CaptureMetrics
+{
+    public long Skipped,Overruns;
+    public int Peak;
+    string disk="disk timing unavailable";
+    public void Observe(string line)
+    {
+        static long Field(string text,string key)
+        {
+            int i=text.IndexOf(key,StringComparison.Ordinal);
+            if(i<0)return 0;
+            var value=text.AsSpan(i+key.Length);
+            int end=value.IndexOfAny(' ','%');
+            return long.TryParse(end<0?value:value[..end],out long result)?result:0;
+        }
+        if(line.StartsWith("WARNING:Buffer overrun, skipped "))
+        {
+            Overruns++;
+            Skipped+=Field(line,"skipped ");
+            Peak=100;
+        }
+        else if(line.StartsWith("BUFFER:") || line.StartsWith("WARNING:Buffer "))
+            Peak=Math.Max(Peak,(int)Field(line,"peak "));
+        else if(line.StartsWith("DISK:"))
+            disk=$"write peak {Field(line,"peak=")} ms · slow writes {Field(line,"slow=")} · close {Field(line,"close=")} ms";
+    }
+    public string Summary=>$"Overruns {Overruns} · skipped input packets {Skipped} · buffer peak {Peak}% · {disk}";
+}
+
 sealed class TransportCheck
 {
     readonly int[] last=Enumerable.Repeat(-1,8192).ToArray();
-    public long Errors,Packets;
+    public long Errors,Packets,ContinuityErrors;
     public void Packet(ReadOnlySpan<byte> p)
     {
         if(p.Length!=188||p[0]!=0x47){ Errors++;return; }
@@ -60,10 +105,10 @@ sealed class TransportCheck
         if((p[1]&128)!=0 || (p[3]&48)==0){Errors++;last[pid]=-1;return;}
         if((p[3]&32)!=0 && p[4]>0 && (p[5]&128)!=0)last[pid]=-1;
         if((p[3]&16)==0)return;
-        if(last[pid]>=0 && cc!=last[pid] && cc!=(last[pid]+1)%16) Errors++;
+        if(last[pid]>=0 && cc!=last[pid] && cc!=(last[pid]+1)%16){ Errors++;ContinuityErrors++; }
         last[pid]=cc;
     }
-    public static async Task Analyse(Job job,CancellationToken token)
+    public static async Task Analyse(Job job,CancellationToken token,string quality)
     {
         try
         {
@@ -82,8 +127,9 @@ sealed class TransportCheck
                 }
             }
             CaptureHistory.Write(job.Id,$"TS complete packets={check.Packets} errors={check.Errors}");
+            CaptureHistory.Write(job.Id,$"Quality: {quality} · TS errors {check.Errors} (continuity {check.ContinuityErrors})");
         }
-        catch(Exception e) { CaptureHistory.Write(job.Id,"TS analysis stopped "+e.Message); }
+        catch(Exception e) { CaptureHistory.Write(job.Id,"Quality: "+quality+" · TS analysis stopped "+e.Message); }
     }
 }
 

@@ -8,6 +8,7 @@ sealed partial class Classic
     static readonly (string title,Setting[] rows)[] General=[
         ("Capture Settings",[
             new("capture.deftype","Default Capture Type","2",Choices:["TS-Full","DVR-MS","TS-Mux","Cyberlink MpgMux"]),
+            new("capture.ring.mib","Tuner buffer (MiB)","50",256,Min:16),
             new("capture.capturefailedtimeout","Failed Capture Timeout","060",Choices:["1 minute","2 minutes","3 minutes","4 minutes"]),
             new("capture.path.details","Capture Details Path","none"),
             new("capture_tvnfo.path.details","Capture TvShow NFO Details Path","none"),
@@ -65,6 +66,7 @@ sealed partial class Classic
                     key=="security.password"?"<input type='password' name='security.password' autocomplete='new-password' placeholder='Leave blank to keep current password' size='50'>":
                     item.Max>0?$"<input type='number' name='{key}' min='{item.Min}' max='{item.Max}' required value='{H(value)}'>":
                     $"<input type='text' size='50' name='{key}' value='{H(value)}'>";
+                if(key=="capture.ring.mib")input+="<small>16–256 MiB per tuner. Applies when a new producer starts.</small>";
                 if(key=="capture_art.path.details")input=$$"""
                     <div style="display:flex;align-items:center;gap:8px">
                       <input type="text" name="{{key}}" value="{{H(value)}}" style="box-sizing:border-box;flex:0 1 400px;min-width:0">

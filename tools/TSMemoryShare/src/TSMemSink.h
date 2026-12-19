@@ -99,7 +99,7 @@ public:
 
 private:
 
-	SYSTEMTIME lastData;
+	alignas(8) volatile LONG64 lastData;
 
     // Overridden to say what interfaces we support where
     STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void ** ppv);

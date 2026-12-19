@@ -169,7 +169,7 @@ partial class Recorder
             if(!reused)
             {
                 var tuner=Free()??throw new InvalidDataException("No free tuner");
-                var producer=await Graph.StartLiveProducer(ct,c.Frequency,c.Bandwidth,tuner);
+                var producer=await Graph.Producer(config,ct,true,c.Frequency,c.Bandwidth,tuner);
                 feeds[c.Mux]=feed=new(tuner,producer);
             }
             if(feed==null||feed.Producer.Exited)throw new IOException("Producer unavailable");
@@ -287,14 +287,22 @@ partial class Recorder
 // Do not modify the producer or the ring and never read unwritten bytes.
 sealed class LiveRing : IDisposable
 {
-    internal const int Capacity=52428800, Header=20;
+    internal const int Header=20;
+    readonly int Capacity;
     readonly MemoryMappedFile map;
     readonly MemoryMappedViewAccessor view;
     long lastHead=-1,cursor=-1;
     public LiveRing(string name)
     {
         map=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Read);
-        try {view=map.CreateViewAccessor(0,Header+Capacity,MemoryMappedFileAccess.Read);}
+        try
+        {
+            using var header=map.CreateViewAccessor(0,Header,MemoryMappedFileAccess.Read);
+            Capacity=header.ReadInt32(8);
+            if(Capacity<16*1024*1024 || Capacity>256*1024*1024 || Capacity%(1024*1024)!=0)
+                throw new IOException("Invalid tuner buffer size. Update both capture filters.");
+            view=map.CreateViewAccessor(0,Header+Capacity,MemoryMappedFileAccess.Read);
+        }
         catch {map.Dispose();throw;}
     }
     long Head()

@@ -172,13 +172,15 @@ sealed partial class Classic
         if(Action=="13") return Change(Sch,()=>store.Update(s=>s.Cleanup(N("older"),N("deleteaction")==1,N("status",-1))));
         if(job==null && Action is ("07" or "15" or "16") && Guid.TryParse(Q("id"),out var archived)) job=S.Archive.Find(j=>j.Id==archived);
         if(job==null) return Html(ScheduleList());
+        var history=Action=="07"?CaptureHistory.Lines(job.Id):Array.Empty<string>();
+        var summary=history.LastOrDefault(line=>line.Contains(" Quality: "));
         return Action switch {
             "04"=>Change(Sch,()=>store.Update(s=>s with {Jobs=s.Jobs.Where(j=>j.Id!=job.Id || Running(j)).ToList()})),
             "05"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending?j with {After=j.After+S.Int("schedule.extend",5)}:j)),
             "06"=>Change(Sch,()=>store.Set(job.Id,j=>j.Pending && !Running(j)?j with {Status="Skipped"}:j)),
             "09"=>Change(Sch,()=>store.Set(job.Id,j=>j with {Status="Cancelled"})),
             "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
-                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",ScheduleStatus(job))+Row("File",H(job.File))+Row("Error",H(job.Error))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(CaptureHistory.Lines(job.Id))+"<pre>"+H(string.Join("\n",CaptureHistory.Lines(job.Id).TakeLast(300)))+"</pre>"))),
+                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",ScheduleStatus(job))+Row("File",H(job.File))+Row("Error",H(job.Error))+(summary==null?"":Row("Recording quality",H(summary.Split(" Quality: ",2)[1])))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(history)+"<pre>"+H(string.Join("\n",history.TakeLast(300)))+"</pre>"))),
             "15" or "16"=>Results.File(CaptureHistory.Zip(job),"application/zip","TVSP-"+job.Id+".zip"),
             _=>Html(ScheduleList())
         };
