@@ -613,8 +613,17 @@ sealed partial class Classic
             prev.onclick=()=>{start-=pageSize;render()}
             next.onclick=()=>{start+=pageSize;render()}
             document.getElementById('repeatClose').onclick=()=>dialog.close()
-            dialog.onclose=()=>{request.abort();entries=[];matches=[];body.replaceChildren()}
+            dialog.onkeydown=event=>{
+              if(event.key==='Escape'){event.preventDefault();dialog.close()}
+            }
+            dialog.onclose=()=>{
+              if(dialog.open)return
+              request?.abort()
+              entries=[];matches=[];body.replaceChildren()
+            }
             viewRepeats.onclick=async()=>{
+              request?.abort()
+              body.replaceChildren()
               const current=request=new AbortController()
               query.value=''
               prev.disabled=next.disabled=query.disabled=true

@@ -359,6 +359,7 @@ async function verify(){
       await page.fill('#repeatQuery','No match here')
       assert.equal(await page.innerText('#repeatStatus'),'No matching entries')
       await page.keyboard.press('Escape')
+      await page.waitForSelector('#repeatViewer',{state:'hidden'})
       const repeatsRoute=safeUrl+'&history=1'
       await page.route(repeatsRoute,route=>route.fulfill({contentType:'text/plain; charset=utf-8',
         body:Array.from({length:3152},(_,i)=>i===3151?'<b>last</b>#Finale#2':'show#episode'+i).join('\n')}))
