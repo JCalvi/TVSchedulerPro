@@ -131,19 +131,29 @@ sealed partial class Classic
         if(job!=null) fieldsHtml+=$"<input type='hidden' name='id' value='{job.Id}'>";
         var paths=PathChoices(job?.PathIndex??-1);
         var modes=Radio("captype",-1,"AutoSelect",(job?.Mode??-1)==-1)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,job?.Mode==i)));
-        return Template("itemdetails",("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
+        var html=Template("itemdetails",("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
             ("duration",job==null?S.Int("schedule.duration",1):Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
             ("channels",string.Concat(S.Channels.Keys.Order().Select(c=>Radio("channel",c,c,c==job?.Show.Channel)))),
             ("item_type",string.Concat(Kinds.Select((k,i)=>Radio("type",i,k,(job?.Repeat??0)==i)))),
             ("item_captype",modes),("keepfor",job?.KeepDays>0?job.KeepDays:S.KeepDefault),("adtrue",Checked(job?.KeepDays>0)),("tasks",TaskChoices(job?.TaskName??"")),
             ("pattern",PatternChoices(job?.Pattern??"default")),("CapturePaths",paths));
+        if(job!=null)return html;
+        return html.Replace("<input type=\"submit\" name=\"Submit2\" value=\"Submit\">",
+            "<label>Occurrences (daily/weekly only) <input name='occurrences' type='number' min='1' max='365' placeholder='Unlimited'></label><br>"+
+            "<input type='submit' name='Submit2' value='Submit'> <button type='submit' name='recordNow' value='1'>Record now</button>");
     }
     void Save()
     {
-        var start=new DateTimeOffset(new DateTime(N("year"),N("month")+1,N("day"),N("hour",-1),N("min",-1),0,DateTimeKind.Local));
+        bool recordNow=Q("recordNow")=="1";
+        int type=recordNow?0:N("type");
+        bool bounded=!recordNow&&Q("occurrences")!="";
+        int count=bounded?N("occurrences",-1):1;
+        if(bounded&&(Q("id")!=""||type is not (1 or 2)||count is <1 or >365) || recordNow&&Q("id")!="")
+            throw new InvalidDataException("A fixed occurrence count is for new daily or weekly schedules only.");
+        var start=recordNow?DateTimeOffset.Now:new DateTimeOffset(new DateTime(N("year"),N("month")+1,N("day"),N("hour",-1),N("min",-1),0,DateTimeKind.Local));
         var end=start.AddMinutes(N("duration"));
         var channel=Q("channel");
-        if(end<=start || end<=DateTimeOffset.Now || N("type") is <0 or >5 || N("captype",-1) is <-1 or >3)
+        if(end<=start || end<=DateTimeOffset.Now || type is <0 or >5 || N("captype",-1) is <-1 or >3)
             throw new InvalidDataException("Check schedule times and type.");
         var show=new Show(channel,string.IsNullOrWhiteSpace(Q("name"))?channel:Q("name"),start,end,"");
         store.Update(s=>{
@@ -153,7 +163,15 @@ sealed partial class Classic
                 throw new InvalidDataException("Schedule is no longer editable.");
             if(!s.Channels.ContainsKey(channel) || jobs.Any(j=>j.Pending && j.Start==start && j.Show.Channel==channel))
                 throw new InvalidDataException("Unknown channel or duplicate schedule.");
-            jobs.Add(new Job(id,show,0,0,Repeat:N("type"),Mode:N("captype",-1),Pattern:Q("namePattern","default"),PathIndex:N("path",-1),TaskName:Q("task"),KeepDays:Retention()));
+            for(int i=0;i<count;i++)
+            {
+                var occurrence=i==0?start:new DateTimeOffset(start.LocalDateTime.AddDays(i*(type==2?7:1)));
+                if(i>0 && jobs.Any(j=>j.Pending&&j.Start==occurrence&&j.Show.Channel==channel))
+                    throw new InvalidDataException("A requested occurrence overlaps an existing schedule start.");
+                jobs.Add(new Job(i==0?id:Guid.NewGuid(),show with {Start=occurrence,End=occurrence+(end-start)},0,0,
+                    Repeat:bounded?0:type,Mode:N("captype",-1),Pattern:Q("namePattern","default"),PathIndex:N("path",-1),
+                    TaskName:Q("task"),KeepDays:Retention()));
+            }
             return s with {Jobs=jobs};
         });
     }

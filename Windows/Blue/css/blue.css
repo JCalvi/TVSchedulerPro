@@ -205,16 +205,12 @@ a:hover img,button[data-play]:hover img{filter:brightness(1.12)}
 .legacy .calendarday:hover{background:var(--hover)}
 .legacy input:not([type=checkbox],[type=radio],[type=image]),.legacy select,.legacy textarea{padding:6px 8px;border-radius:6px}
 .legacy textarea{background:var(--alt);border:1px solid var(--line);color:inherit}
-.legacy input[type=submit],.signin input[type=submit],.legacy button:not([data-play],.channelLogoButton),#toolTabs button.active{background:#2459c5;color:white;font-weight:600;border-color:#2559c5}
+.legacy input[type=submit],.signin input[type=submit],.legacy button:not([data-play],.channelLogoButton){background:#2459c5;color:white;font-weight:600;border-color:#2559c5}
 :is(.legacy,.signin) input[type=submit]:hover{background:#1645ae}
 .legacy form[name=qsearch] table{width:min(100%,620px)}
 .legacy form[name=qsearch] select{width:100%}
 .legacy .files td:first-child{overflow-wrap:anywhere}
 .legacy .files td:last-child{white-space:nowrap}
-.toolsPage #toolTabs{display:flex;gap:8px;margin:18px auto 0;width:min(1170px,94%)}
-.toolsPage button:not(.active){color:var(--ink);background:var(--alt)}
-.toolsPage section{padding:18px}
-.toolsPage strong{color:var(--accent)}
 /* Maintain the original guide's time scale and schedule overlay coordinates. */
 body.guide{height:100vh;min-height:0}
 .guide #mainTable{margin-top:6px}
@@ -513,7 +509,7 @@ body.dark{
   --glass-shadow-hover:0 12px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.1)
 }
 nav,.pageHeading,.legacy>div.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
-.signin #login,.helpPage>center,.toolsPage section{
+.signin #login,.helpPage>center{
   background:var(--glass-panel);
   border:1px solid var(--glass-border);
   box-shadow:var(--glass-shadow);
@@ -532,7 +528,7 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
     transform:translateY(-1px)
   }
   nav:hover,.legacy>center:hover,.legacy>form:hover,.legacy>table:hover,
-  .signin #login:hover,.helpPage>center:hover,.toolsPage section:hover{
+  .signin #login:hover,.helpPage>center:hover{
     background:var(--glass-panel-hover);
     border-color:var(--glass-border-hover);
     box-shadow:var(--glass-shadow-hover)
@@ -544,7 +540,7 @@ button,.tool,nav>a,.icon,input,select{transition:background-color .18s ease,bord
 }
 @media(prefers-reduced-motion:reduce){
   nav,.pageHeading,section,.legacy>center,.legacy>form,.legacy>table,
-  .signin #login,.helpPage>center,.toolsPage section,
+  .signin #login,.helpPage>center,
   button,.tool,nav>a,.icon,input,select{transition:none}
   .pageHeading:hover,section:hover{transform:none}
 }

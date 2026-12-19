@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using System.Reflection;
 using System.Xml.Linq;
 using System.Xml;
 
@@ -49,8 +48,6 @@ builder.Services.AddHostedService<Listings>(s=>s.GetRequiredService<Listings>())
 var app=builder.Build();
 if(listener.CertificateFailed)
     app.Logger.LogWarning("LAN access disabled because the HTTPS certificate is unavailable or invalid. Local recording remains enabled. Review Settings > Network Access and restart the service.");
-using var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("TVSchedulerPro.index.html")!);
-var page=reader.ReadToEnd();
 var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var launcher=new QuickLaunch();
 var accessVersion=store.Current.Access;
@@ -164,7 +161,7 @@ app.MapPost("/session",(HttpContext ctx)=>{
         Path="/",Secure=ctx.Request.IsHttps,HttpOnly=true,SameSite=SameSiteMode.Strict });
     return Results.Ok();
 });
-app.MapGet("/windows",(HttpContext ctx)=>Results.Content(Classic.Decorate(page,store.Current,ctx.Request.IsHttps?WebLevel.Full:null),"text/html"));
+app.MapGet("/windows",()=>Results.Redirect("/settings.html"));
 foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.html","/servlet/{name}"})
     app.MapMethods(route,["GET","POST"], async (HttpContext ctx)=>{
         var ui=new Classic(store,ctx.RequestServices.GetRequiredService<Listings>(),ctx.RequestServices.GetRequiredService<Recorder>(),Devices);
@@ -191,27 +188,7 @@ app.MapPost("/channels",async (HttpRequest request,Listings guide)=>{
 });
 app.MapPost("/legacy",async (HttpRequest request)=>{
     using var data=await Body(request);
-    var legacyReader=new Legacy(data.ToArray());
-    var (_,devices)=legacyReader.Load();
-    var imported=legacyReader.Timers();
-    var found=devices.Count>0 ? await Devices() : new Dictionary<string,string>();
-    var tuners=devices.Where(found.ContainsKey).Distinct().ToList();
-    int added=0;
-    var skipped=new HashSet<string>();
-    store.Update(s=>{
-        var next=tuners.Count>0 ? s with {Tuners=tuners} : s;
-        var jobs=s.Jobs.ToList();
-        foreach(var job in imported.Where(j=>j.Pending))
-        {
-            if(!s.Channels.ContainsKey(job.Show.Channel)) { skipped.Add(job.Show.Channel); continue; }
-            if(!jobs.Any(j=>j.Show.Channel==job.Show.Channel&&j.Start==job.Start)) jobs.Add(job);
-        }
-        next=next with {Jobs=jobs,Archive=s.Archive.Concat(imported.Where(j=>!j.Pending)).DistinctBy(j=>(j.Show.Channel,j.Start,j.Show.Title)).ToList()};
-        Classic.ValidateBackup(next);
-        added=next.Jobs.Count-s.Jobs.Count;
-        return next;
-    });
-    return new LegacyResponse(added,skipped,tuners.Count);
+    return await Classic.ImportLegacy(store,data.ToArray(),Devices);
 });
 app.MapPost("/map",(string id,string channel,Listings guide)=>{
     store.Update(s=>{

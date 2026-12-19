@@ -200,6 +200,43 @@ sealed partial class Classic
             default:throw new InvalidDataException();
         }
     }
+    // Shared by the Classic migration form and the compatible HTTP API.
+    internal static async Task<LegacyResponse> ImportLegacy(Store store,byte[] data,Func<Task<Dictionary<string,string>>> detect)
+    {
+        var legacyReader=new Legacy(data);
+        var (_,devices)=legacyReader.Load();
+        var imported=legacyReader.Timers();
+        var found=devices.Count>0 ? await detect() : new Dictionary<string,string>();
+        var tuners=devices.Where(found.ContainsKey).Distinct().ToList();
+        int added=0;
+        var skipped=new HashSet<string>();
+        store.Update(s=>{
+            var next=tuners.Count>0 ? s with {Tuners=tuners} : s;
+            var jobs=s.Jobs.ToList();
+            foreach(var job in imported.Where(j=>j.Pending))
+            {
+                if(!s.Channels.ContainsKey(job.Show.Channel)) { skipped.Add(job.Show.Channel); continue; }
+                if(!jobs.Any(j=>j.Show.Channel==job.Show.Channel&&j.Start==job.Start)) jobs.Add(job);
+            }
+            next=next with {Jobs=jobs,Archive=s.Archive.Concat(imported.Where(j=>!j.Pending)).DistinctBy(j=>(j.Show.Channel,j.Start,j.Show.Title)).ToList()};
+            Classic.ValidateBackup(next);
+            added=next.Jobs.Count-s.Jobs.Count;
+            return next;
+        });
+        return new LegacyResponse(added,skipped,tuners.Count);
+    }
+    async Task<IResult> ImportLegacyFile()
+    {
+        if(upload==null || upload.Length==0 || upload.Length>96*1024*1024)
+            throw new InvalidDataException("Choose a Times.sof or CaptureDevices.sof file (up to 96 MiB).");
+        using var stream=upload.OpenReadStream();
+        var bytes=new byte[(int)upload.Length];
+        await stream.ReadExactlyAsync(bytes);
+        var result=await ImportLegacy(store,bytes,devices);
+        var notes=new[]{"Added "+result.Added+" timers.","Matched "+result.Tuners+" tuners.",
+            "Missing channels: "+(result.Skipped.Count==0?"none":string.Join(", ",result.Skipped.Order()))};
+        return Html(Template("SettingsLoad",("result",string.Concat(notes.Select(n=>Row(H(n)))))));
+    }
     async Task<IResult> LoadBackup()
     {
         if(upload==null || upload.Length==0) throw new InvalidDataException("Choose a TV Scheduler Pro settings ZIP.");

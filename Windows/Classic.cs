@@ -207,7 +207,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
         """;
 
     static IResult Go(string url)=>Results.Redirect(url);
-    static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
+    static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/settings.html'>Settings</a>");
     public async Task<IResult> Render(HttpContext ctx)
     {
         var req=ctx.Request;
