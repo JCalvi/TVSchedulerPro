@@ -243,10 +243,10 @@ static class Tests
         Check(pvrGuide.Single().Title=="News" && pvrGuide.Single().Start==guide.Single().Start.ToUnixTimeSeconds(),"PVR UTC EPG");
         Check(PvrApi.Guide(state,guide,PvrApi.ChannelId(channel),now.AddHours(3).ToUnixTimeSeconds(),now.AddHours(4).ToUnixTimeSeconds()).Length==0,"PVR EPG time range");
         var detailed=guide.Single() with {Subtitle="Episode subtitle",Description="Full plot",Episode="1.2"};
-        var timer=PvrApi.Add(state,new(PvrApi.ChannelId(channel),detailed.Title,
+        var pvrTimer=PvrApi.Add(state,new(PvrApi.ChannelId(channel),detailed.Title,
             detailed.Start.AddMinutes(5).ToUnixTimeSeconds(),detailed.End.ToUnixTimeSeconds(),0,0),[detailed],now).Jobs.Single();
-        Check(timer.Show.Subtitle==detailed.Subtitle&&timer.Show.Description==detailed.Description&&
-            timer.Show.Episode==detailed.Episode&&timer.Show.Start==detailed.Start.AddMinutes(5),"PVR Record now retains EPG metadata and requested window");
+        Check(pvrTimer.Show.Subtitle==detailed.Subtitle&&pvrTimer.Show.Description==detailed.Description&&
+            pvrTimer.Show.Episode==detailed.Episode&&pvrTimer.Show.Start==detailed.Start.AddMinutes(5),"PVR Record now retains EPG metadata and requested window");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try
         {
