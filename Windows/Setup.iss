@@ -98,6 +98,23 @@ begin
   end;
 end;
 
+// Wait for the actual installed process to exit, not just the SCM state.
+function WaitRecorderExit: Boolean;
+var Locator, Services, Processes: Variant; I: Integer; Path: String;
+begin
+  Result := False;
+  Path := ExpandConstant('{app}\{#Exe}');
+  StringChangeEx(Path, '\', '\\', True);
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Services := Locator.ConnectServer('.', 'root\CIMV2');
+  for I := 1 to 120 do begin
+    Processes := Services.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE ExecutablePath="' + Path + '"');
+    if Processes.Count = 0 then begin Result := True; Exit; end;
+    Sleep(500);
+  end;
+  Log('Timed out waiting for installed TVSP processes to exit.');
+end;
+
 function StopRecorder: Boolean;
 var Window: HWND;
 begin
@@ -106,13 +123,12 @@ begin
   Window := FindWindowByClassName('TVSPWindowsTray');
   if Window <> 0 then begin
     PostMessage(Window, $0010, 0, 0);
-    Sleep(500);
   end;
   if HasService then begin
     Stopped := Control('stop TVSPWindows');
     if not WaitState('Stopped') then Exit;
   end;
-  Result := True;
+  Result := WaitRecorderExit;
 end;
 
 function RegisteredPath(Id: String): String;
@@ -159,7 +175,7 @@ begin
       Result := 'Could not secure the service data folder.'; Exit;
     end;
   end;
-  if not StopRecorder then Result := 'Cannot stop TVSPWindows. Check its installation folder and service state.';
+  if not StopRecorder then Result := 'Cannot stop TVSPWindows or its tray. Close any remaining TVSP windows and retry setup.';
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
