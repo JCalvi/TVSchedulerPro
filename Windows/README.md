@@ -87,7 +87,7 @@ System → General Options groups the original capture, schedule, guide, file br
 
 End Buffer EPG Addition adds minutes per full hour to the standard end buffer. Existing Windows-only EPG padding stays in effect until the end settings are changed. The overlap setting controls auto-add when several frequencies need tuners at the same time. Inexact guide matching compares title prefixes on the same channel within the configured time and duration tolerances.
 
-Play Now asks the Windows tray to open the original file with the default app for that extension. The signed-in user needs read access to the recording folder. Keyboard LED control is optional and depends on the keyboard driver. Administrative functions stay local. Optional username and password checks supplement the access key. Authentication Settings in the backup controls restoration of those credentials. The security check uses a short arithmetic question on the classic protected forms. Access logging writes request paths without query strings to `access.log` in the data folder.
+Play Now asks the Windows tray to open the original file with the default app for that extension. The signed-in user needs read access to the recording folder. Keyboard LED control is optional and depends on the keyboard driver. Remote administration requires explicit **full** permission in [Web access](V299.md#web-access-groups). Optional username and password checks supplement the access key. Authentication Settings in the backup controls restoration of those credentials. The security check uses a short arithmetic question on the classic protected forms. Access logging writes request paths without query strings to `access.log` in the data folder.
 
 ## Limits and rollback
 

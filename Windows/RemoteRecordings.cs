@@ -25,9 +25,9 @@ sealed partial class Classic
 
     IResult RemoteRecordings(HttpContext ctx)
     {
-        if(!ctx.Request.IsHttps || recordingLevel==RecordingLevel.Off)return Results.StatusCode(403);
-        bool full=recordingLevel==RecordingLevel.Full;
-        bool read=full || recordingLevel==RecordingLevel.Read;
+        if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
+        bool full=webLevel.Recordings=='W';
+        bool read=webLevel.Recordings is 'R' or 'W';
         if((Action=="delete" && !full) || ((Action is "play" or "download") && !read))return Results.StatusCode(403);
         if(post!=(Action=="delete"))return Results.StatusCode(405);
         if(Action is not ("" or "delete" or "play" or "download"))return Results.NotFound();

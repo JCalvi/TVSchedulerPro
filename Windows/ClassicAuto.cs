@@ -35,7 +35,7 @@ sealed partial class Classic
                 if(keyboard)return Html(Template("epg-watchlist-report",("title","Watch List"),("list","<table>"+entries+"</table>")));
                 if(entries=="")entries="<tr><td colspan='3' class='emptyState'>No matching upcoming programmes.</td></tr>";
                 return Html(Screen("Watch List",$"""
-                    <div class="bar pageHeading"><h1>Watch List</h1>{Tool(Auto+"?action=33","edit","Edit Watch List","primary")}</div>
+                    <div class="bar pageHeading"><h1>Watch List</h1>{(ReadOnlyWeb?"":Tool(Auto+"?action=33","edit","Edit Watch List","primary"))}</div>
                     <section class="dataList"><div class="scroll"><table class="standardTable watchReportTable">
                     <thead><tr><th>Programme</th><th>Channel</th><th>Start</th></tr></thead><tbody>{entries}</tbody></table></div></section>
                     """));

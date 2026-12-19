@@ -35,7 +35,7 @@ sealed partial class Classic
                 links=$"({count}) "+links;
             }
             var row=Row(links+" <b>"+H(job.Show.Title)+"</b>",$"<b>{When(job.Start)}</b><br><small>{job.Start.LocalDateTime:ddd, d MMM}</small>",
-                Minutes(job.End-job.Start)+" min",$"<span class='scheduleChannel'>{H(job.Show.Channel)}</span>",Kinds[job.Repeat],ScheduleStatus(job),control);
+                Minutes(job.End-job.Start)+" min",$"<span class='scheduleChannel'>{H(job.Show.Channel)}</span>",Kinds[job.Repeat],ScheduleStatus(job),ReadOnlyWeb?"":control);
             result.Append(row.Replace("<tr>",i++%2==0?"<tr class='rowHi'>":"<tr class='rowLow'>"));
         }
         return result.ToString();
@@ -76,9 +76,10 @@ sealed partial class Classic
         bool overlap=N("ShowOverlap")==1;
         var body="<div class='bar pageHeading' id='scheduleHeading'><h1>Current Schedules</h1><div class='flex'>"+
             Tool(Sch+(overlap?"":"?ShowOverlap=1"),overlap?"stop":"log",(overlap?"Hide":"Show")+" Overlaps")+
-            Tool(Sch+"?action=01","addsch","Add New","primary")+"</div></div>"+
+            (remoteWeb && !ReadOnlyWeb?Tool(Auto+"?action=01","addsch","Auto-Add")+Tool(Auto+"?action=05","log","Match Lists"):"")+
+            (ReadOnlyWeb?"":Tool(Sch+"?action=01","addsch","Add New","primary"))+"</div></div>"+
             ScheduleGroup("Pending Schedules",state.Jobs.Where(j=>j.Pending),overlap,state.Jobs.Count==0?"No Schedule Items":"")+
-            ScanSummary()+ScheduleGroup("Past Schedules",state.Jobs.Where(j=>!j.Pending),overlap);
+            (ReadOnlyWeb?"":ScanSummary())+ScheduleGroup("Past Schedules",state.Jobs.Where(j=>!j.Pending),overlap);
         var archive=$"""
             <section><details><summary>Archive and retention</summary>
             <form class="pad flex" method="post" action="{Sch}" onsubmit="return confirm('Apply this action to matching schedules?')">
@@ -96,7 +97,7 @@ sealed partial class Classic
             <a href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
             </details></section>
             """;
-        return Screen("Current Schedules",body+archive,Refresh+ScheduleSizing);
+        return Screen("Current Schedules",body+(ReadOnlyWeb?"":archive),Refresh+ScheduleSizing);
     }
     string Calendar()
     {

@@ -2,15 +2,15 @@ using System.Text;
 
 sealed partial class Classic
 {
-    internal static string Decorate(string html, State state,bool remoteRecordings=false)
+    internal static string Decorate(string html, State state,WebLevel? level=null)
     {
         var end=html.IndexOf("</head>",StringComparison.OrdinalIgnoreCase);
         if(end<0)return html;
         var running=state.Jobs.Where(Running).Select(j=>j.Show.Title).ToArray();
-        var status=running.Length==0?"Ready":"Recording "+string.Join(", ",running);
+        var status=level?.Schedules=='-'?"Online":running.Length==0?"Ready":"Recording "+string.Join(", ",running);
         var viewport=html.Contains("name=\"viewport\"")?"":"<meta name='viewport' content='width=device-width,initial-scale=1'>";
         var logos=state.Get("estuary.logos","")==""?"":"<meta name='channel-logos' content='available'>";
-        if(remoteRecordings)viewport+="<meta name='remote-recordings' content='available'>";
+        if(level is WebLevel access)viewport+=$"<meta name='web-access' content='{access.Code}'>";
         return html.Insert(end,viewport+logos+$"<meta name='recorder' content='{H(status)}'><link rel='stylesheet' href='/css/blue.css'><link rel='stylesheet' href='/css/modern.css'><script defer src='/javascript/blue.js'></script>");
     }
 
@@ -21,14 +21,36 @@ sealed partial class Classic
     static string Band(string image,string label)=>$"<div class='bar band'><h2><img src='/images/{image}.png' alt=''>{H(label)}</h2></div>";
     const string Refresh="<script src='/javascript/refresh.js'></script>";
 
+    // Construct a safe summary instead of sending editable forms, keys or task commands.
+    string SettingsSummary()
+    {
+        var state=S;
+        var body=new StringBuilder("<div class='bar pageHeading'><h1>Settings · Read only</h1></div>");
+        void Item(string label,object value)=>body.Append($"<div class='pad bar'><strong>{H(label)}</strong><span>{H(value)}</span></div>");
+        body.Append(Band("settings","Recorder"));
+        Item("Version",typeof(Classic).Assembly.GetName().Version?.ToString(3)??"");
+        Item("Capture devices",state.Tuners.Count);
+        Item("Channels",state.Channels.Count);
+        Item("Channel mappings",state.Mapping.Count);
+        Item("Guide entries",guide.Shows.Count());
+        Item("Capture folders",state.Paths.Length);
+        Item("Default recording duration",state.Int("schedule.duration",1)+" min");
+        Item("Extend recording by",state.Int("schedule.extend",5)+" min");
+        body.Append(Band("settings","Your access"));
+        Item("Schedules / Recordings / Settings",webLevel.Code);
+        return Screen("Settings",body.ToString());
+    }
+
     string Status()
     {
         var state=S;
         var now=DateTimeOffset.Now;
         var jobs=state.Jobs.Where(j=>j.Pending && !Running(j) && j.End>now).OrderBy(j=>j.Start).ToList();
         var body=new StringBuilder("<div class='bar pageHeading' id='homeHeading'><h1>System Status</h1></div>");
-        body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
-        body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
+        if(webLevel.Schedules!='-')body.Append(ScheduleGroup("Now Running",state.Jobs.Where(Running),false,"No running captures"));
+        if(webLevel.Schedules!='-')body.Append(ScheduleGroup("Next Schedule",jobs.TakeWhile(j=>j.Start<jobs[0].End),false,"No pending schedules"));
+        if(webLevel.Schedules=='-')body.Append("<p class='pad'>Choose a section from the menu above.</p>");
+        if(webLevel.Recordings=='-')return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
         body.Append("<section>").Append(Band("disk","Free Space"));
         foreach(var folder in state.Paths)
         {
@@ -49,7 +71,8 @@ sealed partial class Classic
                 }
             }
             catch(Exception e) when(e is IOException or ArgumentException or UnauthorizedAccessException) {}
-            body.Append($"<div class='pad bar diskSpace'><a href='/servlet/FileManagementDataRes?path={U(folder)}'>{H(folder)}</a><b>{free}</b>{meter}</div>");
+            string target=webLevel==WebLevel.Full ? "/servlet/FileManagementDataRes?path="+U(folder) : RemoteRoute;
+            body.Append($"<div class='pad bar diskSpace'><a href='{H(target)}'>{H(folder)}</a><b>{free}</b>{meter}</div>");
         }
         body.Append($"</section><section class='pad bar wakeTimer'><b>Wake timer</b><span>{H(recorder.WakeStatus)}</span></section><p class='muted'>TV Scheduler Pro {typeof(Classic).Assembly.GetName().Version?.ToString(3)} · Windows x64</p>");
         return Screen("TV Scheduler Pro System Status",body.ToString(),Refresh);
@@ -60,7 +83,7 @@ sealed partial class Classic
         var state=S;
         var groups=guide.Shows.Where(p=>p.End>now).ToLookup(p=>p.Channel);
         var channels=state.Mapping.Values.Concat(state.Channels.Keys).Distinct().Where(state.Channels.ContainsKey);
-        var timers=state.Jobs.Where(j=>j.Pending).ToLookup(j=>j.Show.Channel);
+        var timers=state.Jobs.Where(j=>webLevel.Schedules!='-' && j.Pending).ToLookup(j=>j.Show.Channel);
         var body=new StringBuilder("<div class='bar pageHeading'><h1>Now &amp; Next</h1><div class='flex'>");
         body.Append(Tool(Epg+"?action=now","reload","Refresh"));
         body.Append("</div></div><section id='nowNext'>").Append(Band("now_next","On TV · "+When(now)));

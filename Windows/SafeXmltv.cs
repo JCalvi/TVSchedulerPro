@@ -155,7 +155,7 @@ sealed partial class Classic
 
     IResult SafeSetup(HttpRequest request)
     {
-        if(request.IsHttps)return Results.StatusCode(403);
+        if(request.IsHttps && webLevel!=WebLevel.Full)return Results.StatusCode(403);
         var path=Path.Combine(store.DataDirectory,"safexmltv.xml");
         XElement Read()=>File.Exists(path)?XElement.Load(path):new XElement("profile");
         XElement profile;

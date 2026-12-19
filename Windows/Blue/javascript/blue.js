@@ -8,6 +8,8 @@
   const popup = window.opener && window.name === 'popup'
   const guide = path.endsWith('/EpgDataRes') && action === '12'
   const remote = location.protocol === 'https:'
+  const access = find('meta[name=web-access]')?.content
+  const admin = !remote || access === 'WWW'
   const settings = path === '/settings.html'
   const legacy = !find('main') && !guide && !login
   if (legacy) body.classList.add('legacy')
@@ -21,8 +23,8 @@
     ['Guide','epg','/servlet/EpgDataRes?action=12&scrollto=-1'],
     ['Search','search','/servlet/EpgDataRes?action=22']
   ]
-  if (!remote) pages.push(['Recordings','ManageFiles','/servlet/FileManagementDataRes'],['Settings','settings','/settings.html'])
-  else if (find('meta[name=remote-recordings]')) pages.push(['Recordings','ManageFiles','/servlet/RemoteRecordings'])
+  if (!remote || access && access[1]!=='-') pages.push(['Recordings','ManageFiles',remote ? '/servlet/RemoteRecordings' : '/servlet/FileManagementDataRes'])
+  if (admin || access?.[2]==='R') pages.push(['Settings','settings','/settings.html'])
   const active = path === '/' ? 0 : /ScheduleDataRes|ArchiveDataRes/.test(path) ? 1 :
     path.endsWith('/EpgDataRes') && action === 'now' ? 2 :
     guide || path.endsWith('/EpgDataRes') && action === '06' ? 3 :
@@ -39,7 +41,7 @@
     }
     document.querySelectorAll('body > center > br,body > br').forEach(e=>e.remove())
   }
-  if (settings) {
+  if (settings && admin) {
     const groups = document.createElement('main')
     groups.innerHTML='<div class="bar pageHeading"><h1>System Options and Settings</h1></div><div class="grid"></div>'
     const table = find('center table')
@@ -60,7 +62,7 @@
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
         span.append(label==='EPG Data Source Settings'?'EPG Sources':label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
-        if(!remote && label==='General Options'){
+        if(admin && label==='General Options'){
           const network=document.createElement('a')
           network.className='setting'
           network.href='/servlet/SystemDataRes?action=network'
@@ -103,11 +105,12 @@
   if (!login && !popup) {
     head.querySelector('.live small').textContent=find('meta[name=recorder]').content
     pages.forEach(([name,image,url],i)=>{
+      if (name==='Schedules' && access?.[0]==='-')return
       const a=document.createElement('a')
       a.href=url
       a.innerHTML='<img alt="" src="/images/'+image+'.png">'
       a.append(name)
-      if(i===active){a.className='sel';a.setAttribute('aria-current','page')}
+      if((name==='Settings'?6:i)===active){a.className='sel';a.setAttribute('aria-current','page')}
       nav.append(a)
     })
     nav.insertAdjacentHTML('beforeend',`<div class="tools">
@@ -120,11 +123,16 @@
           <option value="modern" selected>Modern Light</option><option value="modern-blue">Modern Blue</option><option value="modern-dark">Modern Dark</option>
         </optgroup>
       </select></div>`)
+    if (access && !access.includes('W')) {
+      const note=document.createElement('small')
+      note.textContent='Read only'
+      nav.querySelector('.tools').prepend(note)
+    }
     head.after(nav)
     if(path!=='/'){
       const old=Array.from(document.querySelectorAll('a[href]')).find(a=>
         a.querySelector('img[src="/images/back.png"]') && a.origin===location.origin && !a.querySelector('table,form'))
-      let parent=active===6 && !settings && !remote ? '/settings.html' : '/'
+      let parent=active===6 && !settings && admin ? '/settings.html' : '/'
       if(active===1 && path+location.search!==pages[1][2])parent=pages[1][2]
       if(path.endsWith('/EpgAutoAddDataRes') && action==='33')parent=path+'?action=36'
       if(path.endsWith('/SystemDataRes')){

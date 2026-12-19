@@ -4,18 +4,18 @@ using System.Security.Cryptography.X509Certificates;
 
 // Network policy is local to the recorder and never travels in a web backup.
 sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",string[]? Clients=null,
-    string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? RecordingRules=null)
+    string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? WebRules=null)
 {
     readonly System.Net.IPNetwork[] allowed=Address=="" ? [] : (Clients??[]).Select(ClientNetwork).ToArray();
 
-    readonly (System.Net.IPNetwork Network,RecordingLevel Level)[] recordingGroups=ParseGroups(RecordingRules);
-    static (System.Net.IPNetwork Network,RecordingLevel Level)[] ParseGroups(string[]? rules)
+    readonly (System.Net.IPNetwork Network,WebLevel Level)[] webGroups=ParseGroups(WebRules);
+    static (System.Net.IPNetwork Network,WebLevel Level)[] ParseGroups(string[]? rules)
     {
-        var groups=new Dictionary<System.Net.IPNetwork,RecordingLevel>();
+        var groups=new Dictionary<System.Net.IPNetwork,WebLevel>();
         foreach(var line in rules??[])
         {
             var pair=(line??"").Split('=',StringSplitOptions.TrimEntries);
-            if(pair.Length!=2)throw new InvalidDataException("Use one recording rule per line, for example 192.168.1.* = full.");
+            if(pair.Length!=2)throw new InvalidDataException("Use one web access rule per line, for example 192.168.1.* = full.");
             var address=pair[0];
             if(address.EndsWith(".*",StringComparison.Ordinal))
             {
@@ -25,23 +25,20 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
                     throw new InvalidDataException("Only trailing IPv4 wildcards are allowed.");
                 address=string.Join(".",parts.Take(count).Concat(Enumerable.Repeat("0",4-count)))+"/"+(8*count);
             }
-            var level=pair[1].ToLowerInvariant() switch {
-                "off"=>RecordingLevel.Off,"list"=>RecordingLevel.List,"read"=>RecordingLevel.Read,"full"=>RecordingLevel.Full,
-                _=>throw new InvalidDataException("Recording access must be off, list, read or full.")
-            };
+            var level=WebLevel.Parse(pair[1]);
             if(!groups.TryAdd(ClientNetwork(address),level))
-                throw new InvalidDataException("Use only one recording rule per IP address or subnet.");
+                throw new InvalidDataException("Use only one web access rule per IP address or subnet.");
         }
         return groups.OrderByDescending(g=>g.Key.PrefixLength).Select(g=>(g.Key,g.Value)).ToArray();
     }
-    public RecordingLevel RecordingsFor(IPAddress? peer)
+    public WebLevel WebAccessFor(IPAddress? peer)
     {
-        if(peer==null)return RecordingLevel.Off;
+        if(peer==null)return WebLevel.Off;
         if(peer.IsIPv4MappedToIPv6)peer=peer.MapToIPv4();
         if(allowed.Any(n=>n.Contains(peer)))
-            foreach(var group in recordingGroups)
+            foreach(var group in webGroups)
                 if(group.Network.Contains(peer))return group.Level;
-        return RecordingLevel.Off;
+        return WebLevel.Off;
     }
 
     public string[] Addresses()=>Address==""?[]:new[]{Address}.Concat(AdditionalAddresses??[]).Distinct().ToArray();
@@ -136,12 +133,51 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
             return "Unrecognised host. Use the recorder's Windows computer name or the IP address you connected to.";
         return null;
     }
+    public static bool AllowsWeb(WebLevel level,string path,string method)
+    {
+        if(level==WebLevel.Off)return false;
+        if(path=="/session")return HttpMethods.IsPost(method);
+        if(level==WebLevel.Full)return RemotePage(path) || Classic.AdminPage(path) ||
+            path is "/windows" or "/state" or "/tuners" or "/scan" or "/channels" or "/legacy" or "/map" or "/guide" or "/record" or "/rules" or "/remove-rule" ||
+            (path.StartsWith("/cancel/",StringComparison.Ordinal) && Guid.TryParse(path[8..],out _));
+        if(path=="/settings.html")return level.Settings=='R' && HttpMethods.IsGet(method);
+        if(path==Classic.RemoteRoute)return level.Recordings!='-' && (HttpMethods.IsGet(method) || level.Recordings=='W');
+        if(!RemotePage(path))return false;
+        if(level.Schedules=='-' && path is not ("/" or "/servlet/ChannelLogo" or "/servlet/EpgDataRes"))return false;
+        return level.Schedules=='W' || HttpMethods.IsGet(method);
+    }
+
     public static bool RemotePage(string path)=>path is "/" or Classic.RemoteRoute or "/servlet/ChannelLogo" or "/session" or "/servlet/ApplyTransformRes" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes" or
         "/servlet/ScheduleDataRes" or "/servlet/EpgDataRes" or "/servlet/EpgAutoAddDataRes" or
         "/servlet/KBScheduleDataRes" or "/servlet/KBEpgItemsRes" or "/servlet/KBEpgDataRes" or "/servlet/KBAutoAddRes";
 }
 
-enum RecordingLevel { Off, List, Read, Full }
+readonly record struct WebLevel(char Schedules,char Recordings,char Settings)
+{
+    public static WebLevel Off=>new('-','-','-');
+    public static WebLevel List=>new('R','L','-');
+    public static WebLevel Read=>new('R','R','R');
+    public static WebLevel Schedule=>new('W','R','-');
+    public static WebLevel Full=>new('W','W','W');
+    public string Code=>$"{Schedules}{Recordings}{Settings}";
+
+    public static WebLevel Parse(string input)
+    {
+        var value=input.Trim().ToUpperInvariant();
+        if(value.Contains(','))
+        {
+            var fields=value.Split(',',StringSplitOptions.TrimEntries);
+            if(fields.Length!=3 || fields.Any(x=>x.Length!=1))throw new InvalidDataException("Enter three web permissions, for example W,W,R.");
+            value=string.Concat(fields);
+        }
+        return value switch {
+            "OFF"=>Off, "LIST"=>List, "READ"=>Read, "SCHEDULE"=>Schedule, "FULL" or "WWW"=>Full,
+            ['R' or 'W' or '-', 'R' or 'W' or 'L' or '-', 'R' or '-']=>new(value[0],value[1],value[2]),
+            [_,_,'W']=>throw new InvalidDataException("Settings write access can change every permission. Use WWW for administrators."),
+            _=>throw new InvalidDataException("Use three letters for Schedules, Recordings and Settings, for example WWR or RR-.")
+        };
+    }
+}
 
 // V299 group rules supplement the installation key on the optional HTTPS listener.
 sealed class GroupAccess

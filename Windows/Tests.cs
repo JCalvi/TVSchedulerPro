@@ -119,19 +119,37 @@ static class Tests
             && !Connect(lanPolicy,"192.168.2.1",lanPolicy.Address,true) && !Connect(lanPolicy,"10.0.0.20",lanPolicy.Address,true)
             && !Connect(lanPolicy,"192.168.1.2","localhost",true) && !Connect(lanPolicy,"192.168.1.2",lanPolicy.Address)
             && !Listener.RemotePage("/api/pvr/v1/channels") && !Listener.RemotePage("/servlet/SystemDataRes"),"LAN subnet, address and route restrictions");
-        var recordingPolicy=new Listener(Address:lanPolicy.Address,Clients:["192.168.0.0/16"],
-            RecordingRules:["192.168.1.8 = off","192.168.* = read","192.168.1.* = full","192.168.2.0/24 = list","10.0.0.2 = full"]);
-        RecordingLevel Rights(string ip)=>recordingPolicy.RecordingsFor(System.Net.IPAddress.Parse(ip));
-        Check(lanPolicy.RecordingsFor(System.Net.IPAddress.Parse("192.168.1.2"))==RecordingLevel.Off &&
-            Rights("192.168.1.8")==RecordingLevel.Off && Rights("192.168.1.9")==RecordingLevel.Full &&
-            Rights("::ffff:192.168.2.3")==RecordingLevel.List && Rights("192.168.3.1")==RecordingLevel.Read &&
-            Rights("10.0.0.2")==RecordingLevel.Off && Listener.RemotePage(Classic.RemoteRoute) &&
-            !Listener.RemotePage("/servlet/FileManagementDataRes"),"Most specific recording group within allowed clients");
-        foreach(var rule in new[]{"192.168.*.1 = full","192.168.1.* = admin","192.168.1.0/24 = read","* = full"})
+        var webPolicy=new Listener(Address:lanPolicy.Address,Clients:["192.168.0.0/16"],
+            WebRules:["192.168.1.8 = off","192.168.* = read","192.168.1.* = full","192.168.2.0/24 = list","10.0.0.2 = full"]);
+        WebLevel Rights(string ip)=>webPolicy.WebAccessFor(System.Net.IPAddress.Parse(ip));
+        Check(lanPolicy.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.2"))==WebLevel.Off &&
+            Rights("192.168.1.8")==WebLevel.Off && Rights("192.168.1.9")==WebLevel.Full &&
+            Rights("::ffff:192.168.2.3")==WebLevel.List && Rights("192.168.3.1")==WebLevel.Read &&
+            Rights("10.0.0.2")==WebLevel.Off && Listener.RemotePage(Classic.RemoteRoute) &&
+            !Listener.RemotePage("/servlet/FileManagementDataRes"),"Most specific web group within allowed clients");
+        var mixed=WebLevel.Parse("W,W,R");
+        Check(mixed==WebLevel.Parse("wwr") && Listener.AllowsWeb(mixed,"/settings.html","GET") &&
+            !Listener.AllowsWeb(mixed,"/servlet/SystemDataRes","POST") &&
+            Listener.AllowsWeb(mixed,Classic.RemoteRoute,"POST") &&
+            !Listener.AllowsWeb(WebLevel.Parse("WR-"),Classic.RemoteRoute,"POST") &&
+            !Listener.AllowsWeb(WebLevel.Parse("-R-"),"/servlet/ScheduleDataRes","GET") &&
+            Listener.AllowsWeb(WebLevel.Parse("RW-"),Classic.RemoteRoute,"POST") &&
+            !Listener.AllowsWeb(WebLevel.Parse("RW-"),"/servlet/ScheduleDataRes","POST") &&
+            !Listener.AllowsWeb(WebLevel.Parse("W--"),Classic.RemoteRoute,"GET"),"Independent web sections");
+        foreach(var rule in new[]{"192.168.* = RRW","192.168.* = W,,R","192.168.* = WR","192.168.*.1 = full","192.168.1.* = admin","192.168.1.0/24 = read","* = full"})
         {
-            try { _=new Listener(RecordingRules:["192.168.1.* = full",rule]); Check(false,"invalid or duplicate recording rule accepted"); }
+            try { _=new Listener(WebRules:["192.168.1.* = full",rule]); Check(false,"invalid or duplicate web rule accepted"); }
             catch(InvalidDataException) {}
         }
+        Check(!Listener.AllowsWeb(WebLevel.Off,"/session","POST") &&
+            Listener.AllowsWeb(WebLevel.Read,"/session","POST") &&
+            !Listener.AllowsWeb(WebLevel.Read,"/servlet/ScheduleDataRes","POST") &&
+            Listener.AllowsWeb(WebLevel.Schedule,"/servlet/ScheduleDataRes","POST") &&
+            !Listener.AllowsWeb(WebLevel.Schedule,"/settings.html","GET") &&
+            Listener.AllowsWeb(WebLevel.Full,"/servlet/SystemDataRes","POST") &&
+            !Listener.AllowsWeb(WebLevel.Full,"/launch","GET") &&
+            !Classic.BrowseAction("/servlet/EpgDataRes","16") &&
+            Classic.BrowseAction("/servlet/EpgDataRes","06"),"Web permissions separate viewing, scheduling and administration");
         var multi=new Listener(Address:"192.168.1.10",AdditionalAddresses:["100.100.2.3"],Clients:["192.168.1.0/24","100.111.2.4"]);
         Check(Connect(multi,"100.111.2.4","100.100.2.3:8443",true,"100.100.2.3")
             && Connect(multi,"192.168.1.11","192.168.1.10:8443",true)

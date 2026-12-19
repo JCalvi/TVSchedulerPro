@@ -39,7 +39,7 @@ sealed partial class Classic
                 new XElement("desc",s.Description),new XElement("detailsUrl",Details(s)),new XElement("ignored",state.IsIgnored(s)?1:0),
                 new XElement("length",Math.Max(1,Minutes(stop-start)))));
         }
-        foreach(var job in state.Jobs.Where(j=>j.Start<end && j.End>day))
+        foreach(var job in state.Jobs.Where(j=>webLevel.Schedules!='-' && j.Start<end && j.End>day))
         {
             if(!state.On("epg.showunlinked")&&(job.FromGuide||job.Repeat==5)&&!shows.Any(p=>state.SameProgramme(job.Show,p))) continue;
             var start=job.Start<day?day:job.Start.LocalDateTime;
@@ -49,6 +49,7 @@ sealed partial class Classic
                 new XElement("from_top",Minutes(start-day)),new XElement("id",job.Id),new XElement("itemState",code)));
             void Link(string name,string action)=>tv.Add(new XElement("actionUrl",A("name",name),A("item_id",job.Id),
                 new XElement("url",$"{Sch}?action={action}&id={job.Id}")));
+            if(ReadOnlyWeb){ Link("L","07"); continue; }
             if(Running(job)) Link("S","09"); else Link("D","04");
             if(job.Pending && !Running(job)) Link("E","01");
             if(job.Pending) Link("+","05");
@@ -102,8 +103,9 @@ sealed partial class Classic
         string Field(string label,string text)=>$"<tr><td style='border: 1px solid #FFFFFF;' align='right' valign='top'><b>{label}:</b></td><td>{H(text)}</td></tr>";
         var args=Args(s);
         var ignored=S.IsIgnored(s);
-        var buttons=Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
+        var buttons=ReadOnlyWeb?Icon(Auto+"?action=37&"+args,"log","Show match list item matches"):Icon(Epg+"?action=add&"+args,"add","Add Schedule")+" | "+Icon(Auto+"?action=14&"+args,"reload","Create Auto-Add Item")+" | "+
             Icon(Epg+"?action=26&"+args,ignored?"add":"stop","Toggle ignore")+" | "+Icon(Auto+"?action=37&"+args,"log","Show match list item matches");
+        if(webLevel.Schedules=='-')buttons="";
         var search=S.Get("guide.search.url").Replace("$TITLE",U(s.Title)).Replace("$SUB",U(s.Subtitle)).Replace("$CAT",U(s.Category));
         if(Uri.TryCreate(search,UriKind.Absolute,out var link)&&link.Scheme is "http" or "https") buttons+=" | "+Icon(search,"search","Search online");
         var body="<table align='center' border='0' cellpadding='4' cellspacing='2' width='90%'><tr><td align='right' colspan='2'>"+buttons+"</td></tr>"+

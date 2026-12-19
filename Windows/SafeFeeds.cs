@@ -327,7 +327,7 @@ sealed partial class Classic
 
     async Task<IResult> SafeFeeds(HttpRequest req)
     {
-        if(req.IsHttps)return Results.StatusCode(403);
+        if(req.IsHttps && webLevel!=WebLevel.Full)return Results.StatusCode(403);
         if(!post && Action=="scanProgress")return ScanUpdate(req);
         var ct=req.HttpContext.RequestAborted;
         if(!await FeedLock.WaitAsync(0,ct))return Html(Screen("EPG Sources",$"<h1>EPG Sources</h1><section class='pad'>Another source is loading. <a href='{FeedRoute}'>Return to sources</a></section>"));

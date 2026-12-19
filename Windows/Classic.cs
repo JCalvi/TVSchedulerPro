@@ -161,14 +161,29 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     string agent="";
     IFormFile? upload;
     bool keyboard;
-    RecordingLevel recordingLevel;
-    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S,recordingLevel!=RecordingLevel.Off),"text/html; charset=utf-8");
+    WebLevel webLevel=WebLevel.Full;
+    bool remoteWeb;
+    bool ReadOnlyWeb=>webLevel.Schedules!='W';
+    internal static bool AdminPage(string path)=>path is "/settings.html" or "/config.html" or "/custom-channel.html" or
+        Sys or Chan or FeedRoute or "/servlet/SafeXMLTV" or "/servlet/EstuaryLogo" or KFiles or KInfo or
+        "/servlet/FileManagementDataRes" or "/servlet/ArchiveDataRes" or "/servlet/TaskManagementDataRes";
+
+    // Match the action actually dispatched, after the query/form fields have been combined.
+    internal static bool BrowseAction(string? path,string action)=>(path,action) switch {
+        ("/" or "/servlet/ChannelLogo" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes",_)=>true,
+        (Sch,"" or "07") or (Epg,"now" or "12" or "22" or "25" or "06")=>true,
+        (Auto,"36" or "37" or "25") or (RemoteRoute,"" or "play" or "download")=>true,
+        ("/servlet/ApplyTransformRes" or KGuide or KSearch or KSchedule,"")=>true,
+        _=>false
+    };
+    IResult Html(string content)=>Results.Content(keyboard?content:Decorate(content,S,remoteWeb?webLevel:null),"text/html; charset=utf-8");
     static IResult Go(string url)=>Results.Redirect(url);
     static string Unavailable()=>Page("TV Scheduler Pro","This option is not available in the Windows version. <a href='/windows'>Windows tools</a>");
     public async Task<IResult> Render(HttpContext ctx)
     {
         var req=ctx.Request;
-        recordingLevel=req.IsHttps?ctx.RequestServices.GetRequiredService<Listener>().RecordingsFor(ctx.Connection.RemoteIpAddress):RecordingLevel.Off;
+        remoteWeb=req.IsHttps;
+        webLevel=remoteWeb?ctx.RequestServices.GetRequiredService<Listener>().WebAccessFor(ctx.Connection.RemoteIpAddress):WebLevel.Full;
         agent=req.Headers.UserAgent.ToString();
         keyboard=req.Path.Value is "/servlet/ApplyTransformRes" or KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo;
         post=HttpMethods.IsPost(req.Method);
@@ -181,7 +196,11 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 foreach(var item in form) fields[item.Key]=item.Value.ToString();
                 upload=form.Files.GetFile("file");
             }
-            if(req.IsHttps && (req.Path.Value,Action) is (Epg,"03" or "14" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
+            if(remoteWeb && req.Path.Value=="/settings.html" && webLevel.Settings=='R')
+                return Html(SettingsSummary());
+            if(webLevel.Schedules=='-' && req.Path.Value==Epg && Action=="25")return Results.StatusCode(403);
+            if(ReadOnlyWeb && req.Path.Value!=RemoteRoute && (post || !BrowseAction(req.Path.Value,Action)))return Results.StatusCode(403);
+            if(webLevel!=WebLevel.Full && (req.Path.Value,Action) is (Epg,"03" or "14" or "05" or "07" or "16" or "17" or "24") or (KGuide,"03") or (Auto,"18" or "26" or "28" or "29" or "30" or "31"))
                 return Results.StatusCode(403);
             if(post && S.On("security.captcha")) VerifyChallenge(req.Path.Value!);
             return req.Path.Value switch {
@@ -190,13 +209,13 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/config.html"=>Html(Raw("config")),
                 "/custom-channel.html"=>Html(Raw("custom-channel").Replace("$chanOldName","")),
                 "/servlet/ChannelLogo" when !post=>ChannelLogo(ctx),
-                "/servlet/EstuaryLogo" when !post && !req.IsHttps=>ChannelLogo(ctx),
+                "/servlet/EstuaryLogo" when !post=>ChannelLogo(ctx),
                 "/servlet/ApplyTransformRes"=>Html(Keyboard()),
                 KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!),
                 "/servlet/ContinuityImageDataRes"=>ContinuityImage(),
                 "/servlet/SignalStatisticsImageDataRes"=>SignalImage(),
                 Sch=>Schedule(),
-                "/servlet/SafeXMLTV"=>req.IsHttps || post ? Results.StatusCode(403) : Go(SafeRoute),
+                "/servlet/SafeXMLTV"=>post ? Results.StatusCode(403) : Go(SafeRoute),
                 Epg when Action is "16" or "17"=>SafeSetup(req),
                 FeedRoute=>await SafeFeeds(req),
                 Epg=>await Guide(),

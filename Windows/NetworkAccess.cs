@@ -100,8 +100,8 @@ sealed partial class Classic
     {
         var req=ctx.Request;
         var active=ctx.RequestServices.GetRequiredService<Listener>();
-        if(req.IsHttps || !active.Allows(ctx) || ctx.Connection.LocalPort!=active.LocalPort ||
-           (post && (!req.HasFormContentType || req.Headers.Origin.ToString()!=$"http://{req.Host}")))
+        if(!active.Allows(ctx) || (req.IsHttps ? webLevel!=WebLevel.Full : ctx.Connection.LocalPort!=active.LocalPort) ||
+           (post && (!req.HasFormContentType || req.Headers.Origin.ToString()!=$"{req.Scheme}://{req.Host}")))
             return Results.StatusCode(403);
 
         var saved=Listener.Load();
@@ -123,8 +123,9 @@ sealed partial class Classic
                 if(Q("networkForm")!="1")return Results.BadRequest();
                 string[] clients=Q("clients").Split(new[]{'\r','\n',',',';'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToArray();
                 if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
-                var rules=Q("recordingRules").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
-                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null,RecordingRules:rules):new Listener(local);
+                var rules=Q("webRules").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+                if(on && rules.Length==0)throw new InvalidDataException("Enter at least one web access rule.");
+                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),clients,selected.Length>1?selected[1..]:null,WebRules:rules):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
             }
@@ -175,7 +176,7 @@ sealed partial class Classic
               <section>
                 {Band("settings","LAN and VPN access")}
                 <div class="pad"><label><input type="checkbox" name="lan" id="lan" value="1" {Checked(enabled)}> <strong>Allow HTTPS access from selected devices</strong></label>
-                  <p>Clients need the recorder access key. They can use the guide, schedules and Auto-Add. Settings and Kodi stay local.</p></div>
+                  <p>Clients need the recorder access key. Web access rules apply to all selected recorder addresses. Kodi stays local.</p></div>
                 <fieldset id="lanFields" {(enabled?"":"disabled hidden")}>
                   <div class="pad netRow"><span id="ipLabel">Recorder IPv4 addresses</span>
                     <div class="addressChoices" role="group" aria-labelledby="ipLabel">
@@ -192,10 +193,11 @@ sealed partial class Classic
                   <div class="pad netRow"><label for="clients">Allowed clients</label>
                     <textarea name="clients" id="clients" rows="3" required placeholder="192.168.1.0/24">{H(clientsText)}</textarea>
                     <small>Enter the connecting devices’ IPv4 addresses or subnets, one per line. For example, enter 192.168.1.0/24 and add each permitted Tailscale device’s IP on its own line.</small></div>
-                  <div class="pad netRow"><label for="recordingRules">Recording access</label>
-                    <textarea id="recordingRules" name="recordingRules" rows="4" spellcheck="false" placeholder="192.168.* = read&#10;192.168.1.* = full">{H(SelectedValue("recordingRules",string.Join("\n",saved.RecordingRules??[])))}</textarea>
-                    <small>Only allowed clients can connect. Enter one IP, subnet or wildcard range per line followed by = off, list, read or full. Most specific match wins. Unmatched clients have no recording access.</small>
-                    <small>List shows recording names. Read adds playback and download. Full also allows permanent deletion. Use off to exclude a device.</small></div>
+                  <div class="pad netRow"><label for="webRules">Web access</label>
+                    <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
+                    <small><strong>Schedules / Recordings / Settings</strong> · W = write and read, R = read, <code>-</code> = blocked. Recordings also accepts L for listing only. R includes play and download.</small>
+                    <small>Use WWR or W,W,R to manage schedules and recordings with a read-only Settings summary. Only WWW can administer Settings, change permissions or run tasks.</small>
+                    <small>Enter one allowed IP, subnet or wildcard group per line. The most specific match wins. Unmatched clients are blocked. Use WWW only for trusted administrators.</small></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>
                   {(S.On("security.captcha")?Challenge("network"):"")}
