@@ -199,6 +199,25 @@ static class Tests
         request.Headers.Authorization="Basic "+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("test:pass"));
         Check(policy.Allowed(request).GetAwaiter().GetResult(),"authorised V299 group");
         Check(new Legacy(bytes).Timers().Count==1,"legacy job migration");
+        var futureBytes=bytes.ToArray();
+        var future=DateTimeOffset.UtcNow.AddDays(2);
+        var dateOffset=Convert.FromHexString("770800000000000f4240");
+        var endOffset=Convert.FromHexString("770800000000002ab980");
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(futureBytes.AsSpan(futureBytes.AsSpan().IndexOf(dateOffset)+2,8),future.ToUnixTimeMilliseconds());
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64BigEndian(futureBytes.AsSpan(futureBytes.AsSpan().IndexOf(endOffset)+2,8),future.AddMinutes(30).ToUnixTimeMilliseconds());
+        var migrationFolder=Directory.CreateTempSubdirectory();
+        try
+        {
+            var migrationStore=new Store(migrationFolder.FullName);
+            Task<Dictionary<string,string>> NoDevices()=>Task.FromResult(new Dictionary<string,string>());
+            var missing=Classic.ImportLegacy(migrationStore,futureBytes,NoDevices).GetAwaiter().GetResult();
+            Check(missing.Added==0&&missing.Skipped.Contains("ABC"),"individual import reports missing channels");
+            migrationStore.Update(s=>s with {Channels=new(){["ABC"]=new Channel("ABC",226500,7,21,512,650,1,-1)}});
+            var first=Classic.ImportLegacy(migrationStore,futureBytes,NoDevices).GetAwaiter().GetResult();
+            var duplicate=Classic.ImportLegacy(migrationStore,futureBytes,NoDevices).GetAwaiter().GetResult();
+            Check(first.Added==1&&duplicate.Added==0&&migrationStore.Current.Jobs.Count==1,"individual import adds pending timer once");
+        }
+        finally { migrationFolder.Delete(true); }
         var timer=new Legacy(bytes).Load().Shows.Single();
         Check(timer.Channel=="ABC" && timer.Title=="News" && timer.End-timer.Start==TimeSpan.FromMinutes(30),"legacy timer");
         try { new Legacy(bytes[..^1]).Load(); throw new Exception("Accepted truncated backup"); }

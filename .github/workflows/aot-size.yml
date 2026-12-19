@@ -11,11 +11,13 @@ jobs:
       matrix:
         include:
           - name: baseline
-            option: ''
-          - name: assets
-            option: ''
+            ref: c16f2e2c3fbb1c03fda9bfc1ccd380bd49cf9264
+          - name: classic-only
+            ref: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -32,47 +34,11 @@ jobs:
         shell: pwsh
         working-directory: Windows
         run: |
-          $extra = @()
-          if ('${{ matrix.option }}') { $extra += ('${{ matrix.option }}' -split ' ') }
-          dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=1.0.218 -o dist @extra
+          dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=1.0.$env:GITHUB_RUN_NUMBER -o dist
           if ($LASTEXITCODE) { throw "Publish failed" }
           if ($true) {
             & .\dist\TVSchedulerPro.exe --self-test
             if ($LASTEXITCODE) { throw 'Self-test failed' }
-          }
-          if ('${{ matrix.name }}' -eq 'assets') {
-            python -m pip install Pillow
-            if ($LASTEXITCODE) { throw 'Pillow install failed' }
-            @'
-          from pathlib import Path
-          from PIL import Image
-          import io
-          root = Path("dist/Classic")
-          for p in root.rglob("*.png"):
-              old = p.read_bytes()
-              with Image.open(io.BytesIO(old)) as im:
-                  if getattr(im,"n_frames",1) != 1:
-                      continue
-                  out = io.BytesIO()
-                  im.save(out, format="PNG", optimize=True, **{k:im.info[k] for k in ("icc_profile","transparency","dpi") if k in im.info})
-                  new = out.getvalue()
-                  if len(new) < len(old):
-                      with Image.open(io.BytesIO(new)) as check:
-                          assert im.convert("RGBA").tobytes() == check.convert("RGBA").tobytes(), p
-                      p.write_bytes(new)
-                      print(f"{p}: {len(old)} -> {len(new)}")
-          p = root / "themes/calvi/images/background.jpg"
-          old = p.read_bytes()
-          with Image.open(io.BytesIO(old)) as im:
-              out = io.BytesIO()
-              im.save(out, format="JPEG", quality=88, optimize=True, progressive=True, icc_profile=im.info.get("icc_profile"), exif=im.info.get("exif",b""))
-              new = out.getvalue()
-              if len(new) < len(old):
-                  p.write_bytes(new)
-                  print(f"{p}: {len(old)} -> {len(new)}")
-          '@ | Set-Content optimize-assets.py
-            python optimize-assets.py
-            if ($LASTEXITCODE) { throw 'Asset optimisation failed' }
           }
           $exe = Get-Item dist/TVSchedulerPro.exe
           $bytes = $exe.Length
@@ -90,7 +56,22 @@ jobs:
           path: |
             Windows/size.json
             Windows/assets.csv
-            Windows/dist/Classic/themes/calvi/images/background.jpg
+      - uses: microsoft/setup-msbuild@v3
+        if: matrix.name == 'classic-only'
+      - uses: actions/setup-node@v4
+        if: matrix.name == 'classic-only'
+        with:
+          node-version: 24
+      - name: Build capture helpers and test published Classic interface
+        if: matrix.name == 'classic-only'
+        shell: pwsh
+        run: |
+          ./Windows/build.ps1 -HelpersOnly
+          if ($LASTEXITCODE) { throw 'Helper build failed' }
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          if ($LASTEXITCODE) { throw 'Playwright install failed' }
+          node Windows/checks/classic.cjs
+          if ($LASTEXITCODE) { throw 'Classic browser test failed' }
   compare:
     if: always()
     needs: benchmark

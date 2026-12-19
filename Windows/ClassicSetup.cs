@@ -207,6 +207,28 @@ sealed partial class Classic
             return Html(Layout(header,Row("Folder unavailable")));
         }
     }
+    string SettingsBackupPage()
+    {
+        var html=Template("settings-data",("usingCAPTCHA","false"))
+                .Replace("System Setup Data","System Setup Data (includes email settings)")
+                .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
+                .Replace("like to load form the settings file.","like to load from the settings file.")
+                .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")
+                .Replace("name=\"file\"","name=\"file\" accept=\".zip\" required")
+                .Replace("<br><br><br><br><br><br>","");
+        var migration=$$"""
+            <tr><td colspan="2"><img src="/images/import.png" width="24" height="24" alt="">
+            <span class="areaTitle">Import individual legacy files</span></td></tr>
+            <tr><td>Import Channels.xml first. Times.sof adds pending timers and imports history.
+            CaptureDevices.sof selects matching installed tuners.</td></tr>
+            <tr><td class="backupControls">
+            <form name="legacyImport" action="{{Sys}}?action=legacyImport" method="post" enctype="multipart/form-data">
+              <label>Times.sof or CaptureDevices.sof <input type="file" name="file" accept=".sof" required></label>
+              <div class="formFooter">{{(S.On("security.captcha")?Challenge("legacyImport"):"")}}<input type="submit" value="Import SOF"></div>
+            </form></td></tr>
+            """;
+        return html.Insert(html.LastIndexOf("</table>",StringComparison.OrdinalIgnoreCase),migration);
+    }
     async Task<IResult> SystemPage()
     {
         switch(Action)
@@ -232,13 +254,8 @@ sealed partial class Classic
                 }));
             case "06":return Html(Template("AutoDelItems",("itemList",string.Concat(S.Managed.Where(f=>f.Expires!=DateTimeOffset.MaxValue).Select(f=>Row(H(f.Modified.ToLocalTime()),H(f.File),H(f.Expires.LocalDateTime),$"<a href='?action=keep&amp;file={U(f.File)}'>Keep</a>")))),("autoDelLog",string.Join("<br>",S.Deletions.Select(x=>H(x))))));
             case "keep":return Change(Sys+"?action=06",()=>store.Update(s=>s with {Managed=s.Managed.Select(f=>f.File==Q("file")?f with {Expires=DateTimeOffset.MaxValue}:f).ToList()}));
-            case "45":return Html(Template("settings-data",("usingCAPTCHA","false"))
-                .Replace("System Setup Data","System Setup Data (includes email settings)")
-                .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
-                .Replace("like to load form the settings file.","like to load from the settings file.")
-                .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")
-                .Replace("name=\"file\"","name=\"file\" accept=\".zip\" required")
-                .Replace("<br><br><br><br><br><br>",""));
+            case "45":return Html(SettingsBackupPage());
+            case "legacyImport":return post?await ImportLegacyFile():Results.StatusCode(405);
             case "38" when post:return SaveBackup();
             case "39" when post:return await LoadBackup();
             case "":return Html(Template("systeminfo",("sysinfo","<table>"+Row("Computer",H(Environment.MachineName))+Row("Operating System",H(Environment.OSVersion))+Row("Architecture",H(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture))+Row("Processors",Environment.ProcessorCount.ToString())+Row("Memory in use",H(Environment.WorkingSet/1048576+" MB"))+Row("Guide entries",guide.Shows.Count.ToString())+Row("Guide error",H(guide.Error))+Row("Schedules",S.Jobs.Count.ToString())+Row("Recordings",S.Jobs.Count(Running).ToString())+Row("Archive",S.Archive.Count.ToString())+Row(".NET",H(Environment.Version))+Row("Capture Devices",S.Tuners.Count.ToString())+Row("Channels",S.Channels.Count.ToString())+Row("Capture Path",H(S.Folder))+"</table>"))
@@ -285,6 +302,13 @@ sealed partial class Classic
               <button type="submit">Update frequency list</button>
               {(message==""?"":$"<div role='status' style='width:100%'>{H(message)}</div>")}
             </form>
+            <details class="pad"><summary>Scan a specific frequency</summary>
+              <form method="post" action="{Chan}?action=04" class="flex">
+                <label>Frequency (kHz) <input type="number" name="freq" value="177500" min="1" required></label>
+                <label>Bandwidth (MHz) <input type="number" name="band" value="7" min="1" required></label>
+                <button type="submit">Scan frequency</button>
+              </form>
+            </details>
             <details class="pad"><summary>Import ACMA ZIP manually</summary>
               <p>Download <strong>Broadcast Transmitter Excel</strong> from the <a href="https://www.acma.gov.au/list-transmitters-licence-broadcast" target="_blank" rel="noopener noreferrer">ACMA transmitter list</a>. Use the publication date shown on that page.</p>
               <form method="post" enctype="multipart/form-data" action="{Chan}?action=importStations" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px">
