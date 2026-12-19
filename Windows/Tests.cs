@@ -274,6 +274,9 @@ static class Tests
             "Deleted Auto-Add occurrence remains suppressed after removal");
         var pvrRescan=(pvrRemoved with {Rules=[new(detailed.Channel,detailed.Title,0,0)]}).ApplyRules([detailed],now);
         Check(pvrRescan.Jobs.Count==0,"Cancelled Auto-Add occurrence is not recreated by a rescan");
+        var replacementShow=detailed with {Title="Replacement programme"};
+        var replacementRescan=(pvrRemoved with {Rules=[new(detailed.Channel,replacementShow.Title,0,0)]}).ApplyRules([replacementShow],now);
+        Check(replacementRescan.Jobs.Any(x=>x.Pending&&x.Show.Title==replacementShow.Title),"Cancellation does not suppress a different programme at the same time");
         Check(ReferenceEquals(pvrRemoved,PvrApi.Cancel(pvrRemoved,PvrApi.TimerId(pvrAuto),now)),"Repeated delete of removed timer is harmless");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try

@@ -19,7 +19,7 @@ record Rule(string Channel, string Title, int Before, int After, bool Enabled=tr
     public bool Accept(State s,Show p)=> (!ExcludeRepeats||p.Flags?.Contains(0)!=true) &&
         (Channel=="*"||Channel==p.Channel) && Names().Any(n=>s.MatchesShow(n,p));
 }
-record SuppressedOccurrence(string Channel,DateTimeOffset Start,DateTimeOffset End);
+record SuppressedOccurrence(string Channel,DateTimeOffset Start,DateTimeOffset End,string Title);
 record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null,DateTimeOffset? StopAt=null,DateTimeOffset? PlannedEnd=null)
 {
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
@@ -54,17 +54,17 @@ partial record State
             throw new InvalidDataException("Check channel, title, times and padding.");
         if (Jobs.Any(j => j.Show.Channel == show.Channel && j.Show.Start == show.Start && j.Status is not ("Cancelled" or "Skipped")))
             return this;
-        return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)], Suppressed=Suppressed.Where(x=>x.Channel!=show.Channel||x.Start!=show.Start).ToList() };
+        return this with { Jobs = [..Jobs, new(Guid.NewGuid(),show,before,after)], Suppressed=Suppressed.Where(x=>x.Channel!=show.Channel||x.Start!=show.Start||!string.Equals(x.Title,show.Title,StringComparison.OrdinalIgnoreCase)).ToList() };
     }
     // Cancelling an individual occurrence must not remove the recurring rule.
     internal State CancelOccurrence(Guid id,DateTimeOffset now,bool skip=false)
     {
         var j=Jobs.Find(x=>x.Id==id);
-        if(j==null||!j.Pending)return this;
+        if(j==null||!j.Pending||skip&&j.Status is ("Starting" or "Recording"))return this;
         var next=j.Status is "Starting" or "Recording"?j.RequestStop(now):
             j with {Status=skip||j.Repeat is >=1 and <=4?"Skipped":"Cancelled",RetryAt=null};
-        var suppressed=Suppressed.Where(x=>x.End>now&&!(x.Channel==j.Show.Channel&&x.Start==j.Show.Start)).ToList();
-        if(j.Show.End>now)suppressed.Add(new(j.Show.Channel,j.Show.Start,j.Show.End));
+        var suppressed=Suppressed.Where(x=>x.End>now&&!(x.Channel==j.Show.Channel&&x.Start==j.Show.Start&&string.Equals(x.Title,j.Show.Title,StringComparison.OrdinalIgnoreCase))).ToList();
+        if(j.Show.End>now)suppressed.Add(new(j.Show.Channel,j.Show.Start,j.Show.End,j.Show.Title));
         return this with {Jobs=Jobs.Select(x=>x.Id==id?next:x).ToList(),Suppressed=suppressed};
     }
     internal State DeleteSchedule(Guid id,DateTimeOffset now)
@@ -88,10 +88,11 @@ partial record State
         foreach(var show in candidates)
         {
             if(!rule.Accept(this,show)||!handled.Add((show.Channel,show.Start))) continue;
-            if(state.Suppressed.Any(x=>x.Channel==show.Channel&&x.Start==show.Start&&x.End>now))
+            if(state.Suppressed.Any(x=>x.Channel==show.Channel&&x.Start==show.Start&&x.End>now&&string.Equals(x.Title,show.Title,StringComparison.OrdinalIgnoreCase)))
             {if(report!=null)report.Cancelled++;continue;}
             if(IsIgnored(show)) { if(report!=null) report.Ignored++; continue; }
-            var existing=state.Jobs.Find(j => (j.Show.Channel==show.Channel && j.Show.Start==show.Start) ||
+            var existing=state.Jobs.Find(j => (j.Show.Channel==show.Channel && j.Show.Start==show.Start &&
+                (j.Status is not ("Cancelled" or "Skipped")||string.Equals(j.Show.Title,show.Title,StringComparison.OrdinalIgnoreCase))) ||
                 rule.CheckType!=0 && SameProgramme(rule.CheckType==2?j.Show with {Channel=show.Channel}:j.Show,show));
             if(existing!=null)
             {
