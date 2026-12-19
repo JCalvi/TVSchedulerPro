@@ -1,0 +1,77 @@
+name: AOT size experiments
+on:
+  push:
+    branches: [experiment/aot-size]
+  workflow_dispatch:
+jobs:
+  benchmark:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: baseline
+            option: ''
+          - name: resource-keys
+            option: '-p:UseSystemResourceKeys=true'
+          - name: event-source
+            option: '-p:EventSourceSupport=false'
+          - name: debugger
+            option: '-p:DebuggerSupport=false'
+          - name: http-activity
+            option: '-p:HttpActivityPropagationSupport=false'
+          - name: stack-traces
+            option: '-p:StackTraceSupport=false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile native host
+        shell: pwsh
+        working-directory: Windows
+        run: |
+          New-Item -ItemType Directory -Force obj | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
+          cmd.exe /d /c $compile
+          if ($LASTEXITCODE) { throw "Native compile failed" }
+      - name: Publish and measure
+        shell: pwsh
+        working-directory: Windows
+        run: |
+          $extra = @()
+          if ('${{ matrix.option }}') { $extra += '${{ matrix.option }}' }
+          dotnet publish TVSchedulerPro.csproj -c Release -r win-x64 --self-contained true -p:PublishAot=true -p:DebugType=none -p:Version=1.0.218 -o dist @extra
+          if ($LASTEXITCODE) { throw "Publish failed" }
+          $exe = Get-Item dist/TVSchedulerPro.exe
+          $bytes = $exe.Length
+          $assets = Get-ChildItem dist/Classic -File -Recurse
+          $assetBytes = ($assets | Measure-Object Length -Sum).Sum
+          $result = [ordered]@{ variant = '${{ matrix.name }}'; exeBytes = $bytes; assetBytes = $assetBytes; assetCount = $assets.Count }
+          $result | ConvertTo-Json | Set-Content size.json
+          $result | ConvertTo-Json | Out-Host
+          "Executable: $bytes bytes; web assets: $assetBytes bytes" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: size-${{ matrix.name }}
+          path: Windows/size.json
+  compare:
+    if: always()
+    needs: benchmark
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: size-*
+          path: results
+      - shell: pwsh
+        run: |
+          $rows = Get-ChildItem results -Recurse -Filter size.json | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json }
+          $baseline = $rows | Where-Object variant -eq baseline
+          if (!$baseline) { throw 'Baseline unavailable' }
+          '| Variant | EXE bytes | Saved bytes |' >> $env:GITHUB_STEP_SUMMARY
+          '|---|---:|---:|' >> $env:GITHUB_STEP_SUMMARY
+          foreach ($row in $rows) {
+            "| $($row.variant) | $($row.exeBytes) | $($baseline.exeBytes - $row.exeBytes) |" >> $env:GITHUB_STEP_SUMMARY
+          }
