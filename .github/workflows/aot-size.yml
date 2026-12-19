@@ -64,8 +64,12 @@ jobs:
         if: matrix.name == 'combined'
         shell: pwsh
         run: |
-          ./Windows/build.ps1 -HelpersOnly
-          if ($LASTEXITCODE) { throw 'Helper build failed' }
+          Push-Location $env:GITHUB_WORKSPACE
+          try {
+            ./Windows/build.ps1 -HelpersOnly
+            if ($LASTEXITCODE) { throw 'Helper build failed' }
+          } finally { Pop-Location }
+          Set-Location $env:GITHUB_WORKSPACE
           & .\Windows\dist\TVSchedulerPro.exe --helper-test
           if ($LASTEXITCODE) { throw 'Helper tests failed' }
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
