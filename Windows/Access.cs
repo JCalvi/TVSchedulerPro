@@ -4,7 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 
 // Network policy is local to the recorder and never travels in a web backup.
 sealed partial record Listener(int LocalPort=8420,string Address="",int Port=8443,string Thumbprint="",
-    string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? WebRules=null)
+    string[]? AdditionalAddresses=null,string ProtectedCertificate="",string[]? WebRules=null,string? FirewallScope=null)
 {
     readonly (System.Net.IPNetwork Network,WebLevel Level)[] webGroups=ParseGroups(WebRules);
     static (System.Net.IPNetwork Network,WebLevel Level)[] ParseGroups(string[]? rules)
@@ -61,6 +61,18 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
             entry!=$"{network.BaseAddress}/{network.PrefixLength}")
             throw new InvalidDataException("Enter an IPv4 address, a trailing wildcard such as 192.168.1.* or a subnet such as 192.168.1.0/24.");
         return network;
+    }
+
+    internal static string FirewallNetwork(string value)
+    {
+        var scope=value.Trim();
+        if(scope is "" or "LocalSubnet")return "LocalSubnet";
+        if(scope.Contains('/'))
+        {
+            try { return ClientNetwork(scope).ToString(); }
+            catch(InvalidDataException) { }
+        }
+        throw new InvalidDataException("Enter a firewall subnet such as 192.168.1.0/24 or leave it blank for local subnets.");
     }
 
     public static Listener Load()

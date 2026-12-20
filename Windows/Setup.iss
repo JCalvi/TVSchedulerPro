@@ -277,9 +277,12 @@ begin
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
+var Code: Integer;
 begin
   if Step <> usUninstall then Exit;
   if not StopRecorder then RaiseException('Cannot stop TVSPWindows.');
+  if not Exec(ExpandConstant('{app}\{#Exe}'), '--remove-firewall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+    Log('Unable to remove managed TVSP firewall rule. Check Windows Firewall.');
   if HasService and not Control('delete TVSPWindows') then RaiseException('Cannot remove TVSPWindows.');
   RemoveOwnedFilters(True, True);
 end;

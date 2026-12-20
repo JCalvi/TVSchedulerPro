@@ -55,7 +55,15 @@ Choose **Classic Light**, **Classic Blue**, **Classic Dark**, **Modern Light**, 
 
  Use **Schedules → Add New** to schedule a recording or choose **Record now** in the manual timer form. To create a fixed number of daily or weekly recordings, enter Occurrences; leave it blank for unlimited repeats. Classic pages use a session cookie that expires when the service restarts.
 
+## Windows Firewall
+
+On the recorder, open **Settings → Network Access**, enable HTTPS, select the recorder addresses and optionally tick **Automatically manage Windows Firewall rule**. Leave the client subnet blank for Windows local subnets or enter a single IPv4 network such as `192.168.1.0/24`. Save and restart **TVSPWindows** between recordings. Check the startup result on the same page.
+
+The rule covers inbound TCP for TVSchedulerPro.exe on the selected HTTPS addresses and port, on the Private profile only. Existing and new installations default to manual management. Review any separate rules as they can still grant access. The access key and [Web access permissions](V299.md#web-access-groups) remain required.
+
 ## External FFmpeg
+
+On iPad and iPhone, assisted **Play** starts in compatibility mode. The recorder converts video to progressive H.264 and audio to AAC using the same external FFmpeg. This uses more recorder CPU. If Safari blocks autoplay, tap Play in the video controls. Seeking is limited to buffered video. No separate mobile player installation is required.
 
 Install Windows x64 FFmpeg with AAC and libx264 support on the recorder for assisted browser playback. FFmpeg is separate from TV Scheduler Pro. For shared builds, keep the supplied DLLs with the executable. Release and nightly version strings are supported.
 

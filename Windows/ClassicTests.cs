@@ -81,6 +81,14 @@ sealed partial class Classic
     public static void Verify()
     {
         VerifyPlaybackFilter();
+        if(Listener.FromJson("{}").FirewallScope!=null || Listener.FirewallNetwork("")!="LocalSubnet" ||
+            Listener.FirewallNetwork("192.168.1.0/24")!="192.168.1.0/24")
+            throw new Exception("Firewall defaults or subnet");
+        foreach(var badScope in new[]{"0.0.0.0/0","192.168.1.9/24","::/64","Any","*","10.0.0.0/8,Any"})
+        {
+            try { Listener.FirewallNetwork(badScope); throw new Exception("Accepted firewall scope "+badScope); }
+            catch(InvalidDataException) { }
+        }
         const string profile=@"C:\Users\Calvi";
         if(!PlaybackHelper.InProfile(@"C:\Users\Calvi\OneDrive\HTPC\Command\filters\Encoders\ffmpeg\ffmpeg.exe",profile) ||
            PlaybackHelper.InProfile(@"C:\Users\CalviOther\ffmpeg.exe",profile) ||

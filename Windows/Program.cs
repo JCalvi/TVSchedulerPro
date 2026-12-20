@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using System.Xml;
 
 #if NATIVE_PREVIEW
+if(args is ["--remove-firewall"]) { Environment.ExitCode=RecorderFirewall.Apply(null)?0:1; return; }
 if(args is ["--authorise-launch"]) { Environment.ExitCode=QuickLaunch.Authorise(); return; }
 if(args is ["--kb" or "--main"]) { Environment.ExitCode=await QuickLaunch.Open(args[0]=="--kb"); return; }
 if(args is ["--copy-key"]) { Environment.ExitCode=Tray.CopyAccessKey(); return; }
@@ -239,6 +240,7 @@ Console.WriteLine($"Open http://localhost:{listener.LocalPort} using the key in 
 #if NATIVE_PREVIEW
 app.Lifetime.ApplicationStarted.Register(()=>_ = Tray.Broadcast(store,listener.LocalPort,app.Lifetime.ApplicationStopping));
 #endif
+app.Lifetime.ApplicationStarted.Register(()=>RecorderFirewall.Apply(listener,app.Logger));
 app.Run();
 
 static async Task<Dictionary<string,string>> Devices() => (await Graph.Query("device"))

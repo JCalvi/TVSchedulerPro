@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)" } }
 if (!$HelpersOnly) {
+    & "$PSScriptRoot/checks/firewall.ps1"
     $buildNumber = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
     if ($buildNumber -notmatch '^[0-9]+$') { throw 'Invalid build number' }
     $version = "1.0.$buildNumber"

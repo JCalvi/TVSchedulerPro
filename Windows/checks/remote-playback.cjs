@@ -5,12 +5,13 @@ const vm = require('node:vm')
 const path = require('node:path')
 const script = fs.readFileSync(path.join(__dirname,'../Blue/javascript/remote-playback.js'),'utf8')
 
-async function scenario({transport=true,supported=true,denied=false,foreign=false}={}) {
+async function scenario({transport=true,supported=true,denied=false,foreign=false,mobile=false,media=true,buffered=false}={}) {
   const listeners = new Map(), windowEvents = new Map()
   const status = {textContent:''}
   const calls = []
   let errorHandler
   const video = {
+    currentTime:0,
     dataset:{source:foreign?'https://outside.invalid/media':'/servlet/RemoteRecordings?id=abc&action='+(transport?'play':'stream'),transport:String(transport)},
     addEventListener(name,handler){listeners.set(name,handler)},
     play(){calls.push('play');return denied?Promise.reject({name:'NotAllowedError'}):Promise.resolve()},
@@ -38,10 +39,36 @@ async function scenario({transport=true,supported=true,denied=false,foreign=fals
       return instance
     }
   }
+  class TestURL extends URL {
+    static createObjectURL(m){queueMicrotask(()=>m.open());return 'blob:mobile'}
+    static revokeObjectURL(){calls.push('revoke')}
+  }
+  class Media {
+    static isTypeSupported(mime){return mime==='video/mp4; codecs="avc1.64001f,mp4a.40.2"'}
+    addEventListener(name,fn){if(name==='sourceopen')this.open=fn}
+    addSourceBuffer(){
+      return {buffered:buffered?{length:1,start:()=>0,end:()=>40}:{length:0},
+        remove(start,end){
+          calls.push(['remove',start,end])
+          this.buffered.length=0
+          queueMicrotask(()=>this.onupdateend())
+        },appendBuffer(data){
+        calls.push('append:'+data.length)
+        queueMicrotask(()=>this.onupdateend())
+      }}
+    }
+    endOfStream(){calls.push('end')}
+  }
   let timer
   const context={
-    URL,Promise,queueMicrotask,
-    window:{mpegts,addEventListener(name,handler){windowEvents.set(name,handler)}},
+    URL:TestURL,Promise,queueMicrotask,AbortController,
+    async fetch(url,opts){
+      calls.push([url,opts.credentials,opts.redirect])
+      opts.signal.addEventListener('abort',()=>calls.push('abort'))
+      const chunks=[Buffer.alloc(7),Buffer.alloc(3)]
+      return {ok:true,body:{getReader:()=>({read:async()=>({done:!chunks.length,value:chunks.shift()})})}}
+    },
+    window:{mpegts,navigator:mobile?{platform:"MacIntel",maxTouchPoints:5}:{},ManagedMediaSource:media?Media:null,ReadableStream:true,addEventListener(name,handler){windowEvents.set(name,handler)}},
     location:{origin:'https://recorder.test'},
     document:{getElementById:id=>({remoteVideo:video,playbackStatus:status})[id]},
     setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=null}
@@ -95,5 +122,24 @@ async function scenario({transport=true,supported=true,denied=false,foreign=fals
   const foreign=await scenario({foreign:true})
   assert.match(foreign.status.textContent,/Invalid recording source/)
   assert.ok(!foreign.calls.includes('create'))
+  const ipad=await scenario({transport:false,mobile:true,denied:true})
+  await new Promise(setImmediate)
+  assert.equal(ipad.video.src,'blob:mobile')
+  assert.equal(ipad.video.disableRemotePlayback,true)
+  assert.match(ipad.status.textContent,/Press Play/)
+  assert.deepEqual(ipad.calls,['play',['https://recorder.test/servlet/RemoteRecordings?id=abc&action=stream&compatible=1','same-origin','error'],'append:7','append:3','end'])
+  ipad.windowEvents.get('pagehide')()
+  assert.deepEqual(ipad.calls.slice(-4),['abort','revoke','pause','reset'])
+  const paused=await scenario({transport:false,mobile:true,buffered:true})
+  await new Promise(setImmediate)
+  assert.equal(paused.calls.length,2)
+  paused.video.currentTime=25
+  paused.timeout()
+  await new Promise(setImmediate)
+  assert.deepEqual(paused.calls.slice(2),[['remove',0,15],'append:7','append:3','end'])
+  const fallback=await scenario({transport:false,mobile:true,media:false})
+  assert.ok(fallback.video.src.endsWith('&compatible=1'))
+  const untrusted=await scenario({transport:false,mobile:true,foreign:true})
+  assert.match(untrusted.status.textContent,/Invalid recording source/)
   console.log('Remote player wiring, autoplay, cleanup, timeout, codec fallback and URL checks passed')
 })().catch(error=>{console.error(error);process.exitCode=1})

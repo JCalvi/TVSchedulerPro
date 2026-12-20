@@ -123,7 +123,14 @@ sealed partial class Classic
                 if(Q("networkForm")!="1")return Results.BadRequest();
                 if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
                 var rules=Q("webRules").Replace("\r\n","\n").Replace('\r','\n').Split('\n',StringSplitOptions.TrimEntries);
-                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),selected.Length>1?selected[1..]:null,WebRules:rules):new Listener(local);
+                if(req.IsHttps && (Q("manageFirewall")!="" || Q("firewallSubnet")!=""))
+                    return Results.StatusCode(403);
+                if(req.IsHttps && saved.FirewallScope!=null &&
+                    (!on || saved.Port!=N("httpsPort") || !saved.Addresses().SequenceEqual(selected)))
+                    throw new InvalidDataException("Change managed firewall endpoints locally on the recorder.");
+                string? scope=req.IsHttps?saved.FirewallScope:
+                    on && Q("manageFirewall")=="1"?Listener.FirewallNetwork(Q("firewallSubnet")):null;
+                var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),selected.Length>1?selected[1..]:null,WebRules:rules,FirewallScope:scope):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
             }
@@ -141,6 +148,13 @@ sealed partial class Classic
             string.Concat(certs.Select(c=>Option(c.Key,c.Value,c.Key.Equals(certificate,StringComparison.OrdinalIgnoreCase))));
         if(certificate!="" && certificate!=Listener.Automatic && !certs.ContainsKey(certificate))
             certList+=Option(certificate,"Saved certificate unavailable",true);
+        string firewall=req.IsHttps?"":$"""
+            <div class="pad netRow"><label for="manageFirewall">Windows Firewall</label>
+              <div><label><input type="checkbox" id="manageFirewall" name="manageFirewall" value="1" {Checked(post?Q("manageFirewall")=="1":saved.FirewallScope!=null)}> Automatically manage Windows Firewall rule</label>
+                <p><label for="firewallSubnet">Client subnet (optional)</label>
+                <input type="text" id="firewallSubnet" name="firewallSubnet" placeholder="192.168.1.0/24" value="{H(SelectedValue("firewallSubnet",saved.FirewallScope is null or "LocalSubnet"?"":saved.FirewallScope))}"></p></div>
+              <small>Private networks only. Leave blank for all directly connected subnets. Applies to this program, selected addresses and HTTPS port after restart. Web access permissions still apply.</small></div>
+            """;
         string download="";
         if(automatic is { } cert)
         {
@@ -165,6 +179,7 @@ sealed partial class Classic
                 <div class="pad"><strong>Running now</strong> {Endpoints(active,true)}</div>
                 {(active.CertificateFailed?"<div class='pad' role='alert'>LAN access is off because the HTTPS certificate was unavailable or invalid at startup. Local recording remains enabled. Select a valid certificate or automatic setup, save and restart the service when no recordings are running.</div>":"")}
                 {pending}
+                {(req.IsHttps?"":$"<div class='pad' id='firewallStatus' role='status'>Windows Firewall at startup: {H(RecorderFirewall.Status)}</div>")}
                 <div class="pad netRow"><label for="localPort">Local HTTP port</label>
                   <input type="number" id="localPort" name="localPort" min="1" max="65535" required value="{H(SelectedValue("localPort",saved.LocalPort.ToString()))}">
                   <small>Used by the tray and Kodi. Update Kodi if you change this port.</small>
@@ -182,7 +197,8 @@ sealed partial class Classic
                     </div><small>Choose one or more addresses, including LAN and Tailscale. New adapters stay off until selected.</small></div>
                   <div class="pad netRow"><label for="httpsPort">HTTPS port</label>
                     <input type="number" id="httpsPort" name="httpsPort" min="1" max="65535" required value="{H(SelectedValue("httpsPort",saved.Port.ToString()))}">
-                    <small>Allow this port in Windows Firewall only for the permitted clients on your private network.</small></div>
+                    <small>Allow inbound TCP only for trusted clients.</small></div>
+                  {firewall}
                   <div class="pad netRow"><label for="certificate">Server certificate</label>
                     <select id="certificate" name="certificate" required>{certList}</select>
                     <small>Automatic setup covers {H(Listener.ComputerName)} and all selected addresses. Trust it once per client and again if the certificate changes.</small></div>

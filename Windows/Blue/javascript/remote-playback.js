@@ -12,6 +12,64 @@
   const source = new URL(video.dataset.source, location.origin);
   const isTransport = video.dataset.transport === 'true';
 
+  const nav = window.navigator;
+  const appleMobile = /iPad|iPhone|iPod/.test(nav?.userAgent || '') ||
+    (nav?.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  const assistedMobile = appleMobile && !isTransport && source.searchParams.get('action') === 'stream';
+  if (assistedMobile) source.searchParams.set('compatible', '1');
+
+  // The FFmpeg pipe cannot satisfy Safari's byte-range probes. Supply the
+  // progressive H.264/AAC fragments through one authenticated sequential GET.
+  function streamMobile() {
+    const Media = window.MediaSource || window.ManagedMediaSource;
+    const mime = 'video/mp4; codecs="avc1.64001f,mp4a.40.2"';
+    if (!Media?.isTypeSupported(mime) || !window.ReadableStream) return false;
+    const media = new Media();
+    const url = URL.createObjectURL(media);
+    const controller = new AbortController();
+    const {signal} = controller;
+    player = {destroy() {
+      controller.abort();
+      URL.revokeObjectURL(url);
+    }};
+    if (Media === window.ManagedMediaSource) video.disableRemotePlayback = true;
+    media.addEventListener('sourceopen', async () => {
+      if (signal.aborted) return;
+      try {
+        const buffer = media.addSourceBuffer(mime);
+        const update = action => new Promise((resolve, reject) => {
+          buffer.onupdateend = resolve;
+          buffer.onerror = reject;
+          buffer.onabort = reject;
+          action();
+        });
+        const response = await fetch(source.href, {credentials:'same-origin', redirect:'error', signal});
+        if (!response.ok || !response.body) throw new Error('Stream unavailable');
+        const reader = response.body.getReader();
+        while (!signal.aborted) {
+          const ranges = buffer.buffered;
+          if (ranges.length && ranges.end(ranges.length - 1) > video.currentTime + 30) {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            continue;
+          }
+          if (ranges.length && ranges.start(0) < video.currentTime - 20)
+            await update(() => buffer.remove(0, video.currentTime - 10));
+          const {done, value} = await reader.read();
+          if (signal.aborted) return;
+          if (done) {
+            media.endOfStream();
+            return;
+          }
+          await update(() => buffer.appendBuffer(value));
+        }
+      } catch {
+        if (!signal.aborted) fail('Compatibility streaming failed on this device.');
+      }
+    }, {once:true});
+    video.src = url;
+    return true;
+  }
+
   function clearStartupTimeout() {
     clearTimeout(startupTimeout);
     startupTimeout = null;
@@ -111,7 +169,7 @@
         fail('Transport stream playback could not be started.');
         return;
       }
-    } else {
+    } else if (!assistedMobile || !streamMobile()) {
       // FFmpeg fragmented MP4 and other native containers are handled by the browser's native player.
       video.src = source.href;
     }
