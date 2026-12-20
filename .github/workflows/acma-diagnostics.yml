@@ -5,7 +5,7 @@ on:
       target:
         description: Diagnostic target
         type: choice
-        options: [catalogue, acma, all]
+        options: [catalogue, acma, updater, all]
         default: catalogue
 permissions:
   contents: read
@@ -80,3 +80,20 @@ jobs:
           $json.result | Select-Object title,metadata_modified,license_title | Format-List | Out-Host
           $json.result.resources | Select-Object name,format,url,last_modified,resource_type | Format-List | Out-Host
           Write-Host 'A catalogue link back to www.acma.gov.au is not an independent data mirror.'
+
+  updater:
+    if: inputs.target == 'updater' || inputs.target == 'all'
+    runs-on: windows-2022
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Parse updater and build scripts
+        shell: powershell
+        run: |
+          foreach ($path in 'Windows/Update-ACMA.ps1','Windows/build.ps1') {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors) { throw ($errors | Out-String) }
+            Write-Host "Windows PowerShell syntax OK: $path"
+          }

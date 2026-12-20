@@ -90,6 +90,12 @@ Install Visual Studio 2022 with Desktop development with C++, the Windows SDK an
 
 The build output is in `Windows\dist`. The [Windows recorder workflow](.github/workflows/windows.yml) builds the application, runs automated tests and produces the installer and interface screenshots.
 
+### Refreshing the Australian transmitter list
+
+The Windows build uses the checked-in station list plus the latest repository-cached ACMA workbook, if present. No ACMA network request is made during the build. The existing importer validates the workbook, which is not shipped in the installer.
+
+Maintainers can run [Windows/Update-ACMA.ps1](Windows/Update-ACMA.ps1) on a Windows PC with Git for Windows installed and write access to this repository. It downloads the current official workbook, checks its structure and date, and pushes only a newer original ZIP into `scheduler/data/acma/`. Use `-CheckOnly` to test without uploading. Cache-only commits use `[skip ci]` so the next normal build (or a manual Windows recorder workflow dispatch) picks up the update. Git Credential Manager handles authentication; no token is embedded in the script. See [NOTICE.md](NOTICE.md) for the ACMA data licence.
+
 ## Documentation and support
 
 - [Windows installation, configuration and migration](Windows/README.md)

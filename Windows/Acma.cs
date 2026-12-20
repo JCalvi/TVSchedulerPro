@@ -169,11 +169,6 @@ static class Acma
         {
             var seed=Bundled();
             var current=directory==null?seed:Current(directory);
-            using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
-                {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
-            client.DefaultRequestVersion=System.Net.HttpVersion.Version11;
-            client.DefaultRequestHeaders.UserAgent.ParseAdd(EdgeUserAgent());
-            if(directory==null && archivePath==null)Console.WriteLine("ACMA .NET user-agent: "+client.DefaultRequestHeaders.UserAgent);
             string date;
             byte[] bytes;
             bool unchanged=false;
@@ -195,7 +190,7 @@ static class Acma
                 var installed=DateOnly.ParseExact(Version(current),"yyyy-MM-dd",CultureInfo.InvariantCulture);
                 if(archivePath!=null)
                 {
-                    stage="Reading build-downloaded ACMA ZIP";
+                    stage="Reading cached ACMA ZIP";
                     if(directory!=null)throw new InvalidOperationException("Build archive only.");
                     var info=new FileInfo(archivePath);
                     if(info.Length is 0 or >10_000_000)throw new InvalidDataException("Select a ZIP up to 10 MB.");
@@ -203,6 +198,10 @@ static class Acma
                 }
                 else
                 {
+                    using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=System.Net.DecompressionMethods.All})
+                    {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
+                    client.DefaultRequestVersion=System.Net.HttpVersion.Version11;
+                    client.DefaultRequestHeaders.UserAgent.ParseAdd(EdgeUserAgent());
                     var found=await FindArchive(today,installed,url=>{
                         ct.ThrowIfCancellationRequested();
                         stage="Downloading ACMA ZIP for "+url.Split('/')[^2];

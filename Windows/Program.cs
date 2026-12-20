@@ -12,10 +12,10 @@ if(args is ["-open_home" or "-open_config"]) { Environment.ExitCode=await Tray.S
 if(args is ["--tray","--startup"] && !Tray.StartAtLogin)return;
 if(args is ["--tray"] or ["--tray","--startup"]) { Environment.ExitCode=Tray.Run(); return; }
 #endif
-if(args is ["--update-stations"] or ["--update-stations-from",_])
+if(args is ["--update-stations-from",var archive])
 {
-    try {Console.WriteLine(await Acma.Refresh(null,CancellationToken.None,archivePath:args.Length==2?args[1]:null));}
-    catch(Exception ex){Console.WriteLine($"ACMA unavailable, retaining bundled list: {ex.Message} Root cause: {ex.GetBaseException().Message}");}
+    try {Console.WriteLine(await Acma.Refresh(null,CancellationToken.None,archivePath:archive));}
+    catch(Exception ex){Console.Error.WriteLine($"ACMA cache import failed: {ex.Message}");Environment.ExitCode=1;}
     return;
 }
 if(args.Contains("--self-test")) { Acma.Verify(); Tests.Run(); Classic.Verify(); return; }
