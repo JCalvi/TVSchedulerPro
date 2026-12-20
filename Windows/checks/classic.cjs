@@ -1304,6 +1304,8 @@ async function verify(){
     await page.goto(base+'/servlet/ApplyTransformRes?xml=null&xsl=kb-root')
     assert.equal(await page.locator('.station [data-logo]').count(),0)
     assert.ok(await page.locator('.estuaryBrand span').evaluate(i=>getComputedStyle(i).backgroundImage.includes('/images/tvsp.svg')))
+    const menu=base+'/servlet/ApplyTransformRes?xml=root&xsl=kb-buttons'
+    const enter=async()=>Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
     await capture('EstuaryHome')
     const tile=page.locator('.station[href*="action=05"]').first()
     const programmeLink=new URL(await tile.getAttribute('href'),base)
@@ -1403,7 +1405,6 @@ async function verify(){
     await page.goto(base+'/servlet/EpgDataRes?action=22&search=yes&kwMatch=News')
     await page.locator('td.epgSearchResults').first().waitFor()
     await capture('Search')
-    const menu=base+'/servlet/ApplyTransformRes?xml=root&xsl=kb-buttons'
     const kb=base+'/servlet/KB'
     await page.goto(base+'/servlet/ApplyTransformRes?xml=null&xsl=kb-root')
     assert.equal(page.frames().length,1)
@@ -1413,7 +1414,6 @@ async function verify(){
     await page.locator('[value*="KBScheduleDataRes"][value*="filter=1"]').first().waitFor()
     await capture('KeyboardSchedules')
     const destinations=['KBEpgDataRes','KBScheduleDataRes','KBEpgItemsRes','KBScheduleDataRes','KBAutoAddRes','KBFileManagerRes','ApplyTransformRes']
-    const enter=async()=>Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
     for(const [i,destination] of destinations.entries()){
       console.log('Testing keyboard menu',i,destination)
       await page.goto(menu)
