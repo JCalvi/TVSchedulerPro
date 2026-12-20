@@ -171,7 +171,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     internal static bool BrowseAction(string? path,string action)=>(path,action) switch {
         ("/" or "/servlet/ChannelLogo" or "/servlet/SignalStatisticsImageDataRes" or "/servlet/ContinuityImageDataRes",_)=>true,
         (Sch,"" or "07") or (Epg,"now" or "12" or "22" or "25" or "06")=>true,
-        (Auto,"36" or "37" or "25") or (RemoteRoute,"" or "play" or "download")=>true,
+        (Auto,"36" or "37" or "25") or (RemoteRoute,"" or "player" or "play" or "download")=>true,
         ("/servlet/ApplyTransformRes" or KGuide or KSearch or KSchedule,"")=>true,
         _=>false
     };

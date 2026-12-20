@@ -24,15 +24,37 @@ sealed partial class Classic
         return file;
     }
 
+    // The player is a separate authenticated page. Its source remains the
+    // revision-bound HTTPS range endpoint, not a path or a client-supplied URL.
+    static string RemotePlayer(PvrCatalogue.Entry entry,string filename,string extension)
+    {
+        var link=RemoteRoute+"?id="+RecordingId(entry)+"&action=";
+        var transport=extension.ToLowerInvariant() is ".ts" or ".tp" or ".m2ts";
+        return Screen("Play recording",$"""
+            <div class="bar pageHeading"><h1>Play recording</h1></div>
+            <section class="pad remotePlayback">
+                <h2>{H(filename)}</h2>
+                <video id="remoteVideo" controls playsinline preload="metadata" data-source="{H(link+"play")}" data-transport="{(transport?"true":"false")}"></video>
+                <p id="playbackStatus" class="muted" role="status" aria-live="polite">Preparing playback…</p>
+                <div class="flex">
+                    {Tool(link+"download","down01","Download recording")}
+                    <a class="tool" href="{RemoteRoute}">Back to Recordings</a>
+                </div>
+                {(transport?"<p class='muted'>Transport stream playback depends on browser codec support. Seeking outside buffered video may not be available.</p>":"")}
+            </section>
+            """,(transport?"<script defer src='/javascript/vendor/mpegts.js'></script>":"")+
+                "<script defer src='/javascript/remote-playback.js'></script>");
+    }
+
     IResult RemoteRecordings(HttpContext ctx)
     {
         long started=System.Diagnostics.Stopwatch.GetTimestamp();
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
         bool full=webLevel.Recordings=='W';
         bool read=webLevel.Recordings is 'R' or 'W';
-        if((Action=="delete" && !full) || ((Action is "play" or "download") && !read))return Results.StatusCode(403);
+        if((Action=="delete" && !full) || ((Action is "player" or "play" or "download") && !read))return Results.StatusCode(403);
         if(post!=(Action=="delete"))return Results.StatusCode(405);
-        if(Action is not ("" or "delete" or "play" or "download"))return Results.NotFound();
+        if(Action is not ("" or "delete" or "player" or "play" or "download"))return Results.NotFound();
 
         try
         {
@@ -47,6 +69,8 @@ sealed partial class Classic
                 {
                     return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,entry.Recording.Revision));
                 }
+
+                if(Action=="player")return Html(RemotePlayer(entry,file.Name,file.Extension));
 
                 var mime=file.Extension.ToLowerInvariant() switch {
                     ".ts" or ".tp" or ".m2ts"=>"video/mp2t",".mp4"=>"video/mp4",".mkv"=>"video/x-matroska",
@@ -76,7 +100,7 @@ sealed partial class Classic
                 {
                     string link=RemoteRoute+"?id="+RecordingId(item)+"&action=";
                     if(full)actions=Icon(link+"delete","delete","Delete recording",item:name)+" ";
-                    actions+=Icon(link+"play","play","Play recording")+" "+Icon(link+"download","down01","Download recording");
+                    actions+=Icon(link+"player","play","Play recording")+" "+Icon(link+"download","down01","Download recording");
                 }
                 rows.Append(RecordingRow(name,item.Size,item.Recording,actions));
             }

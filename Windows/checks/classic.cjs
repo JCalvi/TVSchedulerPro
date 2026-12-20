@@ -1679,6 +1679,9 @@ async function verify(){
     const remoteSortFixture=path.join(selected,'Z remote sort.ts')
     fs.writeFileSync(remoteSortFixture,'sort fixture')
     fs.utimesSync(remoteSortFixture,1000000100,1000000100)
+    const playableFixture=path.join(selected,'Remote playback sample.ts')
+    fs.copyFileSync(path.resolve('Windows/checks/fixtures/remote-playback.ts'),playableFixture)
+    fs.utimesSync(playableFixture,1000000200,1000000200)
     const exited=new Promise(resolve=>service.once('exit',resolve))
     service.kill()
     await exited
@@ -1733,9 +1736,9 @@ async function verify(){
     assert.match(readRow,/<td class='separator recordingDuration'>1h 0m<\/td>/)
     assert.match(readRow,/<td class='separator recordingSize'>[\d,]+ KB<\/td>/)
     assert.match(readRow,/class='recordingActions'/)
-    assert.match(readRow,/action=play'[^>]*><img[^>]*alt='Play recording'/)
+    assert.match(readRow,/action=player'[^>]*><img[^>]*alt='Play recording'/)
     assert.match(readRow,/action=download'[^>]*><img[^>]*alt='Download recording'/)
-    const remoteId=readRow.match(/\?id=([A-F0-9]{64})&amp;action=play/)[1]
+    const remoteId=readRow.match(/\?id=([A-F0-9]{64})&amp;action=player/)[1]
     assert.doesNotMatch(readTable,/action=delete|FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
     assert.doesNotMatch(remoteRows.html,/name=['"]path['"]/)
     assert.ok(!readTable.includes(selected),'Remote table leaked a server filesystem path')
@@ -1755,6 +1758,60 @@ async function verify(){
     assert.match(invalidSort.html,/<option value='newest' selected>/)
     assert.match(remoteRows.headers['server-timing'],/catalogue;dur=/)
     const remoteLink=recordingsPath+'?id='+remoteId+'&action='
+    const remotePlayer=await remotePage(remoteLink+'player')
+    assert.equal(remotePlayer.status,200)
+    assert.match(remotePlayer.headers['content-type'],/text\/html/)
+    assert.match(remotePlayer.html,/<video id="remoteVideo" controls playsinline/)
+    assert.match(remotePlayer.html,/data-transport="true"/)
+    assert.ok(remotePlayer.html.includes('data-source="'+recordingsPath+'?id='+remoteId+'&amp;action=play"'))
+    assert.match(remotePlayer.html,/src='\/javascript\/vendor\/mpegts\.js'/)
+    assert.match(remotePlayer.html,/src='\/javascript\/remote-playback\.js'/)
+    assert.match(remotePlayer.html,/action=download/)
+    assert.doesNotMatch(remotePlayer.html,/data-source="[^"]*(?:file=|stamp=|path=)/)
+    assert.equal((await remotePage(remoteLink+'player','POST')).status,403)
+    assert.equal((await remotePage(recordingsPath+'?action=player&id=invalid')).status,404)
+    const scriptResponse=await remotePage('/javascript/vendor/mpegts.js')
+    assert.equal(scriptResponse.status,200)
+    assert.equal(require('node:crypto').createHash('sha256').update(scriptResponse.html).digest('hex'),
+      'bda31748736a69cb610c2edf4623e633f1f4f47b5bda83668c8d287e51b0c3a8')
+    // Authenticate in a real remote browser and play original H.264/AAC TS bytes.
+    // The certificate/host checks above use the real CA; only browser trust is bypassed.
+    const remoteBrowser=await browser.newPage({ignoreHTTPSErrors:true})
+    try {
+      const origin='https://'+localIp+':18443'
+      const downloads=[]
+      remoteBrowser.on('download',d=>downloads.push(d))
+      await remoteBrowser.goto(origin+recordingsPath)
+      await remoteBrowser.fill('#key',key)
+      await remoteBrowser.fill('#user','test')
+      await remoteBrowser.fill('#password','temporary-test')
+      await remoteBrowser.click('#login input[type=submit]')
+      const playableRow=remoteBrowser.locator('.recordingTable tbody tr').filter({hasText:'Remote playback sample.ts'})
+      await playableRow.waitFor()
+      const playerLink=await playableRow.locator('a:has(img[alt="Play recording"])').getAttribute('href')
+      assert.match(playerLink,/action=player$/)
+      const mediaResponse=remoteBrowser.waitForResponse(r=>r.url().endsWith('&action=play') && [200,206].includes(r.status()))
+      await playableRow.locator('a:has(img[alt="Play recording"])').click()
+      await remoteBrowser.locator('#remoteVideo').waitFor()
+      const video=remoteBrowser.locator('#remoteVideo')
+      await video.evaluate(v=>{v.muted=true;v.play().catch(()=>{})})
+      await mediaResponse
+      await remoteBrowser.waitForFunction(()=> {
+        const v=document.getElementById('remoteVideo')
+        return v?.videoWidth===160 && v.currentTime>0.2
+      },null,{timeout:20000})
+      assert.equal(downloads.length,0,'Play triggered a file download')
+      assert.ok(remoteBrowser.url().endsWith('&action=player'))
+      // A failed stream shows the explicit download fallback and does not navigate.
+      await remoteBrowser.route('**/servlet/RemoteRecordings?*',route=>{
+        const u=new URL(route.request().url())
+        return u.searchParams.get('action')==='play'?route.fulfill({status:404,body:''}):route.continue()
+      })
+      await remoteBrowser.reload()
+      await remoteBrowser.locator('#playbackStatus').filter({hasText:'Use Download recording'}).waitFor({timeout:20000})
+      assert.equal(downloads.length,0)
+      assert.equal(await remoteBrowser.getByRole('link',{name:'Download recording'}).count(),1)
+    } finally {await remoteBrowser.close()}
     const remoteDownload=await remotePage(remoteLink+'download')
     assert.equal(remoteDownload.status,200)
     assert.equal(remoteDownload.html,'remote fixture')
@@ -1762,6 +1819,8 @@ async function verify(){
     const remotePlay=await remotePage(remoteLink+'play','GET',{Range:'bytes=0-5'})
     assert.equal(remotePlay.status,206)
     assert.equal(remotePlay.html,'remote')
+    assert.equal(remotePlay.headers['content-disposition'],undefined)
+    assert.match(remotePlay.headers['content-type'],/video\/mp2t/)
     assert.equal((await remotePage(remoteLink+'delete','POST')).status,403)
     assert.ok(fs.existsSync(remoteLegacy))
     assert.equal((await remotePage(recordingsPath+'?action=delete&id=invalid','POST')).status,403)
@@ -1815,10 +1874,11 @@ async function verify(){
     const adminRow=legacyRow(adminRows.html)
     assert.ok(adminRow)
     assert.match(adminRow,/data-item='Remote legacy\.ts'[^>]*href='[^']+action=delete'[^>]*><img[^>]*alt='Delete recording'/)
-    assert.match(adminRow,/action=play'/)
+    assert.match(adminRow,/action=player'/)
     assert.match(adminRow,/action=download'/)
     assert.doesNotMatch(adminRow,/RunTask|FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
     const adminId=adminRow.match(/\?id=([A-F0-9]{64})&amp;action=delete/)[1]
+    assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=player','POST')).status,405)
     const adminDelete=recordingsPath+'?id='+adminId+'&action=delete'
     assert.equal((await remotePage(adminDelete)).status,405)
     assert.ok(fs.existsSync(remoteLegacy))
@@ -1826,6 +1886,7 @@ async function verify(){
     assert.ok([302,303].includes(remoteDeleted.status),'Remote deletion did not redirect: '+remoteDeleted.status)
     assert.ok(!fs.existsSync(remoteLegacy))
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=play')).status,404)
+    assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=player')).status,404)
     console.log('Remote legacy recording catalogue, ranged playback, download and permission-controlled deletion passed')
     console.log('Verified full web settings, network origin checks and local-only endpoints')
     assert.deepEqual(errors,[])
