@@ -16,6 +16,8 @@ static class PvrCatalogue
     internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,DateTime Created,PvrRecording Recording,Guid? OldId,FileAttributes Attributes);
     static readonly object Gate=new();
     static Entry[] cached=[];
+    // Under Gate, retain media notifications until the next successful snapshot.
+    static readonly HashSet<string> recheck=new(Names);
     static string cacheKey="";
     static bool dirty=true,metadataWasReset;
     // Store only the scalar fields used by the catalogue, not complete XML trees.
@@ -80,9 +82,13 @@ static class PvrCatalogue
                 foreach(var path in changedPaths)
                 {
                     sidecars.Remove(path);
+                    if(Media.Contains(Path.GetExtension(path)))recheck.Add(path);
                     // A directory may have been renamed or replaced.
                     if(!RelevantFile(path))
+                    {
+                        foreach(var entry in cached)if(Under(entry.Path,path))recheck.Add(entry.Path);
                         foreach(var key in sidecars.Keys.Where(k=>Under(k,path)).ToArray())sidecars.Remove(key);
+                    }
                 }
         }
     }
@@ -195,17 +201,18 @@ static class PvrCatalogue
         catch(Exception e) when(Recoverable(e)){return "";}
         finally {io.ArtworkMs+=Stopwatch.GetElapsedTime(started).TotalMilliseconds;}
     }
-    static bool Eligible(State s,FileInfo f,string[] roots,HashSet<string>? active=null,ILookup<string,SavedFile>? managed=null,ScanIo? io=null)
+    static bool Eligible(State s,FileInfo f,string[] roots,HashSet<string>? active=null,ILookup<string,SavedFile>? managed=null,ScanIo? io=null,Entry? previous=null)
     {
         long started=Stopwatch.GetTimestamp();
         try
         {
             if(!Media.Contains(f.Extension)||!roots.Any(r=>Under(f.FullName,r))||(active?.Contains(f.FullName)??Active(s,f.FullName))||
                 !SafeFile(f,io)||f.Length<=0)return false;
-            // Exclude temporary/partial output and recordings still open for writing,
-            // even when another process or legacy TVSP created the file. Do not
-            // skip the sharing probe for unchanged files: a writer may have just opened one.
-            if(f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10)&&!(managed?[f.FullName]??s.Managed).Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
+            bool recent=f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10);
+            if(recent&&!(managed?[f.FullName]??s.Managed).Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
+            // Only discovery can supply a previously verified entry. A silent external
+            // writer may leave a row visible, so actions always check the live file.
+            if(!recent&&previous!=null&&previous.Attributes==f.Attributes&&!recheck.Contains(f.FullName))return true;
             long opening=Stopwatch.GetTimestamp();
             if(io!=null)io.OpenChecks++;
             try
@@ -239,14 +246,13 @@ static class PvrCatalogue
         {
             try
             {
-                if(!seen.Add(file.FullName)||!Eligible(s,file,roots,active,managed,io))continue;
+                if(!seen.Add(file.FullName)||!Media.Contains(file.Extension))continue;
                 jobs.TryGetValue(file.FullName,out var job);
                 var stamp=file.LastWriteTimeUtc;
                 var size=file.Length;
                 var created=file.CreationTimeUtc;
-                // Reuse only immutable path/fingerprint results when enumeration
-                // reports identical attributes. Eligibility was checked afresh above.
                 bool same=io.Previous.TryGetValue(file.FullName,out var previous)&&previous.Size==size&&previous.Modified==stamp&&previous.Created==created;
+                if(!Eligible(s,file,roots,active,managed,io,same?previous:null))continue;
                 var id=same?previous!.Id:Identity(file.FullName);
                 var revision=same?previous!.Recording.Revision:Revision(file);
                 if(same)io.IdentitiesReused++;
@@ -297,8 +303,9 @@ static class PvrCatalogue
             if(refresh)
             {
                 metadata=new(force||key!=cacheKey?new(Names):sidecars);
-                io=new(cached);
+                io=new(force||key!=cacheKey||metadataWasReset?Array.Empty<Entry>():cached);
                 cached=Scan(s,metadata,io);cacheKey=key;dirty=false;metadataWasReset=false;
+                recheck.Clear();
                 sidecars=metadata.Next;
             }
             timing=new(refresh,metadata?.Parsed??0,metadata?.Reused??0,metadata?.Milliseconds??0,

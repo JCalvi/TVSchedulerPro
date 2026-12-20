@@ -387,13 +387,29 @@ static class Tests
             var reusedSnapshot=PvrCatalogue.Snapshot(capture,out var warm);
             Check(cold.Refresh&&cold.Parsed==1&&warm.Refresh&&warm.Parsed==0&&warm.Reused==1&&
                 reusedSnapshot.SequenceEqual(firstSnapshot),"PVR unchanged NFO is reused after catalogue invalidation");
-            Check(warm.Reason=="invalidated"&&warm.Directories==2&&warm.Files==5&&warm.OpenChecks==2&&warm.IdentitiesReused==1&&
-                warm.EligibilityMs>=warm.OpenMs,"PVR overlapping roots enumerate once, unchanged identity reused, fresh open checks retained");
+            Check(warm.Reason=="invalidated"&&warm.Directories==2&&warm.Files==5&&cold.OpenChecks==2&&warm.OpenChecks==1&&warm.IdentitiesReused==1&&
+                warm.EligibilityMs>=warm.OpenMs,"PVR overlapping roots enumerate once, only the previously locked file needs another open");
+            PvrCatalogue.Invalidate([sub.FullName]);
+            Check(PvrCatalogue.Snapshot(capture,out var folderChange).Length==1&&folderChange.OpenChecks==2,
+                "PVR directory changes recheck previously verified descendants");
+            PvrCatalogue.Invalidate();
+            var recordingAgain=capture with {Jobs=[..capture.Jobs,new(Guid.NewGuid(),detailed,0,0,Status:"Recording",File:media)]};
+            Check(PvrCatalogue.Snapshot(recordingAgain,out var activeAgain).Length==0&&activeAgain.OpenChecks==1,
+                "PVR active capture overrides previous eligibility");
+            PvrCatalogue.Invalidate();
+            Check(PvrCatalogue.Snapshot(capture,out var completedAgain).Length==1&&completedAgain.OpenChecks==2,
+                "PVR previously active media must pass a new sharing check");
             using(var reopened=File.Open(media,FileMode.Open,FileAccess.Write,FileShare.ReadWrite))
             {
                 PvrCatalogue.Invalidate();
+                Check(PvrCatalogue.Snapshot(capture,out var silent).Length==1&&silent.OpenChecks==1,
+                    "PVR discovery reuses unchanged completed media until notified");
+                bool writerRefused=false;
+                try{PvrCatalogue.DeleteEntry(capture,firstSnapshot.Single());}catch(Exception e) when(e is IOException or InvalidDataException){writerRefused=true;}
+                Check(writerRefused&&File.Exists(media),"PVR cached discovery cannot authorise deletion during writing");
+                PvrCatalogue.Invalidate([media]);
                 Check(PvrCatalogue.Snapshot(capture,out var blocked).Length==0&&blocked.OpenChecks==2,
-                    "PVR unchanged file reopened for writing is excluded after refresh");
+                    "PVR unchanged file reopened for writing is excluded after a media notification");
             }
             PvrCatalogue.Invalidate();
             Check(PvrCatalogue.Snapshot(capture).Single().Id==rows[0].Id,"PVR closed recording is rediscovered");
@@ -404,7 +420,7 @@ static class Tests
             PvrCatalogue.Invalidate([art]);
             Check(PvrCatalogue.Snapshot(capture).Single().Recording.Artwork==art,"PVR replacement artwork is rediscovered");
             PvrCatalogue.Invalidate(resetMetadata:true);
-            Check(PvrCatalogue.Snapshot(capture,out var reset).Single().Id==rows[0].Id&&reset.Reason=="metadata reset"&&reset.Parsed==1,
+            Check(PvrCatalogue.Snapshot(capture,out var reset).Single().Id==rows[0].Id&&reset.Reason=="metadata reset"&&reset.Parsed==1&&reset.OpenChecks==2,
                 "PVR metadata resets are diagnosed without losing recording identity");
             var nfoPath=Path.ChangeExtension(media,".nfo");
             var oldStamp=File.GetLastWriteTimeUtc(nfoPath);
@@ -412,7 +428,7 @@ static class Tests
             File.SetLastWriteTimeUtc(nfoPath,oldStamp);
             PvrCatalogue.Invalidate([nfoPath]);
             Check(PvrCatalogue.Snapshot(capture,out var changed).Single().Recording.EpisodeTitle=="New episode"&&
-                changed.Parsed==1,"PVR watcher invalidates changed metadata even with preserved timestamps");
+                changed.Parsed==1&&changed.OpenChecks==1,"PVR watcher invalidates changed metadata even with preserved timestamps");
             var finished=new Job(Guid.NewGuid(),detailed,0,0,Status:"Finished",File:media);
             var withHistory=capture with {Jobs=[..capture.Jobs,finished]};
             var addedTimer=withHistory with {Jobs=[..withHistory.Jobs,new(Guid.NewGuid(),detailed,0,0)]};
@@ -443,9 +459,9 @@ static class Tests
             Check(staleRefused&&File.Exists(dated),"PVR refuses stale recording deletion");
             Check(!PvrCatalogue.CurrentFile(capture,snapshot.Single(),new FileInfo(dated)),"Remote catalogue rejects changed file revisions");
             File.SetLastWriteTimeUtc(dated,DateTime.UtcNow.AddMinutes(-5));
-            PvrCatalogue.Invalidate([dated]);
+            PvrCatalogue.Invalidate();
             var modifiedRecording=PvrCatalogue.Snapshot(capture,out var changedFile).Single();
-            Check(changedFile.IdentitiesReused==0&&modifiedRecording.Id==snapshot.Single().Id&&
+            Check(changedFile.OpenChecks==2&&changedFile.IdentitiesReused==0&&modifiedRecording.Id==snapshot.Single().Id&&
                 modifiedRecording.Recording.Revision!=snapshot.Single().Recording.Revision,
                 "PVR changed media has a new revision but retains its stable identity");
             File.Delete(dated);
