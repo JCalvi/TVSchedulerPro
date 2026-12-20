@@ -338,6 +338,16 @@ static class Tests
         var replacementRescan=(pvrRemoved with {Rules=[new(detailed.Channel,replacementShow.Title,0,0)]}).ApplyRules([replacementShow],now);
         Check(replacementRescan.Jobs.Any(x=>x.Pending&&x.Show.Title==replacementShow.Title),"Cancellation does not suppress a different programme at the same time");
         Check(ReferenceEquals(pvrRemoved,PvrApi.Cancel(pvrRemoved,PvrApi.TimerId(pvrAuto),now)),"Repeated delete of removed timer is harmless");
+        var exampleTiming=new PvrCatalogue.CacheTiming(true,4,25,600,1150,200);
+        var slowDiagnostic=PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1250,exampleTiming);
+        Check(PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1000,exampleTiming)==null &&
+            PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",999,exampleTiming)==null &&
+            slowDiagnostic!=null && slowDiagnostic.Contains("total 1250.0 ms") &&
+            slowDiagnostic.Contains("catalogue 1150.0 ms (refresh)") && slowDiagnostic.Contains("metadata 600.0 ms") &&
+            slowDiagnostic.Contains("cache lock wait 200.0 ms") && slowDiagnostic.Contains("outside catalogue 100.0 ms") &&
+            slowDiagnostic.Contains("parsed 4, reused 25") &&
+            PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1100,null)!.Contains("catalogue not used"),
+            "Recordings diagnostic threshold and timing breakdown");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try
         {

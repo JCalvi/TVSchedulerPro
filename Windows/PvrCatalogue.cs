@@ -31,7 +31,7 @@ static class PvrCatalogue
         internal int Parsed,Reused;
         internal double Milliseconds;
     }
-    internal readonly record struct CacheTiming(bool Refresh,int Parsed,int Reused,double MetadataMs,double TotalMs);
+    internal readonly record struct CacheTiming(bool Refresh,int Parsed,int Reused,double MetadataMs,double TotalMs,double WaitMs);
     internal static void Invalidate(IEnumerable<string>? changedPaths=null,bool resetMetadata=false)
     {
         lock(Gate)
@@ -219,8 +219,10 @@ static class PvrCatalogue
     {
         long started=Stopwatch.GetTimestamp();
         var key=Configuration(s);
+        long waiting=Stopwatch.GetTimestamp();
         lock(Gate)
         {
+            double waitMs=Stopwatch.GetElapsedTime(waiting).TotalMilliseconds;
             bool refresh=force||dirty||key!=cacheKey;
             MetadataScan? metadata=null;
             if(refresh)
@@ -230,21 +232,35 @@ static class PvrCatalogue
                 sidecars=metadata.Next;
             }
             timing=new(refresh,metadata?.Parsed??0,metadata?.Reused??0,metadata?.Milliseconds??0,
-                Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds,waitMs);
             return cached;
         }
     }
-    internal static Entry[] WebSnapshot(State s,HttpContext? ctx)
+    internal static Entry[] WebSnapshot(State s,HttpContext? ctx,out CacheTiming timing)
     {
-        var rows=Snapshot(s,out var timing);
+        var rows=Snapshot(s,out timing);
         if(ctx!=null)ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant(
             $"catalogue;dur={timing.TotalMs:F1};desc=\"{(timing.Refresh?"refresh":"hit")}; parsed {timing.Parsed}, reused {timing.Reused}\", metadata;dur={timing.MetadataMs:F1}"));
         return rows;
     }
-    internal static void WebTiming(HttpContext? ctx,long started)
+    internal const int SlowRecordingsEventId=1101;
+    internal static string? SlowWebDiagnostic(string route,double elapsed,CacheTiming? timing)
     {
-        if(ctx!=null)ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant(
-            $"recordings;dur={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}"));
+        if(elapsed<=1000)return null;
+        string summary=FormattableString.Invariant($"Slow Recordings page ({route}): total {elapsed:F1} ms");
+        if(timing is not {} t)return summary+"; catalogue not used.";
+        return summary+FormattableString.Invariant(
+            $"; catalogue {t.TotalMs:F1} ms ({(t.Refresh?"refresh":"hit")}); metadata {t.MetadataMs:F1} ms; cache lock wait {t.WaitMs:F1} ms; outside catalogue {Math.Max(0,elapsed-t.TotalMs):F1} ms; parsed {t.Parsed}, reused {t.Reused}.");
+    }
+    internal static void WebTiming(HttpContext? ctx,long started,CacheTiming? timing=null)
+    {
+        if(ctx==null)return;
+        double elapsed=Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant($"recordings;dur={elapsed:F1}"));
+        var diagnostic=SlowWebDiagnostic(ctx.Request.Path.Value??"",elapsed,timing);
+        if(diagnostic!=null)
+            ctx.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("TVSchedulerPro.Recordings")
+                .LogWarning(new EventId(SlowRecordingsEventId,"SlowRecordingsPage"),"{Diagnostic}",diagnostic);
     }
     internal static PvrRecording[] List(State s)=>Snapshot(s).Select(e=>e.Recording).ToArray();
     internal static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(

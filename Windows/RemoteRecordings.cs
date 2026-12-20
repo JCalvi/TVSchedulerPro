@@ -71,7 +71,7 @@ sealed partial class Classic
             }
 
             var body=new StringBuilder("<div id='recordingsHeading' class='bar pageHeading'><h1>Recordings</h1></div>");
-            var metadata=PvrCatalogue.WebSnapshot(state,ctx).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
+            var metadata=PvrCatalogue.WebSnapshot(state,ctx,out var timing).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             body.Append("<p class='pad'>Completed recordings tracked by TVSP.");
             if(read)body.Append(" If your browser cannot play a recording, download it and open it in a media player.");
             body.Append("</p>");
@@ -95,7 +95,7 @@ sealed partial class Classic
             }
             if(count==0)body.Append("<p class='pad'>No completed recordings available.</p>");
             var result=Html(Screen("Recordings",body.ToString()));
-            PvrCatalogue.WebTiming(ctx,started);
+            PvrCatalogue.WebTiming(ctx,started,timing);
             return result;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)

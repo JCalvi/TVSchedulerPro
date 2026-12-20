@@ -140,7 +140,9 @@ sealed partial class Classic
             }
             var pathRows=string.Concat(roots.Order(StringComparer.OrdinalIgnoreCase).Select(PathRow));
             if(keyboard)return Html(Layout("<tr><td class='itemheading' nowrap><strong>Capture Paths</strong></td></tr>",pathRows));
-            return Html(Screen("Capture Paths","<div class='bar pageHeading'><h1>Capture Paths</h1></div><section class='dataList'><div class='scroll'><table class='standardTable captureFolders'><thead><tr><th>Folder</th></tr></thead><tbody>"+(pathRows==""?"<tr><td class='emptyState'>No capture paths configured</td></tr>":pathRows)+"</tbody></table></div></section>"));
+            var result=Html(Screen("Capture Paths","<div class='bar pageHeading'><h1>Capture Paths</h1></div><section class='dataList'><div class='scroll'><table class='standardTable captureFolders'><thead><tr><th>Folder</th></tr></thead><tbody>"+(pathRows==""?"<tr><td class='emptyState'>No capture paths configured</td></tr>":pathRows)+"</tbody></table></div></section>"));
+            PvrCatalogue.WebTiming(ctx,started);
+            return result;
         }
         if(!State.Local(dir))return Results.NotFound();
         var folder=new DirectoryInfo(dir);
@@ -160,7 +162,8 @@ sealed partial class Classic
             var folders=folder.GetDirectories().Where(d=>(d.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
                 .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
             var links=string.Concat(folders.Select(d=>$"<tr><td colspan='{(keyboard?3:5)}'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
-            var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
+            PvrCatalogue.CacheTiming timing=default;
+            var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx,out timing).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             var rows=new StringBuilder();
             var files=folder.GetFiles().Where(Visible);
             var comparer=StringComparer.OrdinalIgnoreCase;
@@ -202,7 +205,7 @@ sealed partial class Classic
                 <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:130px"></colgroup>
                 <thead><tr><th>File Name</th><th>Channel</th><th>Duration</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
                 """,PlayScript));
-            PvrCatalogue.WebTiming(ctx,started);
+            PvrCatalogue.WebTiming(ctx,started,timing);
             return result;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException)
