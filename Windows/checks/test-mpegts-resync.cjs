@@ -138,6 +138,25 @@ for (const bad of [packet(513,2,false,[2]),packet(513,1,false,[2],128)]) {
 }
 console.log('Filtered services, split/early PMT, CRC, DVB AC-3, teletext and per-PID continuity passed')
 
+// Layer II at 48 kHz / 256 kbps. Each PES begins partway through a frame.
+{
+  const d=new Demuxer({ts_packet_size:188,sync_offset:0},{})
+  const frame=Buffer.alloc(768,17)
+  frame.set([255,252,196,0])
+  const stream=Buffer.concat([Buffer.alloc(52),frame,frame,frame.subarray(0,70)])
+  const rates=[]
+  d.onTrackMetadata=(_,meta)=>rates.push(meta.audioSampleRate)
+  d.onMediaInfo=d.onDataAvailable=()=>{}
+  d.parseMP3Payload(stream.subarray(0,702),0)
+  d.parseMP3Payload(stream.subarray(702,1588),2160)
+  d.parseMP3Payload(stream.subarray(1588),4320)
+  assert.deepEqual(rates,[48000])
+  assert.equal(d.audio_track_.samples.length,2)
+  for(const sample of d.audio_track_.samples) assert.deepEqual(Buffer.from(sample.unit),frame)
+  assert.equal(d.audio_track_.samples[1].pts-d.audio_track_.samples[0].pts,24)
+  console.log('Split MPEG Layer II frames and timestamps passed')
+}
+
 // Optional local recording, supplied separately to keep private broadcasts out of Git.
 if (process.argv[4]) {
   const recording=fs.readFileSync(process.argv[4])
@@ -147,14 +166,19 @@ if (process.argv[4]) {
     let audioCount=0,videoCount=0,pos=0
     d.onError=demux.onError
     d.onMediaInfo=()=>{}
-    d.onTrackMetadata=(_,meta)=>codecs.add(meta.codec)
+    let audioInits=0
+    d.onTrackMetadata=(kind,meta)=>{
+      codecs.add(meta.codec)
+      if(kind==='audio') audioInits++
+    }
     d.onDataAvailable=(audio,video)=>{
       if(audio){audioCount+=audio.samples.length;audio.samples=[];audio.length=0}
       if(video){videoCount+=video.samples.length;video.samples=[];video.length=0}
     }
     for(let end=size;end<recording.length+size;end+=size)
       pos+=d.parseChunks(arrayBuffer(recording.subarray(pos,end)),pos)
-    assert.ok(codecs.has('ac-3') && [...codecs].some(c=>c.startsWith('avc1')))
+    if(codecs.has('mp3')) assert.equal(audioInits,1)
+    assert.ok((codecs.has('mp3') || codecs.has('ac-3')) && [...codecs].some(c=>c.startsWith('avc1')))
     assert.ok(audioCount && videoCount)
     console.log({size,service:d.current_program_,audioCount,videoCount})
   }

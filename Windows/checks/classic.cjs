@@ -1790,7 +1790,7 @@ async function verify(){
     const scriptResponse=await remotePage('/javascript/vendor/mpegts.js')
     assert.equal(scriptResponse.status,200)
     assert.equal(require('node:crypto').createHash('sha256').update(scriptResponse.html).digest('hex'),
-      '8ff3775fdb425eb56f6575eb7398cfe8d8ea10a3f53346efc5352ab825bfd424')
+      '4a02ce6b7fc1f83bf2e10e0950ee34e36fd7a718717427c5f800269a90ce6895')
     // Authenticate in a real remote browser and play original H.264/AAC TS bytes.
     // The certificate/host checks above use the real CA; only browser trust is bypassed.
     const remoteBrowser=await browser.newPage({ignoreHTTPSErrors:true})

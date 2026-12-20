@@ -69,6 +69,57 @@ function installRecovery(proto) {
     }
   }
 
+  // MPEG-1 Layer II frames can straddle PES boundaries. Confirm two
+  // consecutive headers before switching away from upstream packet handling.
+  function layer2Length(bytes, i) {
+    if (i+4 > bytes.length || bytes[i] !== 255 || (bytes[i+1]&254) !== 252) return 0
+    const rate = [44100,48000,32000][(bytes[i+2]>>2)&3]
+    const kbps = [0,32,48,56,64,80,96,112,128,160,192,224,256,320,384][bytes[i+2]>>4]
+    if (!rate || !kbps) return 0
+    return Math.floor(144000*kbps/rate) + ((bytes[i+2]>>1)&1)
+  }
+  const upstreamAudio = proto.parseMP3Payload
+  proto.parseMP3Payload = function(data, pts) {
+    if (this.has_video_ && !this.video_init_segment_dispatched_) return
+    const pending = this.tvspLayer2_
+    if (!pending) {
+      if ((data[0] === 255 && (data[1]&230) === 226) || !data.some((v,i)=>v===255 && layer2Length(data,i)))
+        return upstreamAudio.call(this,data,pts)
+      this.tvspLayer2_ = {bytes:data.slice(), pts, locked:false}
+      return
+    }
+    const bytes = new Uint8Array(pending.bytes.length + data.length)
+    bytes.set(pending.bytes)
+    bytes.set(data,pending.bytes.length)
+    let start = 0
+    if (!pending.locked) {
+      for (;start<pending.bytes.length;start++) {
+        const length = layer2Length(bytes,start)
+        if (length && layer2Length(bytes,start+length)) break
+      }
+      if (start === pending.bytes.length) {
+        this.tvspLayer2_ = null
+        upstreamAudio.call(this,pending.bytes,pending.pts)
+        return upstreamAudio.call(this,data,pts)
+      }
+    }
+    let time = pending.bytes.length ? pending.pts : pts
+    while (start+4 <= bytes.length) {
+      const length = layer2Length(bytes,start)
+      if (!length) {
+        this.tvspLayer2_ = null
+        return this.parseMP3Payload(data,pts)
+      }
+      if (start+length > bytes.length) break
+      upstreamAudio.call(this,bytes.subarray(start,start+length),time)
+      const rate = [44100,48000,32000][(bytes[start+2]>>2)&3]
+      const crossesBoundary = start < pending.bytes.length && start+length >= pending.bytes.length
+      start += length
+      time = crossesBoundary ? pts : time + 1152*90000/rate
+    }
+    this.tvspLayer2_ = {bytes:bytes.slice(start), pts:time, locked:true}
+  }
+
   // Only payload packets increment the counter. A byte slip between intact
   // packets need not invalidate a PES spanning that slip.
   proto.tvspAccept = function(pid, bytes, control, counter) {
@@ -84,6 +135,7 @@ function installRecovery(proto) {
       delete this.pes_slice_queues_[pid]
       delete this.section_slice_queues_[pid]
       if (this.pmt_ && pid === this.pmt_.common_pids.adts_aac) this.aac_last_incomplete_data_ = null
+      if (this.pmt_ && pid === this.pmt_.common_pids.mp3) this.tvspLayer2_ = null
       counters.delete(pid)
     }
     if (invalid) return false
@@ -123,7 +175,7 @@ function patch(input) {
     assert.equal(result.split(from).length,2,'Unexpected upstream anchor: '+from)
     result = result.replace(from,()=>to)
   }
-  const anchor = 't.prototype.parseChunks=function(e,t)'
+  const anchor = 't.prototype.detectAudioMetadataChange=function(e)'
   change(anchor, '('+installRecovery.toString().replace(/\r\n/g,'\n')+')(t.prototype),'+anchor)
   change('h={},f=4;if(2==_||3==_)',
     'h={},f=4;if(!this.tvspAccept(d,n,_,l)){i=a-t+tvspStride;continue}if(2==_||3==_)')
@@ -133,7 +185,7 @@ function patch(input) {
     '(!this.pmt_||i===this.current_pmt_pid_)?this.tvspMap(i,t):')
   change('this.pat_=s,this.current_program_=_,this.current_pmt_pid_=l','this.pat_=s')
   change(before,after)
-  return '/*! TVSP modification: TS recovery, service selection and DVB AC-3. See Windows/checks/patch-mpegts.cjs. */\n'+
+  return '/*! TVSP modification: TS recovery, service selection DVB AC-3 and split MP2 frames. See Windows/checks/patch-mpegts.cjs. */\n'+
     result.replace(/\n\/\/# sourceMappingURL=mpegts\.js\.map\s*$/,'\n')
 }
 if(require.main===module){
