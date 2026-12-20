@@ -1,0 +1,53 @@
+name: ACMA download diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Probe ACMA HTTPS from Windows runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $base = 'https://www.acma.gov.au'
+          $page = "$base/list-transmitters-licence-broadcast"
+          $known = "$base/sites/default/files/2026-10/BroadcastTransmitterExcel.zip"
+          $temp = Join-Path $env:RUNNER_TEMP 'acma-diagnostic'
+          New-Item -ItemType Directory -Force $temp | Out-Null
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+          $major = if (Test-Path -LiteralPath $edge) { (Get-Item $edge).VersionInfo.ProductMajorPart } else { 150 }
+          $ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36 Edg/$major.0.0.0"
+          Write-Host "Edge user-agent: $ua"
+          Resolve-DnsName www.acma.gov.au -ErrorAction Continue | Format-Table -AutoSize | Out-Host
+          curl.exe --version
+          foreach ($url in @($page, $known)) {
+            Write-Host "=== .NET (Edge user-agent): $url ==="
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            try {
+              $r = Invoke-WebRequest -Uri $url -UserAgent $ua -HttpVersion 1.1 -MaximumRedirection 0 -ConnectionTimeoutSeconds 10 -OperationTimeoutSeconds 15 -SkipHttpErrorCheck
+              Write-Host "HTTP $([int]$r.StatusCode), content-type=$($r.Headers['Content-Type']), length=$($r.RawContentLength)"
+            } catch {
+              Write-Host $_.Exception.ToString()
+            }
+            Write-Host ".NET elapsed=$($watch.Elapsed.TotalSeconds)s"
+            Write-Host "=== curl (native user-agent): $url ==="
+            $file = Join-Path $temp ([guid]::NewGuid().ToString())
+            $result = & curl.exe --silent --show-error --connect-timeout 8 --max-time 20 --max-filesize 10000000 --proto '=https' --output $file --write-out '%{http_code}|%{remote_ip}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{time_total}|%{http_version}' $url
+            $code = $LASTEXITCODE
+            Write-Host "curl exit=$code; http|ip|dns|tcp|tls|first-byte|total|http-version = $result"
+            if ($code -eq 0 -and $result -match '^200\|' -and $url -eq $known) {
+              try {
+                $zip = [IO.Compression.ZipFile]::OpenRead($file)
+                try {
+                  $entries = @($zip.Entries | Where-Object Name -Like '*.xlsx')
+                  if ($entries.Count -ne 1) { throw 'Expected exactly one workbook' }
+                  Write-Host "Workbook: $($entries[0].Name); modified=$($entries[0].LastWriteTime); bytes=$($entries[0].Length)"
+                } finally { $zip.Dispose() }
+                Get-FileHash -Algorithm SHA256 -LiteralPath $file | Format-List | Out-Host
+              } catch { Write-Host "ZIP validation failed: $($_.Exception.Message)" }
+            }
+          }
