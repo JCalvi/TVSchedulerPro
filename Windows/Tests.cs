@@ -365,6 +365,24 @@ static class Tests
                 rows[0].Recording.Artwork==art&&rows[0].Recording.ChannelId==PvrApi.ChannelId(channel),
                 "PVR legacy discovery, NFO metadata, overlapping roots and active/locked exclusions");
             Check(PvrCatalogue.Scan(capture).Single().Id==rows[0].Id&&capture.Managed.Count==0,"PVR stable identity without retention ownership");
+            var firstSnapshot=PvrCatalogue.Snapshot(capture,out var cold,true);
+            PvrCatalogue.Invalidate();
+            var reusedSnapshot=PvrCatalogue.Snapshot(capture,out var warm);
+            Check(cold.Refresh&&cold.Parsed==1&&warm.Refresh&&warm.Parsed==0&&warm.Reused==1&&
+                reusedSnapshot.SequenceEqual(firstSnapshot),"PVR unchanged NFO is reused after catalogue invalidation");
+            var nfoPath=Path.ChangeExtension(media,".nfo");
+            var oldStamp=File.GetLastWriteTimeUtc(nfoPath);
+            File.WriteAllText(nfoPath,File.ReadAllText(nfoPath).Replace("The episode","New episode"));
+            File.SetLastWriteTimeUtc(nfoPath,oldStamp);
+            PvrCatalogue.Invalidate([nfoPath]);
+            Check(PvrCatalogue.Snapshot(capture,out var changed).Single().Recording.EpisodeTitle=="New episode"&&
+                changed.Parsed==1,"PVR watcher invalidates changed metadata even with preserved timestamps");
+            var finished=new Job(Guid.NewGuid(),detailed,0,0,Status:"Finished",File:media);
+            var withHistory=capture with {Jobs=[..capture.Jobs,finished]};
+            var addedTimer=withHistory with {Jobs=[..withHistory.Jobs,new(Guid.NewGuid(),detailed,0,0)]};
+            Check(!RecordingEvents.FinishedHistoryChanged(withHistory,addedTimer)&&
+                RecordingEvents.FinishedHistoryChanged(addedTimer,addedTimer.DeleteSchedule(finished.Id,now)),
+                "Future timers do not invalidate recording history; removal of finished metadata does");
             using(var playing=File.Open(media,FileMode.Open,FileAccess.Read,FileShare.Read))
             {
                 bool refused=false;

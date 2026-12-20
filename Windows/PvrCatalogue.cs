@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
@@ -17,7 +18,36 @@ static class PvrCatalogue
     static Entry[] cached=[];
     static string cacheKey="";
     static bool dirty=true;
-    internal static void Invalidate(){lock(Gate)dirty=true;}
+    // Store only the scalar fields used by the catalogue, not complete XML trees.
+    sealed record SidecarData(long Size,DateTime Modified,DateTime Created,string Root,Dictionary<string,string> Fields);
+    static Dictionary<string,SidecarData> sidecars=new(Names);
+    static readonly HashSet<string> MetadataFields=new(StringComparer.Ordinal){
+        "ws_fullfilename","filename","epg_title","ws_name","title","showtitle","epg_subtitle","tagline",
+        "ws_channel","channel","studio","epg_description","plot","description","ws_start","start","epg_start",
+        "ws_stop","stop","runtime","season","episode","thumb"};
+    sealed class MetadataScan(Dictionary<string,SidecarData> previous)
+    {
+        internal readonly Dictionary<string,SidecarData> Previous=previous,Next=new(Names);
+        internal int Parsed,Reused;
+        internal double Milliseconds;
+    }
+    internal readonly record struct CacheTiming(bool Refresh,int Parsed,int Reused,double MetadataMs,double TotalMs);
+    internal static void Invalidate(IEnumerable<string>? changedPaths=null,bool resetMetadata=false)
+    {
+        lock(Gate)
+        {
+            dirty=true;
+            if(resetMetadata)sidecars.Clear();
+            else if(changedPaths!=null)
+                foreach(var path in changedPaths)
+                {
+                    sidecars.Remove(path);
+                    // A directory may have been renamed or replaced.
+                    if(!RelevantFile(path))
+                        foreach(var key in sidecars.Keys.Where(k=>Under(k,path)).ToArray())sidecars.Remove(key);
+                }
+        }
+    }
     internal static string Configuration(State s)=>string.Join("|",s.Paths)+":"+s.Get("capture_epnfo.path.details")+":"+s.Get("capture.path.details")+":"+s.Get("capture_art.path.details");
     internal static IEnumerable<string> WatchRoots(State s)=>Roots(s).Concat(new[]{s.Get("capture_epnfo.path.details"),s.Get("capture.path.details"),s.Get("capture_art.path.details")}.Where(State.Local).Select(Path.GetFullPath)).Distinct(Names);
     internal static bool RelevantFile(string path)=>Media.Contains(Path.GetExtension(path))||Images.Contains(Path.GetExtension(path))||Path.GetExtension(path).Equals(".nfo",StringComparison.OrdinalIgnoreCase)||Path.GetExtension(path).Equals(".xml",StringComparison.OrdinalIgnoreCase);
@@ -60,21 +90,45 @@ static class PvrCatalogue
     }
     static Guid Identity(string path)=>new(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant()))[..16]);
     static bool Active(State s,string path)=>s.Jobs.Any(j=>j.Pending&&Names.Equals(j.File,path));
-    static XElement? ReadXml(string path,string root)
+    static Dictionary<string,string>? ReadXml(string path,string root,MetadataScan? scan)
     {
+        if(path=="")return null;
+        long started=Stopwatch.GetTimestamp();
         try
         {
-            if(path=="")return null;
             var f=new FileInfo(path);
             if(!SafeFile(f)||f.Length is <=0 or >4194304)return null;
+            var key=f.FullName;
+            var size=f.Length;
+            var modified=f.LastWriteTimeUtc;
+            var created=f.CreationTimeUtc;
+            if(scan!=null &&
+                (scan.Next.TryGetValue(key,out var cached)||scan.Previous.TryGetValue(key,out cached)) &&
+                cached.Root==root && cached.Size==size && cached.Modified==modified && cached.Created==created)
+            {
+                scan.Next[key]=cached;
+                scan.Reused++;
+                return cached.Fields;
+            }
             using var file=f.OpenRead();
             using var reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=4194304});
             var xml=XElement.Load(reader);
-            return xml.Name==root?xml:null;
+            if(xml.Name!=root)return null;
+            var fields=new Dictionary<string,string>(StringComparer.Ordinal);
+            foreach(var element in xml.Elements())
+                if(element.Name.NamespaceName==""&&MetadataFields.Contains(element.Name.LocalName))
+                    fields.TryAdd(element.Name.LocalName,element.Value.Trim());
+            if(scan!=null)
+            {
+                scan.Parsed++;
+                scan.Next[key]=new(size,modified,created,root,fields);
+            }
+            return fields;
         }
         catch(Exception e) when(Recoverable(e)||e is XmlException){return null;}
+        finally {if(scan!=null)scan.Milliseconds+=Stopwatch.GetElapsedTime(started).TotalMilliseconds;}
     }
-    static string Value(XElement? e,string name)=>((string?)e?.Element(name)??"").Trim();
+    static string Value(Dictionary<string,string>? e,string name)=>e?.GetValueOrDefault(name)??"";
     static string First(params string[] values)=>values.FirstOrDefault(x=>!string.IsNullOrWhiteSpace(x))??"";
     static string Sidecar(State s,FileInfo file,string option,string name)
     {
@@ -82,7 +136,7 @@ static class PvrCatalogue
         if(Names.Equals(folder,"same"))folder=file.DirectoryName!;
         return State.Local(folder)?Path.Combine(folder,name):"";
     }
-    static int Number(XElement? e,string name,int fallback=-1)
+    static int Number(Dictionary<string,string>? e,string name,int fallback=-1)
         =>int.TryParse(Value(e,name),NumberStyles.Integer,CultureInfo.InvariantCulture,out int n)&&n>=0?n:fallback;
     static DateTimeOffset? Date(string text)=>DateTimeOffset.TryParse(text,CultureInfo.InvariantCulture,DateTimeStyles.AssumeLocal,out var t)?t:null;
     static string Artwork(State s,FileInfo media,string nfoPath,string value)
@@ -97,19 +151,22 @@ static class PvrCatalogue
         }
         catch(Exception e) when(Recoverable(e)){return "";}
     }
-    static bool Eligible(State s,FileInfo f,string[] roots)
+    static bool Eligible(State s,FileInfo f,string[] roots,HashSet<string>? active=null,ILookup<string,SavedFile>? managed=null)
     {
-        if(!Media.Contains(f.Extension)||!roots.Any(r=>Under(f.FullName,r))||Active(s,f.FullName)||
+        if(!Media.Contains(f.Extension)||!roots.Any(r=>Under(f.FullName,r))||(active?.Contains(f.FullName)??Active(s,f.FullName))||
             !SafeFile(f)||f.Length<=0)return false;
         // Exclude temporary/partial output and recordings still open for writing,
         // even when another process or legacy TVSP created the file.
-        if(f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10)&&!s.Managed.Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
+        if(f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10)&&!(managed?[f.FullName]??s.Managed).Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
         using var test=File.Open(f.FullName,FileMode.Open,FileAccess.Read,FileShare.Read);
         return test.Length==f.Length;
     }
-    internal static Entry[] Scan(State s)
+    internal static Entry[] Scan(State s)=>Scan(s,null);
+    static Entry[] Scan(State s,MetadataScan? metadata)
     {
         var roots=Roots(s);
+        var active=s.Jobs.Where(j=>j.Pending&&j.File!="").Select(j=>j.File).ToHashSet(Names);
+        var managed=s.Managed.ToLookup(m=>m.File,Names);
         var jobs=s.Jobs.Concat(s.Archive).Where(j=>j.Status=="Finished"&&j.File!="")
             .GroupBy(j=>j.File,Names).ToDictionary(g=>g.Key,g=>g.Last(),Names);
         var seen=new HashSet<string>(Names);
@@ -119,7 +176,7 @@ static class PvrCatalogue
         {
             try
             {
-                if(!seen.Add(file.FullName)||!Eligible(s,file,roots))continue;
+                if(!seen.Add(file.FullName)||!Eligible(s,file,roots,active,managed))continue;
                 jobs.TryGetValue(file.FullName,out var job);
                 var stamp=file.LastWriteTimeUtc;
                 var size=file.Length;
@@ -127,9 +184,9 @@ static class PvrCatalogue
                 var revision=Revision(file);
                 var stem=Path.GetFileNameWithoutExtension(file.Name);
                 var nfoPath=Sidecar(s,file,"capture_epnfo.path.details",stem+".nfo");
-                var nfo=ReadXml(nfoPath,"episodedetails");
-                if(nfo==null){nfoPath=Path.ChangeExtension(file.FullName,".nfo");nfo=ReadXml(nfoPath,"episodedetails");}
-                var xml=ReadXml(Sidecar(s,file,"capture.path.details",file.Name+".xml"),"capture");
+                var nfo=ReadXml(nfoPath,"episodedetails",metadata);
+                if(nfo==null){nfoPath=Path.ChangeExtension(file.FullName,".nfo");nfo=ReadXml(nfoPath,"episodedetails",metadata);}
+                var xml=ReadXml(Sidecar(s,file,"capture.path.details",file.Name+".xml"),"capture",metadata);
                 // A central XML may share a filename with another capture. Reject
                 // conflicting paths, while allowing historical files moved in place.
                 var original=First(Value(xml,"ws_fullfilename"),Value(xml,"filename"));
@@ -157,17 +214,37 @@ static class PvrCatalogue
         }
         return entries.OrderByDescending(e=>e.Recording.Start).ThenBy(e=>e.Id).ToArray();
     }
-    internal static Entry[] Snapshot(State s,bool force=false)
+    internal static Entry[] Snapshot(State s,bool force=false)=>Snapshot(s,out _,force);
+    internal static Entry[] Snapshot(State s,out CacheTiming timing,bool force=false)
     {
+        long started=Stopwatch.GetTimestamp();
         var key=Configuration(s);
         lock(Gate)
         {
-            if(force||dirty||key!=cacheKey)
+            bool refresh=force||dirty||key!=cacheKey;
+            MetadataScan? metadata=null;
+            if(refresh)
             {
-                cached=Scan(s);cacheKey=key;dirty=false;
+                metadata=new(force||key!=cacheKey?new(Names):sidecars);
+                cached=Scan(s,metadata);cacheKey=key;dirty=false;
+                sidecars=metadata.Next;
             }
+            timing=new(refresh,metadata?.Parsed??0,metadata?.Reused??0,metadata?.Milliseconds??0,
+                Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             return cached;
         }
+    }
+    internal static Entry[] WebSnapshot(State s,HttpContext? ctx)
+    {
+        var rows=Snapshot(s,out var timing);
+        if(ctx!=null)ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant(
+            $"catalogue;dur={timing.TotalMs:F1};desc=\"{(timing.Refresh?"refresh":"hit")}; parsed {timing.Parsed}, reused {timing.Reused}\", metadata;dur={timing.MetadataMs:F1}"));
+        return rows;
+    }
+    internal static void WebTiming(HttpContext? ctx,long started)
+    {
+        if(ctx!=null)ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant(
+            $"recordings;dur={Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1}"));
     }
     internal static PvrRecording[] List(State s)=>Snapshot(s).Select(e=>e.Recording).ToArray();
     internal static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(

@@ -32,6 +32,7 @@ sealed partial class Classic
 
     IResult RemoteRecordings(HttpContext ctx)
     {
+        long started=System.Diagnostics.Stopwatch.GetTimestamp();
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
         bool full=webLevel.Recordings=='W';
         bool read=webLevel.Recordings is 'R' or 'W';
@@ -70,7 +71,7 @@ sealed partial class Classic
             }
 
             var body=new StringBuilder("<div id='recordingsHeading' class='bar pageHeading'><h1>Recordings</h1></div>");
-            var metadata=PvrCatalogue.Snapshot(state).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
+            var metadata=PvrCatalogue.WebSnapshot(state,ctx).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             body.Append("<p class='pad'>Completed recordings tracked by TVSP.");
             if(read)body.Append(" If your browser cannot play a recording, download it and open it in a media player.");
             body.Append("</p>");
@@ -93,7 +94,9 @@ sealed partial class Classic
                 body.Append("</div>");
             }
             if(count==0)body.Append("<p class='pad'>No completed recordings available.</p>");
-            return Html(Screen("Recordings",body.ToString()));
+            var result=Html(Screen("Recordings",body.ToString()));
+            PvrCatalogue.WebTiming(ctx,started);
+            return result;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {

@@ -1149,6 +1149,10 @@ async function verify(){
     assert.equal(await page.innerText('nav a.sel'),'Recordings')
     assert.equal(await page.locator('.recordingChannel').filter({hasText:'ABC TV'}).count(),1)
     assert.equal(await page.locator('.recordingDuration').filter({hasText:'1h 0m'}).count(),1)
+    const timing=(await page.request.get(page.url())).headers()['server-timing']
+    assert.match(timing,/catalogue;dur=/)
+    assert.match(timing,/metadata;dur=/)
+    assert.match(timing,/recordings;dur=/)
     const recordLogos=page.locator('#recordingsHeading .channelLogoButton')
     await recordLogos.click()
     await page.locator('.recordingChannel img.channelBadge').waitFor({timeout:5000})

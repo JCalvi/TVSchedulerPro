@@ -9,6 +9,8 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
     System.Threading.Timer? quiet;
     string configuration="";
     int rebuildNeeded,pendingFlags;
+    readonly HashSet<string> changedPaths=new(StringComparer.OrdinalIgnoreCase);
+    bool resetMetadata;
     const int Recordings=1,Timers=2;
     long recordingVersion,timerVersion;
     readonly string generation=Guid.NewGuid().ToString("N");
@@ -25,19 +27,34 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
         if(PvrCatalogue.Writing(store.Current,e.FullPath))return;
         if(PvrCatalogue.RelevantFile(e.FullPath)||e is RenamedEventArgs old&&PvrCatalogue.RelevantFile(old.OldFullPath)||
             e.ChangeType!=WatcherChangeTypes.Changed)
-            lock(gate)quiet?.Change(TimeSpan.FromSeconds(11),Timeout.InfiniteTimeSpan);
+            lock(gate)
+            {
+                if(!resetMetadata)
+                {
+                    changedPaths.Add(e.FullPath);
+                    if(e is RenamedEventArgs renamed)changedPaths.Add(renamed.OldFullPath);
+                    if(changedPaths.Count>4096){changedPaths.Clear();resetMetadata=true;}
+                }
+                quiet?.Change(TimeSpan.FromSeconds(11),Timeout.InfiniteTimeSpan);
+            }
     }
     void WatchError(object sender,ErrorEventArgs e)
     {
         log.LogWarning(e.GetException(),"Recording folder notification was interrupted");
         Queue(Recordings,true);
     }
+    internal static bool FinishedHistoryChanged(State before,State after)
+        => (!ReferenceEquals(before.Jobs,after.Jobs)||!ReferenceEquals(before.Archive,after.Archive)) &&
+            !before.Jobs.Concat(before.Archive).Where(j=>j.Status=="Finished"&&j.File!="")
+                .SequenceEqual(after.Jobs.Concat(after.Archive).Where(j=>j.Status=="Finished"&&j.File!=""));
+
     void StateChanged(State before,State after)
     {
         bool jobsChanged=!ReferenceEquals(before.Jobs,after.Jobs);
         bool timerChanged=(jobsChanged&&!before.Jobs.Where(j=>j.Pending).SequenceEqual(after.Jobs.Where(j=>j.Pending)))||!ReferenceEquals(before.Channels,after.Channels);
         bool recordingsChanged=PvrCatalogue.Configuration(before)!=PvrCatalogue.Configuration(after)||
             (!ReferenceEquals(before.Managed,after.Managed)&&!before.Managed.SequenceEqual(after.Managed))||
+            FinishedHistoryChanged(before,after)||
             (jobsChanged&&before.Jobs.Any(j=>j.Pending&&j.File!=""&&!after.Jobs.Any(k=>k.Id==j.Id&&k.Pending&&k.File==j.File)))||
             !ReferenceEquals(before.Channels,after.Channels);
         int flags=(recordingsChanged?Recordings:0)|(timerChanged?Timers:0);
@@ -48,11 +65,11 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             lock(gate)quiet?.Change(TimeSpan.FromSeconds(11),Timeout.InfiniteTimeSpan);
     }
     void FilesChanged()=>Queue(Recordings);
-    void Configure(State state,bool force=false)
+    bool Configure(State state,bool force=false)
     {
         var key=PvrCatalogue.Configuration(state);
         var roots=PvrCatalogue.WatchRoots(state).Where(Directory.Exists).ToArray();
-        if(!force&&configuration==key&&watchers.Select(w=>w.Path).SequenceEqual(roots,StringComparer.OrdinalIgnoreCase))return;
+        if(!force&&configuration==key&&watchers.Select(w=>w.Path).SequenceEqual(roots,StringComparer.OrdinalIgnoreCase))return false;
         foreach(var watcher in watchers)watcher.Dispose();
         watchers.Clear();configuration=key;
         foreach(var root in roots)
@@ -70,10 +87,21 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
             {log.LogWarning(ex,"Unable to watch a recording folder");}
         }
+        return true;
     }
-    void Notify(int flags)
+    void Notify(int flags,bool force=false)
     {
-        if((flags&Recordings)!=0)PvrCatalogue.Invalidate();
+        if((flags&Recordings)!=0)
+        {
+            string[] paths;
+            bool reset;
+            lock(gate)
+            {
+                paths=changedPaths.ToArray();changedPaths.Clear();
+                reset=force||resetMetadata;resetMetadata=false;
+            }
+            PvrCatalogue.Invalidate(paths,reset);
+        }
         lock(gate){
             if((flags&Recordings)!=0)recordingVersion++;
             if((flags&Timers)!=0)timerVersion++;
@@ -92,8 +120,8 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             {
                 var force=Interlocked.Exchange(ref rebuildNeeded,0)!=0;
                 var flags=Interlocked.Exchange(ref pendingFlags,0);
-                if((flags&Recordings)!=0||rebuild||force)Configure(store.Current,rebuild||force);
-                if(flags!=0)Notify(flags);
+                bool reconfigured=((flags&Recordings)!=0||rebuild||force)&&Configure(store.Current,rebuild||force);
+                if(flags!=0)Notify(flags,force||rebuild||reconfigured);
             }
         }
         catch(OperationCanceledException) when(stop.IsCancellationRequested){}

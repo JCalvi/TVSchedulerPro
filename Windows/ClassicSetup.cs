@@ -67,6 +67,7 @@ sealed partial class Classic
     }
     IResult Files(HttpContext? ctx=null)
     {
+        long started=System.Diagnostics.Stopwatch.GetTimestamp();
         const string route="/servlet/FileManagementDataRes";
         var state=S;
         var roots=state.Paths.Where(State.Local).Select(Path.GetFullPath).Select(p=>Path.TrimEndingDirectorySeparator(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -159,7 +160,7 @@ sealed partial class Classic
             var folders=folder.GetDirectories().Where(d=>(d.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint))==0)
                 .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
             var links=string.Concat(folders.Select(d=>$"<tr><td colspan='{(keyboard?3:5)}'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
-            var metadata=keyboard?null:PvrCatalogue.Snapshot(state).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
+            var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             var rows=new StringBuilder();
             var files=folder.GetFiles().Where(Visible);
             var comparer=StringComparer.OrdinalIgnoreCase;
@@ -194,13 +195,15 @@ sealed partial class Classic
             var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;
             if(keyboard)return Html(Layout(header+PlayScript,fileRows));
             if(fileRows=="")fileRows="<tr><td colspan='5' class='emptyState'>No recordings in this folder.</td></tr>";
-            return Html(Screen("Recorded Files",$"""
+            var result=Html(Screen("Recorded Files",$"""
                 <div id="recordingsHeading" class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm flex" method="get" action="{route}">
                 <input type="hidden" name="path" value="{H(full)}"><label>Sort <select name="sort" onchange="this.form.submit()">{choices}</select></label></form></div>
                 <a class="recordingsBack" href="{H(back)}"><img src="/images/back.png" width="23" height="23" alt="">Back</a>
                 <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:130px"></colgroup>
                 <thead><tr><th>File Name</th><th>Channel</th><th>Duration</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
                 """,PlayScript));
+            PvrCatalogue.WebTiming(ctx,started);
+            return result;
         }
         catch(Exception e) when(e is IOException or UnauthorizedAccessException)
         {
