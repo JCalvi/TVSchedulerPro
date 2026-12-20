@@ -73,9 +73,7 @@ sealed partial class Classic
         var roots=state.Paths.Where(State.Local).Select(Path.GetFullPath).Select(p=>Path.TrimEndingDirectorySeparator(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var masks=RecordingMasks(state);
         var known=state.Managed.ToLookup(x=>x.File,StringComparer.OrdinalIgnoreCase);
-        var sort=Q("sort",ctx?.Request.Cookies["tvsp-files"]??"newest");
-        if(sort is not ("oldest" or "az" or "za"))sort="newest";
-        if(ctx!=null && Q("sort")!="")ctx.Response.Cookies.Append("tvsp-files",sort,new CookieOptions{MaxAge=TimeSpan.FromDays(365),SameSite=SameSiteMode.Strict});
+        var sort=RecordingSort(ctx);
         string Location(string directory)=>route+"?path="+U(directory)+"&sort="+sort;
         bool Visible(FileInfo f)=>masks.Contains(f.Extension)&&(f.Attributes&(FileAttributes.Hidden|FileAttributes.ReparsePoint|FileAttributes.Directory))==0;
         bool Tracked(FileInfo f)=>known[f.FullName].Any(x=>x.Size==f.Length && x.Modified==f.LastWriteTimeUtc);
@@ -149,8 +147,7 @@ sealed partial class Classic
         var full=Path.TrimEndingDirectorySeparator(folder.FullName);
         bool rootPath=roots.Contains(full,StringComparer.OrdinalIgnoreCase);
         var back=rootPath?route+"?locations=1":Location(folder.Parent?.FullName??"");
-        var choices=Option("newest","Newest first",sort=="newest")+Option("oldest","Oldest first",sort=="oldest")+
-            Option("az","Name A–Z",sort=="az")+Option("za","Name Z–A",sort=="za");
+        var choices=RecordingSortOptions(sort);
         var header=$"""
             <tr><td><strong><a class='noUnder' href='{H(back)}'><img src='/images/back.png' align='absmiddle' width='24' height='24' border='0'> Back</a></strong></td>
             <td colspan='2' align='right' nowrap><form style='margin:0' method='get' action='{route}'>
@@ -166,12 +163,7 @@ sealed partial class Classic
             var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx,out timing).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
             var rows=new StringBuilder();
             var files=folder.GetFiles().Where(Visible);
-            var comparer=StringComparer.OrdinalIgnoreCase;
-            var ordered=sort switch {
-                "az"=>files.OrderBy(f=>f.Name,comparer),
-                "za"=>files.OrderByDescending(f=>f.Name,comparer),
-                "oldest"=>files.OrderBy(f=>f.LastWriteTimeUtc).ThenBy(f=>f.Name,comparer),
-                _=>files.OrderByDescending(f=>f.LastWriteTimeUtc).ThenBy(f=>f.Name,comparer)};
+            var ordered=OrderRecordings(files,sort,f=>f.Name,f=>f.LastWriteTimeUtc);
             foreach(var f in ordered)
             {
                 string link="";
@@ -183,28 +175,12 @@ sealed partial class Classic
                     if(state.OnDefaultPlay && Media(f))
                         link+=$" <button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>";
                 }
-                if(!keyboard && link!="")link=$"<span class='recordingActions'>{link}</span>";
                 if(keyboard)rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
-                else
-                {
-                    var info=metadata?.GetValueOrDefault(f.FullName);
-                    var detail=info?.EpisodeTitle??"";
-                    var name=$"<span title='{H(info?.Description??"")}'>{H(f.Name)}</span>";
-                    if(detail!="")name+=$"<small class='recordingEpisode'>{H(detail)}</small>";
-                    var channel=info?.Channel??"";
-                    rows.Append($"<tr><td class='separator recordingName'>{name}</td><td class='separator recordingChannel'>{H(channel)}</td><td class='separator recordingDuration'>{H(RecordingDuration(info))}</td><td class='separator recordingSize'>{f.Length/1024:N0} KB</td><td class='separator'>{link}</td></tr>");
-                }
+                else rows.Append(RecordingRow(f.Name,f.Length,metadata?.GetValueOrDefault(f.FullName),link));
             }
             var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;
             if(keyboard)return Html(Layout(header+PlayScript,fileRows));
-            if(fileRows=="")fileRows="<tr><td colspan='5' class='emptyState'>No recordings in this folder.</td></tr>";
-            var result=Html(Screen("Recorded Files",$"""
-                <div id="recordingsHeading" class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm flex" method="get" action="{route}">
-                <input type="hidden" name="path" value="{H(full)}"><label>Sort <select name="sort" onchange="this.form.submit()">{choices}</select></label></form></div>
-                <a class="recordingsBack" href="{H(back)}"><img src="/images/back.png" width="23" height="23" alt="">Back</a>
-                <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:130px"></colgroup>
-                <thead><tr><th>File Name</th><th>Channel</th><th>Duration</th><th>Size</th><th>Actions</th></tr></thead><tbody>{fileRows}</tbody></table></div></section>
-                """,PlayScript));
+            var result=Html(RecordingScreen(route,sort,fileRows,"No recordings in this folder.",full,back,PlayScript));
             PvrCatalogue.WebTiming(ctx,started,timing);
             return result;
         }

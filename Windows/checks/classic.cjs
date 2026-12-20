@@ -1147,6 +1147,8 @@ async function verify(){
     const iconLink=img=>img==='play'?'button[data-play]':'a:has(img[src="/images/'+img+'.png"])'
     for(const icon of ['delete','RunTask','play'])assert.equal(await page.locator(iconLink(icon)).count(),2)
     assert.equal(await page.innerText('nav a.sel'),'Recordings')
+    assert.deepEqual(await page.locator('.recordingTable thead th').allTextContents(),['File Name','Channel','Duration','Size','Actions'])
+    const localRecordingHeader=await page.locator('.recordingTable thead').evaluate(el=>el.outerHTML)
     assert.equal(await page.locator('.recordingChannel').filter({hasText:'ABC TV'}).count(),1)
     assert.equal(await page.locator('.recordingDuration').filter({hasText:'1h 0m'}).count(),1)
     const timing=(await page.request.get(page.url())).headers()['server-timing']
@@ -1674,6 +1676,9 @@ async function verify(){
     fs.writeFileSync(remoteLegacy,'remote fixture')
     fs.utimesSync(remoteLegacy,1000000000,1000000000)
     fs.writeFileSync(path.join(selected,'Remote legacy.nfo'),'<episodedetails><title>Remote legacy</title><studio>ABC TV</studio><runtime>60</runtime></episodedetails>')
+    const remoteSortFixture=path.join(selected,'Z remote sort.ts')
+    fs.writeFileSync(remoteSortFixture,'sort fixture')
+    fs.utimesSync(remoteSortFixture,1000000100,1000000100)
     const exited=new Promise(resolve=>service.once('exit',resolve))
     service.kill()
     await exited
@@ -1714,12 +1719,40 @@ async function verify(){
     assert.match((await remotePage('/')).html,/meta name='web-access' content='RRR'/)
     const remoteRows=await remotePage(recordingsPath)
     assert.equal(remoteRows.status,200)
-    assert.match(remoteRows.html,/Completed recordings in configured capture folders/)
-    const readRow=remoteRows.html.match(/Remote legacy\.ts<\/strong>.*?<\/div><span class='recordingChannel'>ABC TV<\/span>.*?action=download'>Download<\/a>/s)
+    assert.match(remoteRows.html,/<h1>Recorded Files<\/h1>/)
+    assert.match(remoteRows.html,/class="standardTable recordingTable"/)
+    assert.ok(remoteRows.html.includes(localRecordingHeader),'Remote and local table headings differ')
+    assert.match(remoteRows.html,/action="\/servlet\/RemoteRecordings"/)
+    assert.match(remoteRows.html,/<select name="sort"/)
+    const tableBody=html=>html.match(/<table class="standardTable recordingTable">.*?<tbody>(.*?)<\/tbody>/s)[1]
+    const readTable=tableBody(remoteRows.html)
+    const legacyRow=html=>tableBody(html).match(/<tr><td class='separator recordingName'><span[^>]*>Remote legacy\.ts<\/span>.*?<\/tr>/s)?.[0]
+    const readRow=legacyRow(remoteRows.html)
     assert.ok(readRow,'Remote view did not list unmanaged recording with metadata')
-    assert.match(readRow[0],/1h 0m/)
-    const remoteId=readRow[0].match(/\?id=([A-F0-9]{64})&amp;action=play/)[1]
-    assert.doesNotMatch(remoteRows.html,/action=delete' data-item='Remote legacy\.ts'/)
+    assert.match(readRow,/<td class='separator recordingChannel'>ABC TV<\/td>/)
+    assert.match(readRow,/<td class='separator recordingDuration'>1h 0m<\/td>/)
+    assert.match(readRow,/<td class='separator recordingSize'>[\d,]+ KB<\/td>/)
+    assert.match(readRow,/class='recordingActions'/)
+    assert.match(readRow,/action=play'[^>]*><img[^>]*alt='Play recording'/)
+    assert.match(readRow,/action=download'[^>]*><img[^>]*alt='Download recording'/)
+    const remoteId=readRow.match(/\?id=([A-F0-9]{64})&amp;action=play/)[1]
+    assert.doesNotMatch(readTable,/action=delete|FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
+    assert.doesNotMatch(remoteRows.html,/name=['"]path['"]/)
+    assert.ok(!readTable.includes(selected),'Remote table leaked a server filesystem path')
+    const sortNames=(html)=>[...tableBody(html).matchAll(/class='separator recordingName'><span[^>]*>([^<]*)<\/span>/g)].map(m=>m[1])
+    for(const [sort,legacyFirst] of [['newest',false],['oldest',true],['az',true],['za',false]]){
+      const sorted=await remotePage(recordingsPath+'?sort='+sort)
+      assert.equal(sorted.status,200)
+      assert.match(sorted.html,new RegExp("<option value='"+sort+"' selected>"))
+      const names=sortNames(sorted.html),legacy=names.indexOf('Remote legacy.ts'),other=names.indexOf('Z remote sort.ts')
+      assert.ok(legacy>=0 && other>=0)
+      assert.equal(legacy<other,legacyFirst,sort)
+      assert.ok(sorted.headers['set-cookie'].some(c=>c.includes('tvsp-files='+sort)&&/secure/i.test(c)))
+    }
+    const remembered=await remotePage(recordingsPath,'GET',{Cookie:'tvsp-files=oldest'})
+    assert.match(remembered.html,/<option value='oldest' selected>/)
+    const invalidSort=await remotePage(recordingsPath+'?sort=invalid')
+    assert.match(invalidSort.html,/<option value='newest' selected>/)
     assert.match(remoteRows.headers['server-timing'],/catalogue;dur=/)
     const remoteLink=recordingsPath+'?id='+remoteId+'&action='
     const remoteDownload=await remotePage(remoteLink+'download')
@@ -1778,7 +1811,14 @@ async function verify(){
     assert.equal((await remotePage('/api/pvr/v1/channels')).status,403)
     assert.equal((await remotePage('/launch')).status,403)
     const adminRows=await remotePage(recordingsPath)
-    const adminId=adminRows.html.match(/\?id=([A-F0-9]{64})&amp;action=delete' data-item='Remote legacy\.ts'/)[1]
+    assert.equal(adminRows.status,200)
+    const adminRow=legacyRow(adminRows.html)
+    assert.ok(adminRow)
+    assert.match(adminRow,/data-item='Remote legacy\.ts'[^>]*href='[^']+action=delete'[^>]*><img[^>]*alt='Delete recording'/)
+    assert.match(adminRow,/action=play'/)
+    assert.match(adminRow,/action=download'/)
+    assert.doesNotMatch(adminRow,/RunTask|FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
+    const adminId=adminRow.match(/\?id=([A-F0-9]{64})&amp;action=delete/)[1]
     const adminDelete=recordingsPath+'?id='+adminId+'&action=delete'
     assert.equal((await remotePage(adminDelete)).status,405)
     assert.ok(fs.existsSync(remoteLegacy))

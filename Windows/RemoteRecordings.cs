@@ -24,13 +24,6 @@ sealed partial class Classic
         return file;
     }
 
-    static string RecordingDuration(PvrRecording? info)
-    {
-        if(info==null||info.Duration<=0)return "—";
-        var t=TimeSpan.FromSeconds(info.Duration);
-        return t.TotalHours>=1?$"{(int)t.TotalHours}h {t.Minutes}m":$"{t.Minutes}m {t.Seconds:00}s";
-    }
-
     IResult RemoteRecordings(HttpContext ctx)
     {
         long started=System.Diagnostics.Stopwatch.GetTimestamp();
@@ -71,30 +64,23 @@ sealed partial class Classic
                 catch { stream.Dispose(); throw; }
             }
 
-            var body=new StringBuilder("<div id='recordingsHeading' class='bar pageHeading'><h1>Recordings</h1></div>");
+            var sort=RecordingSort(ctx);
             var catalogue=PvrCatalogue.WebSnapshot(state,ctx,out var timing);
-            body.Append("<p class='pad'>Completed recordings in configured capture folders.");
-            if(read)body.Append(" If your browser cannot play a recording, download it and open it in a media player.");
-            body.Append("</p>");
-            int count=0;
-            foreach(var item in catalogue.Where(e=>RemoteVisible(e,masks)).OrderByDescending(x=>x.Modified))
+            var rows=new StringBuilder();
+            foreach(var item in OrderRecordings(catalogue.Where(e=>RemoteVisible(e,masks)),sort,
+                e=>Path.GetFileName(e.Path),e=>e.Modified))
             {
-                count++;
-                var name=H(Path.GetFileName(item.Path));
-                var info=item.Recording;
-                var channel=info?.Channel??"";
-                var episode=info?.EpisodeTitle??"";
-                body.Append($"<div class='pad bar' style='flex-wrap:wrap'><div style='flex:1 1 18rem;overflow-wrap:anywhere'><strong title='{H(info?.Description??"")}'>{name}</strong><br><small>{H(episode)}{(episode!=""?" · ":"")}{item.Modified.ToLocalTime():g} · {item.Size/1048576.0:N1} MB · {H(RecordingDuration(info))}</small></div><span class='recordingChannel'>{H(channel)}</span>");
+                var name=Path.GetFileName(item.Path);
+                string actions="";
                 if(read)
                 {
-                    string link=RemoteRoute+"?id="+RecordingId(item)+"&amp;action=";
-                    body.Append($"<a class='tool' href='{link}play'>Play</a><a class='tool' href='{link}download'>Download</a>");
-                    if(full)body.Append($"<a class='tool' href='{link}delete' data-item='{name}'>Delete</a>");
+                    string link=RemoteRoute+"?id="+RecordingId(item)+"&action=";
+                    if(full)actions=Icon(link+"delete","delete","Delete recording",item:name)+" ";
+                    actions+=Icon(link+"play","play","Play recording")+" "+Icon(link+"download","down01","Download recording");
                 }
-                body.Append("</div>");
+                rows.Append(RecordingRow(name,item.Size,item.Recording,actions));
             }
-            if(count==0)body.Append("<p class='pad'>No completed recordings available.</p>");
-            var result=Html(Screen("Recordings",body.ToString()));
+            var result=Html(RecordingScreen(RemoteRoute,sort,rows.ToString(),"No completed recordings available."));
             PvrCatalogue.WebTiming(ctx,started,timing);
             return result;
         }
