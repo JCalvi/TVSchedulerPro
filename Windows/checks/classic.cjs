@@ -1645,6 +1645,19 @@ async function verify(){
     await page.fill('#password','temporary-test')
     await page.click('#login input[type=submit]')
     const numbers=(await page.innerText('#check')).match(/\d+/g).map(Number)
+    // Exercise all four template challenges only after the disposable service owns its data directory.
+    for(const [url,action] of [[sys+'02','03'],[sys+'45','39'],[sys+'22&name=Preview%20task','23'],
+                               [base+'/servlet/ChannelDataRes?action=12','import']]){
+      const fields=await page.evaluate(async ({url,action})=>{
+        const response=await fetch(url)
+        const doc=new DOMParser().parseFromString(await response.text(),'text/html')
+        const form=Array.from(doc.forms).find(f=>
+          (f.elements.namedItem('action')?.value || new URL(f.getAttribute('action'),url).searchParams.get('action'))===action)
+        return [response.status,form?.querySelectorAll('input[name=answer][required]').length,
+          !!form?.querySelector('input[type=hidden][name=challenge]')?.value,!!doc.querySelector('[name=sessionID],#SecurityImage')]
+      },{url,action})
+      assert.deepEqual(fields,[200,1,true,false],url)
+    }
     await page.fill('input[name=answer]',String(numbers[0]+numbers[1]))
     await page.locator('input[name="security.captcha"]').uncheck()
     await submit('input[type=submit]')

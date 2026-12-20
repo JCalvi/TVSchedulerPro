@@ -30,16 +30,15 @@ sealed partial class Classic
             var restored=RulesXml(Encoding.UTF8.GetBytes(MatchXml(export,true).ToString())).Single();
             var definitions=MatchesXml(Encoding.UTF8.GetBytes(MatchXml(export,false).ToString()));
             if(definitions.Criteria[restored.Title].Count!=3)throw new Exception("V299 XML export");
-            foreach(var enabled in new[]{true,false})
+            // Generating a real challenge writes protected keys under ProgramData.
+            // The authenticated Edge test covers enabled challenges after service startup.
+            foreach(var name in new[]{"serverproperties","settings-data","TaskEdit","ImportForm"})
             {
-                db.Update(s=>s.SetOptions(("security.captcha",enabled?"1":"0")));
-                foreach(var name in new[]{"serverproperties","settings-data","TaskEdit","ImportForm"})
-                {
-                    var form=ui.Template(name);
-                    if(form.Contains("name='answer'")!=enabled || form.Contains("name='challenge'")!=enabled ||
-                       form.Contains("sessionID") || form.Contains("SecurityImage") || form.Contains("$challenge$"))
-                        throw new Exception("Unexpected security fields in "+name);
-                }
+                Check(Raw("templates/"+name),"$challenge$");
+                var form=ui.Template(name);
+                if(form.Contains("name='answer'") || form.Contains("name='challenge'") ||
+                   form.Contains("sessionID") || form.Contains("SecurityImage") || form.Contains("$challenge$"))
+                    throw new Exception("Unexpected security fields in "+name);
             }
             var general=ui.GeneralPage();
             foreach(var section in General)
