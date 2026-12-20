@@ -6,24 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  ffmpeg:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Cross-compile the restricted Windows playback helper
-        working-directory: Windows
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 nasm pkg-config
-          bash build-ffmpeg.sh
-      - uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ffmpeg-win-x64
-          path: Windows/ffmpeg-package/
-          if-no-files-found: error
-          retention-days: 1
   build:
-    needs: ffmpeg
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7.0.1
@@ -34,15 +17,18 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
-          name: ffmpeg-win-x64
-          path: Windows/ffmpeg-package
       - run: ./Windows/build.ps1
       - name: Test remote playback wiring
         run: |
           node Windows/checks/remote-playback.cjs
           node Windows/checks/test-mpegts-resync.cjs
+      - name: Install external FFmpeg on the disposable test runner only
+        run: |
+          choco install ffmpeg --yes --no-progress
+          if ($LASTEXITCODE) { throw 'Cannot install test FFmpeg' }
+          $binary = Get-ChildItem "$env:ChocolateyInstall\lib\ffmpeg" -Recurse -Filter ffmpeg.exe -File | Select-Object -First 1
+          if (!$binary) { throw 'Missing external test FFmpeg' }
+          "TVSP_FFMPEG=$($binary.FullName)" >> $env:GITHUB_ENV
       - name: Test published interface in Edge
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1

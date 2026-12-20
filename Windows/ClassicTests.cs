@@ -3,8 +3,34 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 sealed partial class Classic
 {
+    static void VerifyPlaybackFilter()
+    {
+        static byte[] Filter(byte[] data)
+        {
+            using var input=new MemoryStream(data);
+            using var output=new MemoryStream();
+            TransportPlayback.CopyAsync(input,output,default).GetAwaiter().GetResult();
+            return output.ToArray();
+        }
+
+        byte[] clean=new byte[188*120];
+        for(int i=0;i<clean.Length;i+=188) clean[i]=0x47;
+        byte[] map=Convert.FromHexString("02B0170001C10000E100F0001BE100F0000FE101F0002F44B99B");
+        byte[] damaged=[..clean[..8192],..map,..map,..clean[8192..16384],..map,..clean[16384..]];
+        if(!Filter(damaged).SequenceEqual(clean)) throw new Exception("Split transport packet recovery");
+        damaged[8192+10]^=1;
+        if(!Filter(damaged).SequenceEqual(damaged)) throw new Exception("Invalid map CRC accepted");
+        map.CopyTo(clean,8192);
+        if(!Filter(clean).SequenceEqual(clean)) throw new Exception("Aligned transport payload modified");
+    }
+
     public static void Verify()
     {
+        VerifyPlaybackFilter();
+        if(!RecordingStream.ValidHelper(@"C:\Program Files\FFmpeg\bin\ffmpeg.exe") ||
+            RecordingStream.ValidHelper(@"\\server\share\ffmpeg.exe") ||
+            RecordingStream.ValidHelper("ffmpeg.exe") || RecordingStream.ValidHelper(@"C:\Tools\other.exe"))
+            throw new Exception("Unsafe helper resolution");
         var temp=Directory.CreateTempSubdirectory();
         try
         {

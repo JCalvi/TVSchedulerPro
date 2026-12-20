@@ -30,7 +30,7 @@ sealed partial class Classic
     {
         var link=RemoteRoute+"?id="+RecordingId(entry)+"&action=";
         var transport=extension.ToLowerInvariant() is ".ts" or ".tp" or ".m2ts";
-        bool assisted=transport && !original && File.Exists(RecordingStream.Helper);
+        bool assisted=transport && !original && RecordingStream.FindHelper()!=null;
         bool browserTs=transport && !assisted;
         return Screen("Play recording",$"""
             <div class="bar pageHeading"><h1>Play recording</h1></div>
@@ -44,6 +44,7 @@ sealed partial class Classic
                     {Tool(link+"download","down01","Download recording")}
                     <a class="tool" href="{RemoteRoute}">Back to Recordings</a>
                 </div>
+                {(browserTs && !original?"<p class='muted'>Using browser playback. External FFmpeg is unavailable on the recorder.</p>":"")}
                 {(transport?"<p class='muted'>Playback requires a browser-compatible video codec. Seeking is limited to buffered video.</p>":"")}
             </section>
             """,(browserTs?"<script defer src='/javascript/vendor/mpegts.js'></script>":"")+
@@ -81,6 +82,8 @@ sealed partial class Classic
                     ".avi"=>"video/x-msvideo",".mpg" or ".mpeg"=>"video/mpeg",_=>"application/octet-stream"
                 };
                 if(Action=="stream" && mime!="video/mp2t")return Results.NotFound();
+                var helper=Action=="stream"?RecordingStream.FindHelper():null;
+                if(Action=="stream" && helper==null)return Results.StatusCode(503);
                 ctx.Response.Headers["X-Content-Type-Options"]="nosniff";
                 var stream=file.Open(FileMode.Open,FileAccess.Read,FileShare.Read);
                 try
@@ -88,7 +91,7 @@ sealed partial class Classic
                     if(stream.Length!=entry.Size || File.GetLastWriteTimeUtc(stream.SafeFileHandle)!=entry.Modified ||
                         RemoteFile(store.Current,entry)==null)
                         throw new InvalidDataException("Recording changed.");
-                    if(Action=="stream")return new RecordingStream(stream,Q("compatible")=="1");
+                    if(helper!=null)return new RecordingStream(stream,Q("compatible")=="1",helper);
                     return Results.Stream(stream,mime,Action=="download"?file.Name:null,enableRangeProcessing:true);
                 }
                 catch { stream.Dispose(); throw; }

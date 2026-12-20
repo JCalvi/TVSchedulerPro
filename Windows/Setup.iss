@@ -49,6 +49,15 @@ Name: "{commonstartup}\{#Name}"; Filename: "{app}\{#Exe}"; Parameters: "--tray -
 Name: "{commonprograms}\{#Name} Main Page"; Filename: "{app}\{#Exe}"; Parameters: "-open_home"; Flags: runminimized
 Name: "{commonprograms}\{#Name} Configuration"; Filename: "{app}\{#Exe}"; Parameters: "-open_config"; Flags: runminimized
 [InstallDelete]
+; Retire only the files shipped in the build 236 private helper folder.
+Type: files; Name: "{app}\win\ffmpeg\ffmpeg.exe"
+Type: files; Name: "{app}\win\ffmpeg\x264.tar.gz"
+Type: files; Name: "{app}\win\ffmpeg\COPYING.GPLv2"
+Type: files; Name: "{app}\win\ffmpeg\x264-COPYING"
+Type: files; Name: "{app}\win\ffmpeg\COPYING.LGPLv2.1"
+Type: files; Name: "{app}\win\ffmpeg\ffmpeg-7.1.6.tar.xz"
+Type: files; Name: "{app}\win\ffmpeg\build-ffmpeg.sh"
+Type: dirifempty; Name: "{app}\win\ffmpeg"
 Type: files; Name: "{app}\Classic\css\epgChannels.css"
 Type: files; Name: "{app}\Classic\docs\popup\Schedule.aaChanName.html"
 Type: files; Name: "{app}\Classic\docs\popup\email.from.html"

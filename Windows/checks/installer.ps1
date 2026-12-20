@@ -27,7 +27,8 @@ function Invoke-SetupTest([string]$binary,[string]$step) {
     }
 }
 function Confirm-Recorder {
-    foreach ($name in 'win\ffmpeg\ffmpeg.exe','win\ffmpeg\x264.tar.gz','win\ffmpeg\COPYING.GPLv2','win\ffmpeg\x264-COPYING','win\ffmpeg\COPYING.LGPLv2.1','win\ffmpeg\ffmpeg-7.1.6.tar.xz','win\ffmpeg\build-ffmpeg.sh','LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md','SOURCE.txt') {
+    if (Test-Path "$app\win\ffmpeg") { throw 'Bundled FFmpeg folder still present' }
+    foreach ($name in 'LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md','SOURCE.txt') {
         if ((Get-FileHash "$app\$name").Hash -ne (Get-FileHash "dist\$name").Hash) {
             throw "Missing or changed installed notice: $name"
         }
@@ -65,6 +66,10 @@ $config = "$root\listener.json"
 @{ LocalPort=8420; Address=$ip.ToString(); Port=18443; Thumbprint=('0'*40); WebRules=@('192.0.2.1 = RRR') } |
     ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
 $original=(Get-FileHash $config).Hash
+# Simulate the obsolete private helper on an upgrade from 236.
+New-Item -ItemType Directory "$app\win\ffmpeg" | Out-Null
+Set-Content "$app\win\ffmpeg\ffmpeg.exe" 'old helper'
+Set-Content "$app\win\ffmpeg\x264.tar.gz" 'old source'
 Invoke-SetupTest $setup 'upgrade'
 Confirm-Recorder
 if ((Get-FileHash $config).Hash -ne $original) { throw 'Startup overwrote saved LAN settings' }

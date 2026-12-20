@@ -2,9 +2,22 @@ using System.Diagnostics;
 
 // Keep the validated handle open until playback ends. Neither a client-provided
 // path nor a URL ever reaches the helper. Only its standard pipes carry media.
-sealed class RecordingStream(FileStream recording,bool compatible) : IResult
+sealed class RecordingStream(FileStream recording,bool compatible,string helper) : IResult
 {
-    internal static readonly string Helper = Path.Combine(AppContext.BaseDirectory,"win","ffmpeg","ffmpeg.exe");
+    // The service can run as LocalSystem. Never search PATH, the working
+    // directory, a recording folder or any value supplied by the web client.
+    internal static string? FindHelper()
+    {
+        var configured = Environment.GetEnvironmentVariable("TVSP_FFMPEG",EnvironmentVariableTarget.Machine)
+            ?? Environment.GetEnvironmentVariable("TVSP_FFMPEG");
+        var path = configured ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "FFmpeg","bin","ffmpeg.exe");
+        return ValidHelper(path) && File.Exists(path) ? path : null;
+    }
+
+    internal static bool ValidHelper(string path) =>
+        path.Length>3 && char.IsAsciiLetter(path[0]) && path[1]==':' && path[2]=='\\' &&
+        Path.GetFileName(path).Equals("ffmpeg.exe",StringComparison.OrdinalIgnoreCase);
     static readonly SemaphoreSlim Slots = new(4,4);
     // Keep the seek-back window larger than the default 5 MB TS probe so an
     // early PMT survives short reads while FFmpeg scans the service list.
@@ -30,10 +43,10 @@ sealed class RecordingStream(FileStream recording,bool compatible) : IResult
         }
         try
         {
-            using var process = new Process { StartInfo = new ProcessStartInfo(Helper,compatible ? Arguments.Replace("-c:v copy",Progressive) : Arguments) {
+            using var process = new Process { StartInfo = new ProcessStartInfo(helper,compatible ? Arguments.Replace("-c:v copy",Progressive) : Arguments) {
                 UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true,
                 RedirectStandardOutput=true, RedirectStandardError=true,
-                WorkingDirectory=Path.GetDirectoryName(Helper)!
+                WorkingDirectory=Path.GetDirectoryName(helper)!
             }};
             process.StartInfo.Environment.Remove("FFREPORT");
             if (!process.Start()) throw new IOException("Playback helper did not start.");
@@ -77,7 +90,7 @@ sealed class RecordingStream(FileStream recording,bool compatible) : IResult
     {
         try
         {
-            using (pipe) await input.CopyToAsync(pipe,65536,token);
+            using (pipe) await TransportPlayback.CopyAsync(input,pipe,token);
         }
         catch (IOException) { /* FFmpeg exited or rejected the input. */ }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
