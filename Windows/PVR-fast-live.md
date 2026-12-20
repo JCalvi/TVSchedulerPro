@@ -1,15 +1,11 @@
-# Fast live preview
+# Live TV and tuner behaviour
 
-This experimental branch replaces the temporary-file live path with a read-only view of the configurable producer RAM ring (50 MiB by default). The scheduled recording consumer and original signal-validation gate are retained. Live can begin on the early producer marker once valid PAT/PMT and matching AV packets arrive, while the normal producer signal check runs in parallel. A recording sharing a live-created producer still waits for the original GRAPH_RUNNING marker.
+Live viewing reads the configurable producer RAM ring (50 MiB by default). The service selects the requested programme and streams it without opening a recording file. Scheduled recordings still wait for the producer’s normal signal validation. The buffer does not support user-controlled timeshifting.
 
-The live path selects a single programme, verifies its configured video/audio PIDs (including legacy service aliases), emits a single-service PAT with MPEG CRC and the corresponding PMT, and passes only its elementary/PCR PIDs. No StreamConsumer, FileWriter or disk file is opened for viewing. A disconnected working stream leaves a short 12-second warm lease for same-multiplex channel surfing; scanning and recording can reclaim it. Different multiplexes still rebuild the producer. The HTTP API and Kodi add-on are unchanged.
+## Channel switching
 
-The existing ring is a transport buffer, not yet user-seekable timeshift. Future work: persistent retune, a larger per-service ring with indexed timestamps and Kodi pause/seek APIs. The preview should be tested with the existing 0.1.1 add-on, including repeated same-frequency changes, cross-frequency changes, radio, signal loss and recordings starting during live viewing. Check the service event log for first TS bytes timings and Kodi for first decoded frame. Do not rely on preview for important recordings.
+Install the Windows service and its matching StreamProducer together. After a viewer disconnects, the service keeps a working producer available for up to 12 seconds. Recording and scanning can reclaim it.
 
-## 0.1.3 backend preview (Kodi add-on 0.1.2)
-
-This revision supersedes the rebuild-only behaviour above. Install the Windows service
-and its matching StreamProducer together. No Kodi update or timeshift change is needed.
 Only an idle live producer within the 12-second lease that has completed its first
 signal check can retune. The service sends the new frequency and bandwidth over
 private stdin. A successful driver call alone is insufficient. Starting at the new
@@ -25,10 +21,10 @@ HTTP flush from the service log. Times are milliseconds from the HTTP request,
 observed in batches. Sync can include residual packets. Compare the producer tune
 and Run durations with Kodi Creating InputStream to Creating Demuxer. Check for
 wrong-channel flashes, rapid changes, timeout fallback, lease expiry, signal loss
-and a test recording before relying on this preview. Restore the prior Windows
+and a test recording before relying on unattended recording. Restore the prior Windows
 package as a unit to roll back.
 
-## PID rescan preview (0.1.4)
+## PID rescan
 
 On Channel List, Re-Scan A/V PIDs starts immediately. The progress indicator counts
 configured frequencies and shows time spent on the current one. Stop finishes the

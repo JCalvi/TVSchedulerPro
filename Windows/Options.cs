@@ -33,12 +33,12 @@ sealed partial class Classic
     {
         var theme=KeyboardTheme();
         var xml=Q("xml") switch {"root"=>"root","sys-settings"=>"sys-settings",_=>"null"};
-        var xsl=Q("xsl")=="kb-buttons"?"kb-buttons":"kb-root";
-        if(xsl=="kb-root") { xml="root"; xsl="kb-buttons"; }
+        // Older launcher URLs request kb-root. Render the home buttons directly.
+        if(Q("xsl")!="kb-buttons") xml="root";
         var doc=XElement.Load(Path.Combine(Root,"themes","calvi","xml",xml+".xml"));
         if(xml=="root")foreach(var button in doc.Elements("button").Where(b=>(string?)b.Attribute("name")=="File Manager"))button.SetAttributeValue("name","Recordings");
         if(theme=="estuary"&&xml=="root")return EstuaryHome(doc);
-        return KView(xsl,doc);
+        return KView("kb-buttons",doc);
     }
     static string Checked(bool on)=>on?"checked":"";
     bool Flag(string key)=>Q(key) is "true" or "1" or "on";

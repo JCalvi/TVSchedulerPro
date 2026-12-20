@@ -83,7 +83,6 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
-        if(name=="templates/CardSetup")html=html.Replace("Click the green","Click the");
         if(name is "templates/epg-matchListEdit" or "templates/epg-matchListEditText")
             html=html.Replace("method=\"GET\"","method=\"POST\"").Replace("value\"\"","value=\"\"");
         if(name=="settings" || name.StartsWith("templates/"))
@@ -136,7 +135,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     {
         var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
         var text=Raw("templates/"+name);
-        if(S.On("security.captcha") && name is ("serverproperties" or "settings-data" or "TaskEdit" or "epg-sourceSettings" or "ImportForm"))
+        if(S.On("security.captcha") && name is ("serverproperties" or "settings-data" or "TaskEdit" or "ImportForm"))
             text=Regex.Replace(text,"<span id=\"captcha\"[^>]*>.*?</span>",_=>Challenge(name),RegexOptions.Singleline);
         return Regex.Replace(text,@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
     }

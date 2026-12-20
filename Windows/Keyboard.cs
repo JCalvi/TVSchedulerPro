@@ -22,7 +22,6 @@ sealed partial class Classic
             html=html.Replace("</body>","<script>window.Initialize=function(){const home="+Contracts.Text(back)+";"+MenuKeys+"}</script></body>");
         }
         if(sheet=="kb-showfiles")html=html.Replace("File Manager Table","Recordings");
-        if(sheet=="kb-root") html=html.Replace("<IFRAME ","<IFRAME onload='this.contentWindow.focus()' ",StringComparison.OrdinalIgnoreCase);
         html=html.Replace("</head>","""
                 <style>html{background:url('/themes/calvi/images/background.jpg') center top/cover no-repeat fixed}</style>
                 <script>

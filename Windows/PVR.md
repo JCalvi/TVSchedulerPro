@@ -2,17 +2,21 @@
 
 The native Kodi client is maintained separately at https://github.com/JCalvi/pvr.tvschedulerpro. TVSP retains the recording engine, channels, XMLTV guide, timers, recording metadata and capture allocation.
 
-## Install for testing
+## Installation
 
-Use a spare machine or test outside recording hours. Back up the application and %ProgramData%\TV Scheduler Pro Windows. Install the standard [Windows installer](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/windows.yml) containing the PVR backend, or follow the manual ZIP upgrade instructions in [README.md](README.md). Keep the old binaries for rollback and verify an ordinary TVSP recording before installing Kodi.
+Upgrade outside recording hours. Back up the application and %ProgramData%\TV Scheduler Pro Windows. Install the standard [Windows installer](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) containing the PVR backend, or follow the manual ZIP upgrade instructions in [README.md](README.md). Keep the old binaries for rollback and verify an ordinary TVSP recording before installing Kodi.
 
 Install the client matching your Kodi major version (21 or 22) from its independent build. Configure the access key and local port (8420 by default). Do not use other clients competing for the same hardware. See the client's README and TESTING.md.
+
+## Backend builds
+
+The standard Windows workflow builds the backend on `main`. For a separate backend ZIP, run the [Kodi PVR backend workflow](../.github/workflows/kodi.yml) manually and download `TVSP-PVR-backend` from the run. The Kodi client is built separately.
 
 ## API and capture
 
 The authenticated, loopback-only /api/pvr/v1 routes are implemented in PvrApi.cs and PvrLive.cs. See the [client API reference](https://github.com/JCalvi/pvr.tvschedulerpro/blob/main/API.md). The service continues to enforce the installation key and any configured web credentials; the client does not yet support optional extra credentials. The Kodi API is not exposed remotely; the separate HTTPS web interface uses its own access rules for remote recordings.
 
-A live view uses a temporary TS-Mux consumer on the existing multiplex producer. Only one viewer is supported initially. The live capture is limited to 4 GiB or two hours with a 5 GiB free-disk reserve; it requires the actual FileWriter position sidecar. Live sessions are reclaimed when a competing scheduled recording needs the tuner. Live playback and hardware preemption still require physical testing. Timeshifting is not implemented.
+Live TV reads the tuner producer’s RAM buffer directly. A scheduled recording takes priority over live viewing. Timeshifting is not implemented. See [Live TV and tuner behaviour](PVR-fast-live.md) for channel switching and hardware checks.
 
 ## Recordings and Kodi TV Shows
 
