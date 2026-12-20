@@ -1152,6 +1152,7 @@ async function verify(){
     const timing=(await page.request.get(page.url())).headers()['server-timing']
     assert.match(timing,/catalogue;dur=/)
     assert.match(timing,/metadata;dur=/)
+    for(const metric of ['enumeration','directories','eligibility','fileopen','artwork'])assert.ok(timing.includes(metric+';dur='),metric)
     assert.match(timing,/recordings;dur=/)
     const recordLogos=page.locator('#recordingsHeading .channelLogoButton')
     await recordLogos.click()
@@ -1241,7 +1242,16 @@ async function verify(){
     assert.ok(!fs.existsSync(kodiDelete))
     assert.ok(!(await readJson('api/pvr/v1/recordings')).some(x=>x.id===kodiRow.id))
     console.log('Kodi recording deletion and stale revision rejection passed')
-    await page.goto(sys+'19')
+    // A recording event may reload the old Recordings page while the test
+    // navigates away. Retry only that known interruption; keep all assertions.
+    for(let attempt=0;;attempt++){
+      try {await page.goto(sys+'19');break}
+      catch(error){
+        if(attempt>=2||!String(error).includes('interrupted by another navigation to')||
+          !String(error).includes('/servlet/FileManagementDataRes'))throw error
+        await page.waitForLoadState('domcontentloaded')
+      }
+    }
     assert.equal(await page.locator('[name=epg_theme]').count(),0)
     assert.doesNotMatch(await page.innerText('main'),/Default EPG Theme/)
     assert.deepEqual(await keyboardTheme.locator('option').allTextContents(),['Classic','Estuary'])

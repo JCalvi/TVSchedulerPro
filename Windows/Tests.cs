@@ -338,7 +338,7 @@ static class Tests
         var replacementRescan=(pvrRemoved with {Rules=[new(detailed.Channel,replacementShow.Title,0,0)]}).ApplyRules([replacementShow],now);
         Check(replacementRescan.Jobs.Any(x=>x.Pending&&x.Show.Title==replacementShow.Title),"Cancellation does not suppress a different programme at the same time");
         Check(ReferenceEquals(pvrRemoved,PvrApi.Cancel(pvrRemoved,PvrApi.TimerId(pvrAuto),now)),"Repeated delete of removed timer is harmless");
-        var exampleTiming=new PvrCatalogue.CacheTiming(true,4,25,600,1150,200);
+        var exampleTiming=new PvrCatalogue.CacheTiming(true,4,25,600,1150,200,100,20,150,120,25,4,73,30,25,"invalidated");
         var slowDiagnostic=PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1250,exampleTiming);
         Check(PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1000,exampleTiming)==null &&
             PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",999,exampleTiming)==null &&
@@ -346,6 +346,9 @@ static class Tests
             slowDiagnostic.Contains("catalogue 1150.0 ms (refresh)") && slowDiagnostic.Contains("metadata 600.0 ms") &&
             slowDiagnostic.Contains("cache lock wait 200.0 ms") && slowDiagnostic.Contains("outside catalogue 100.0 ms") &&
             slowDiagnostic.Contains("parsed 4, reused 25") &&
+            slowDiagnostic.Contains("reason invalidated") && slowDiagnostic.Contains("enumeration 100.0 ms (4 directories, 73 files)") &&
+            slowDiagnostic.Contains("directory safety 20.0 ms") && slowDiagnostic.Contains("eligibility 150.0 ms (including file open 120.0 ms, 30 checks)") &&
+            slowDiagnostic.Contains("artwork 25.0 ms") && slowDiagnostic.Contains("file identities reused 25") &&
             PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1100,null)!.Contains("catalogue not used"),
             "Recordings diagnostic threshold and timing breakdown");
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
@@ -380,6 +383,25 @@ static class Tests
             var reusedSnapshot=PvrCatalogue.Snapshot(capture,out var warm);
             Check(cold.Refresh&&cold.Parsed==1&&warm.Refresh&&warm.Parsed==0&&warm.Reused==1&&
                 reusedSnapshot.SequenceEqual(firstSnapshot),"PVR unchanged NFO is reused after catalogue invalidation");
+            Check(warm.Reason=="invalidated"&&warm.Directories==2&&warm.Files==5&&warm.OpenChecks==2&&warm.IdentitiesReused==1&&
+                warm.EligibilityMs>=warm.OpenMs,"PVR overlapping roots enumerate once, unchanged identity reused, fresh open checks retained");
+            using(var reopened=File.Open(media,FileMode.Open,FileAccess.Write,FileShare.ReadWrite))
+            {
+                PvrCatalogue.Invalidate();
+                Check(PvrCatalogue.Snapshot(capture,out var blocked).Length==0&&blocked.OpenChecks==2,
+                    "PVR unchanged file reopened for writing is excluded after refresh");
+            }
+            PvrCatalogue.Invalidate();
+            Check(PvrCatalogue.Snapshot(capture).Single().Id==rows[0].Id,"PVR closed recording is rediscovered");
+            File.Delete(art);
+            PvrCatalogue.Invalidate([art]);
+            Check(PvrCatalogue.Snapshot(capture).Single().Recording.Artwork=="","PVR removed artwork is not retained across refresh");
+            File.WriteAllBytes(art,[1,2,3]);
+            PvrCatalogue.Invalidate([art]);
+            Check(PvrCatalogue.Snapshot(capture).Single().Recording.Artwork==art,"PVR replacement artwork is rediscovered");
+            PvrCatalogue.Invalidate(resetMetadata:true);
+            Check(PvrCatalogue.Snapshot(capture,out var reset).Single().Id==rows[0].Id&&reset.Reason=="metadata reset"&&reset.Parsed==1,
+                "PVR metadata resets are diagnosed without losing recording identity");
             var nfoPath=Path.ChangeExtension(media,".nfo");
             var oldStamp=File.GetLastWriteTimeUtc(nfoPath);
             File.WriteAllText(nfoPath,File.ReadAllText(nfoPath).Replace("The episode","New episode"));
@@ -414,6 +436,12 @@ static class Tests
             bool staleRefused=false;
             try{PvrCatalogue.DeleteEntry(capture,snapshot.Single());}catch(Exception e) when(e is IOException or InvalidDataException){staleRefused=true;}
             Check(staleRefused&&File.Exists(dated),"PVR refuses stale recording deletion");
+            File.SetLastWriteTimeUtc(dated,DateTime.UtcNow.AddMinutes(-5));
+            PvrCatalogue.Invalidate([dated]);
+            var modifiedRecording=PvrCatalogue.Snapshot(capture,out var changedFile).Single();
+            Check(changedFile.IdentitiesReused==0&&modifiedRecording.Id==snapshot.Single().Id&&
+                modifiedRecording.Recording.Revision!=snapshot.Single().Recording.Revision,
+                "PVR changed media has a new revision but retains its stable identity");
             File.Delete(dated);
             Check(PvrCatalogue.Snapshot(capture).Length==1,"PVR catalogue stays cached until a change notification");
             PvrCatalogue.Invalidate();
