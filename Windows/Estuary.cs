@@ -57,7 +57,7 @@ sealed partial class Classic
         foreach(var name in state.Mapping.Values.Concat(state.Channels.Keys).Distinct().Where(state.Channels.ContainsKey))
         {
             var show=playing[name].FirstOrDefault();
-            var url=show==null?KTime(now.LocalDateTime):KDetails(show);
+            var url=show==null?KTime(now.LocalDateTime):KDetails(show)+"&from=home";
             var title=show?.Title??"Program Guide";
             string timing="",meter="";
             if(show!=null)

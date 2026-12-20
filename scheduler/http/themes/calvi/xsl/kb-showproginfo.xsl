@@ -74,11 +74,11 @@
         <table width="95%" border="0" cellspacing="5" id="itemtable" multiarrow="true">
         <tr>
           <td activeClass="ActiveButton" defaultClass="Button" class="Button">
-            <xsl:attribute name="value">/servlet/KBEpgDataRes?action=01&amp;year=<xsl:value-of select="//@year" />&amp;month=<xsl:value-of select="//@month" />&amp;day=<xsl:value-of select="//@day" />&amp;start=<xsl:value-of select="//@hour" />&amp;selected=<xsl:value-of select="//title" />-<xsl:value-of select="//channel" /></xsl:attribute>
+            <xsl:attribute name="value"><xsl:value-of select="/programme/@returnUrl" /></xsl:attribute>
             <xsl:attribute name="id">item_<xsl:value-of select="0" /></xsl:attribute>
             <xsl:attribute name="confirm">false</xsl:attribute>
             <xsl:attribute name="width">33%</xsl:attribute>
-            EPG
+            <xsl:value-of select="/programme/@returnLabel" />
           </td>
           <td activeClass="ActiveButton" defaultClass="Button" class="Button">
             <xsl:attribute name="value"><xsl:value-of select="//addURL" /></xsl:attribute>

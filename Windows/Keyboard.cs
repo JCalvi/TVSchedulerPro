@@ -293,12 +293,13 @@ sealed partial class Classic
         if(Action is "05" or "add" or "auto")
         {
             var p=Current();
-            string Url(string op)=>KGuide+"?action="+op+"&"+Args(p);
+            bool home=Q("from")=="home" && KeyboardTheme()=="estuary";
+            string Url(string op)=>KGuide+"?action="+op+"&"+Args(p)+(home?"&from=home":"");
             var date=p.Start.LocalDateTime;
             var job=S.Jobs.FirstOrDefault(j=>j.Pending&&j.Show.Channel==p.Channel&&S.SameProgramme(j.Show,p));
             if(Action!="05")
             {
-                if(!post) return ConfirmKey((Action=="add"?"Record ":"Auto-add ")+p.Title+"?",KDetails(p),Url(Action));
+                if(!post) return ConfirmKey((Action=="add"?"Record ":"Auto-add ")+p.Title+"?",Url("05"),Url(Action));
                 if(p.End<=DateTimeOffset.Now) throw new InvalidOperationException("Programme has ended.");
                 store.Update(s=>{
                     int before=s.Int("schedule.buffer.start",5);
@@ -308,7 +309,8 @@ sealed partial class Classic
                 });
                 return Go(Action=="add"?KSchedule:KAuto);
             }
-            return Html(KView("kb-showproginfo",new XElement("programme",A("back",KTime(date)),A("day",date.Day),A("month",date.Month),A("year",date.Year),A("hour",date.Hour),
+            return Html(KView("kb-showproginfo",new XElement("programme",A("back",home?KHome:KTime(date)),
+                A("returnLabel",home?"Home":"EPG"),A("returnUrl",home?KHome:KTime(date)+"&selected="+U(p.Title+"-"+p.Channel)),
                 new XElement("title",p.Title),new XElement("sub-title",p.Subtitle),new XElement("description",p.Description),new XElement("channel",p.Channel),
                 new XElement("start",date.ToString("ddd dd MMM HH:mm")),new XElement("duration",Minutes(p.End-p.Start)),new XElement("flags",p.Category),
                 new XElement("addURL",job==null?Url("add"):KSchedule+"?action=04&id="+job.Id),new XElement("autoAddURL",Url("auto")))));
