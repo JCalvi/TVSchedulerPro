@@ -1,0 +1,7 @@
+﻿Windows Registry Editor Version 5.00
+
+; This sets Filewriter to grow the file in 16mb chunks
+; 16mb is a good size to be able to seek near the end of the currently recording file without crashing
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\TVSchedulerPro\FileWriter]
+"growBy"=dword:01000000

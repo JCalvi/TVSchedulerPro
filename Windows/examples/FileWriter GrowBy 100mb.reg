@@ -1,0 +1,7 @@
+﻿Windows Registry Editor Version 5.00
+
+; This sets Filewriter to grow the file in 100mb chunks
+; This is the traditional default
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\TVSchedulerPro\FileWriter]
+"growBy"=dword:05F5E100

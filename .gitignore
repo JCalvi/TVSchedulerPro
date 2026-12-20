@@ -1,0 +1,4 @@
+# Visual Studio per-user state (not build inputs)
+.vs/
+*.suo
+*.vcxproj.user
