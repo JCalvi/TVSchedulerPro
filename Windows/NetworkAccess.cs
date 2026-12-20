@@ -207,7 +207,7 @@ sealed partial class Classic
               <p>Enter one IPv4 address, CIDR subnet or wildcard range per line. The most specific match wins. Unmatched devices are blocked.</p>
               <p>Use <code>#</code> for notes, either on their own line or after a rule, e.g. <code>100.102.111.104 = WWW # Work Laptop</code>. Notes and blank lines are ignored when checking access.</p>
               <p><strong>Schedules / Recordings / Settings</strong></p>
-              <p>W includes read and write. R allows viewing, including playing and downloading recordings. L lists recordings only. A hyphen blocks a section.</p>
+              <p>W includes read and write. For Recordings, W also allows permanent deletion and running enabled tasks on the recorder. R allows viewing, including playing and downloading recordings. L lists recordings only. A hyphen blocks a section.</p>
               <p><code>192.168.0.0/16 = RRR</code> — Read only<br>
               <code>192.168.1.* = WWW</code> — Administrator<br>
               <code>192.168.1.50 = WWR</code> — Manage schedules and recordings, view a Settings summary<br>

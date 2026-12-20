@@ -55,3 +55,9 @@ extern "C"
 #ifdef __cplusplus
 }
 #endif
+
+// Separate interface so older clients retain the original settings ABI.
+struct __declspec(uuid("85C2402B-E421-423B-B44E-D0FDC8BA33DE")) IVerifiedTransport : public IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE SelectPids(const ULONG* pids, int count) = 0;
+};

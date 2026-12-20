@@ -373,6 +373,7 @@ STDMETHODIMP CTSMemSourceFilter::Stop()
         sprintf_s(report,"BUFFER:Final peak %d%%\r\n",peak);
         captureMessage(report);
     }
+    selector.reset();
     closeSharedMemory();
     m_fileCurrentPos=-1;
     return hr;
@@ -429,7 +430,14 @@ STDMETHODIMP CTSMemSourceFilter::Run(REFERENCE_TIME tStart)
     return CSource::Run(tStart);
 }
 
-// Fill the buffer with data
+// Configure only before the reader opens the tuner ring.
+STDMETHODIMP CTSMemSourceFilter::SelectPids(const ULONG* pids, int count)
+{
+    CAutoLock lock(&m_Lock);
+    if (isOpen()) return VFW_E_NOT_STOPPED;
+    return selector.configure(pids, count) ? S_OK : E_INVALIDARG;
+}
+
 HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
 {
     CheckPointer(sample,E_POINTER);
@@ -461,7 +469,15 @@ HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
         }
         if(used<50)high=false;
         if(result==CaptureRing::copied){
-            hr=sample->SetActualDataLength(CaptureRing::block);
+            static_assert(CaptureRing::block == TransportSelector::block, "ring block size");
+            const int length=selector.filter(dest,lost);
+            if (!length) {
+                if (now < deadline) continue;
+                captureMessage("ERROR:No selected TS packets for 30 seconds\r\n");
+                InterlockedExchange(&dataFlowing,FALSE);
+                return S_FALSE;
+            }
+            hr=sample->SetActualDataLength(length);
             if(FAILED(hr))return hr;
             return sample->SetDiscontinuity(lost?TRUE:FALSE);
         }
@@ -471,6 +487,7 @@ HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
             return S_FALSE;
         }
         if(result==CaptureRing::overrun){
+            selector.reset(); // never join packets across missing input
             InterlockedIncrement(&fallBehindCount);
             char line[128];
             sprintf_s(line,"WARNING:Buffer overrun, skipped %lld TS packets, resuming\r\n",(m_fileCurrentPos-before)/188);
@@ -567,6 +584,8 @@ STDMETHODIMP CTSMemSourceFilter::NonDelegatingQueryInterface(REFIID riid, void *
     CheckPointer(ppv,E_POINTER);
 
     // Do we have this interface
+    if (riid == __uuidof(IVerifiedTransport))
+        return GetInterface(static_cast<IVerifiedTransport*>(this), ppv);
     if (riid == IID_IMemSourceSettings)
 	{
         return GetInterface((IMemSourceSettings *) this, ppv);

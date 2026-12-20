@@ -10,6 +10,11 @@ sealed partial class Classic
     static string RecordingId(PvrCatalogue.Entry item)=>Convert.ToHexString(HMACSHA256.HashData(fileKey,
         Encoding.UTF8.GetBytes($"remote|{item.Recording.Revision}")));
 
+    // Bind the choice to both the recording revision and the server-side
+    // task. Never take a command, argument list or filename from the client.
+    static string RecordingTaskId(string id,string name,WorkItem work)=>Convert.ToHexString(
+        HMACSHA256.HashData(fileKey,Encoding.UTF8.GetBytes($"task|{id}|{name.Length}:{name}|{work.Command}")));
+
     static bool RemoteVisible(PvrCatalogue.Entry item,HashSet<string> masks)=>
         masks.Contains(Path.GetExtension(item.Path)) &&
         (item.Attributes & (FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System))==0;
@@ -57,9 +62,9 @@ sealed partial class Classic
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
         bool full=webLevel.Recordings=='W';
         bool read=webLevel.Recordings is 'R' or 'W';
-        if((Action=="delete" && !full) || ((Action is "player" or "play" or "stream" or "download") && !read))return Results.StatusCode(403);
-        if(post!=(Action=="delete"))return Results.StatusCode(405);
-        if(Action is not ("" or "delete" or "player" or "play" or "stream" or "download"))return Results.NotFound();
+        if(((Action is "delete" or "tasks" or "task") && !full) || ((Action is "player" or "play" or "stream" or "download") && !read))return Results.StatusCode(403);
+        if(post!=(Action is "delete" or "task"))return Results.StatusCode(405);
+        if(Action is not ("" or "delete" or "tasks" or "task" or "player" or "play" or "stream" or "download"))return Results.NotFound();
 
         try
         {
@@ -73,6 +78,18 @@ sealed partial class Classic
                 if(Action=="delete")
                 {
                     return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,entry.Recording.Revision));
+                }
+
+                if(Action=="tasks")return RecordingTasks(state,file.Name,RemoteRoute,
+                    (name,work)=>RemoteRoute+"?id="+id+"&action=task&task="+RecordingTaskId(id,name,work));
+                if(Action=="task")
+                {
+                    var choice=state.Tasks.FirstOrDefault(t=>t.Value.Enabled &&
+                        RecordingTaskId(id,t.Key,t.Value)==Q("task"));
+                    if(choice.Key==null || !TaskQueue.Valid(choice.Value.Command))return Results.NotFound();
+                    _=TaskQueue.Start(store,choice.Key,file.FullName,validateTarget:current=>
+                        current.Tasks.GetValueOrDefault(choice.Key)==choice.Value && RemoteFile(current,entry)!=null);
+                    return Go(RemoteRoute);
                 }
 
                 if(Action=="player")return Html(RemotePlayer(entry,file.Name,file.Extension,Q("original")=="1",Q("compatible")=="1"));
@@ -108,8 +125,8 @@ sealed partial class Classic
                 if(read)
                 {
                     string link=RemoteRoute+"?id="+RecordingId(item)+"&action=";
-                    if(full)actions=Icon(link+"delete","delete","Delete recording",item:name)+" ";
-                    actions+=Icon(link+"player","play","Play recording")+" "+Icon(link+"download","down01","Download recording");
+                    actions=RecordingActions(full?link+"delete":null,full?link+"tasks":null,
+                        Icon(link+"player","play","Play recording"),link+"download",name);
                 }
                 rows.Append(RecordingRow(name,item.Size,item.Recording,actions));
             }

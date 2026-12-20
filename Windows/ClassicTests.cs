@@ -255,6 +255,12 @@ sealed partial class Classic
             Denied(WebLevel.List,"download",false,403);
             Denied(WebLevel.Read,"delete",true,403);
             Denied(WebLevel.Full,"delete",false,405);
+            Denied(WebLevel.List,"tasks",false,403);
+            Denied(WebLevel.Read,"tasks",false,403);
+            Denied(WebLevel.Parse("WRR"),"task",true,403);
+            Denied(WebLevel.Full,"task",false,405);
+            Denied(WebLevel.Full,"tasks",true,405);
+            Denied(WebLevel.Parse("WWR"),"task",true,404);
             if(TryRemote(WebLevel.Read,"play") is not Microsoft.AspNetCore.Http.HttpResults.FileStreamHttpResult video ||
                 !video.EnableRangeProcessing)throw new Exception("Remote playback unavailable");
             video.FileStream.Dispose();

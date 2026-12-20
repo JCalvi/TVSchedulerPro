@@ -48,7 +48,7 @@ static class TaskQueue
     internal static readonly ConcurrentDictionary<Guid,Run> Items=new();
     internal static readonly ConcurrentQueue<Run> Archive=new();
     internal static bool Valid(string name)=>Regex.IsMatch(name,@"^[\w][\w .-]{0,120}\z");
-    internal static Task Start(Store store,string name,string file="",string tuner="",int mode=-1)
+    internal static Task Start(Store store,string name,string file="",string tuner="",int mode=-1,Func<State,bool>? validateTarget=null)
     {
         if(!store.Current.Tasks.TryGetValue(name,out var work)||!work.Enabled||!Valid(work.Command)) return Task.CompletedTask;
         var id=Guid.NewGuid();
@@ -75,6 +75,9 @@ static class TaskQueue
                     await Task.Delay(2000,stop.Token);
                 }
                 stop.Token.ThrowIfCancellationRequested();
+                // A recording may have changed while a task waited for an idle slot.
+                if(validateTarget!=null && !validateTarget(store.Current))
+                    throw new InvalidOperationException("Recording or task changed before execution.");
                 if(Approved(work.Command) is Tool tool)
                 {
                     if(!Path.IsPathFullyQualified(tool.File)||!tool.File.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))

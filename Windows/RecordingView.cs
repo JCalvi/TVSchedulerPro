@@ -32,6 +32,22 @@ sealed partial class Classic
         return t.TotalHours>=1?$"{(int)t.TotalHours}h {t.Minutes}m":$"{t.Minutes}m {t.Seconds:00}s";
     }
 
+    static string RecordingActions(string? delete,string? task,string play,string? download=null,string item="")=>
+        string.Join(" ",new[]{
+            delete==null?"":Icon(delete,"delete","Delete recording",item:item),
+            task==null?"":Icon(task,"RunTask","Run Task"),
+            play,
+            download==null?"":Icon(download,"down01","Download recording")
+        }.Where(x=>x.Length!=0));
+
+    IResult RecordingTasks(State state,string filename,string back,Func<string,WorkItem,string> link)
+    {
+        var tasks=string.Concat(state.Tasks.Where(t=>t.Value.Enabled).OrderBy(t=>t.Key).Select(t=>
+            $"<tr><td class='itemheading'><a class='noUnder' data-item='{H(filename)}' href='{H(link(t.Key,t.Value))}'>{H(t.Key)}</a></td></tr>"));
+        return Html(Template("CommandList",("filename",H(filename)),("backURL",H(back)),
+            ("commandList",tasks==""?Row("No enabled tasks."):tasks)));
+    }
+
     static string RecordingRow(string filename,long size,PvrRecording? info,string actions)
     {
         var detail=info?.EpisodeTitle??"";
@@ -51,7 +67,7 @@ sealed partial class Classic
             <div id="recordingsHeading" class="bar pageHeading"><h1>Recorded Files</h1><form class="headingForm flex" method="get" action="{H(route)}">
             {pathField}<label>Sort <select name="sort" onchange="this.form.submit()">{RecordingSortOptions(sort)}</select></label></form></div>
             {backLink}
-            <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:130px"></colgroup>
+            <section class="dataList"><div class="scroll"><table class="standardTable recordingTable"><colgroup><col><col style="width:180px"><col style="width:100px"><col style="width:145px"><col style="width:160px"></colgroup>
             <thead><tr><th>File Name</th><th>Channel</th><th>Duration</th><th>Size</th><th>Actions</th></tr></thead><tbody>{rows}</tbody></table></div></section>
             """,scripts);
     }

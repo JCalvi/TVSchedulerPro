@@ -99,13 +99,8 @@ sealed partial class Classic
                 return new Playback(file.FullName);
             }
             if(Busy(file))throw new InvalidDataException("Recording in progress. Wait for it to finish.");
-            if(Action=="02")
-            {
-                var tasks=string.Concat(state.Tasks.Where(t=>t.Value.Enabled).OrderBy(t=>t.Key).Select(t=>
-                    $"<tr><td class='itemheading'><a class='noUnder' href='{H(route+"?action=task&task="+U(t.Key)+FileArgs(file))}'>{H(t.Key)}</a></td></tr>"));
-                return Html(Template("CommandList",("filename",H(file.Name)),("backURL",H(destination)),
-                    ("commandList",tasks==""?Row("No enabled tasks."):tasks)));
-            }
+            if(Action=="02")return RecordingTasks(state,file.Name,destination,
+                (name,_)=>route+"?action=task&task="+U(name)+FileArgs(file));
             if(Action=="task")return Change(destination,()=>{
                 if(state.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)throw new InvalidDataException("Task unavailable.");
                 _=TaskQueue.Start(store,Q("task"),file.FullName);
@@ -170,10 +165,10 @@ sealed partial class Classic
                 if(Media(f)||Tracked(f))
                 {
                     var args=FileArgs(f);
-                    if(!Busy(f))
-                        link=Icon(route+"?action=01"+args,"delete","Delete recording")+" "+Icon(route+"?action=02"+args,"RunTask","Run Task");
-                    if(state.OnDefaultPlay && Media(f))
-                        link+=$" <button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>";
+                    bool busy=Busy(f);
+                    var play=state.OnDefaultPlay && Media(f)?$"<button type='button' style='background:none;border:0;padding:0;cursor:pointer;vertical-align:middle' data-play='{H(route+"?action=play"+FileArgs(f,true))}' title='Play in default Windows app'><img src='/images/play.png' width='24' height='24' alt='Play Now'></button>":"";
+                    link=RecordingActions(busy?null:route+"?action=01"+args,
+                        busy?null:route+"?action=02"+args,play);
                 }
                 if(keyboard)rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
                 else rows.Append(RecordingRow(f.Name,f.Length,metadata?.GetValueOrDefault(f.FullName),link));

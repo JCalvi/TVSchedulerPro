@@ -528,6 +528,19 @@ HRESULT CDataConsumer::setupDVRMSCapture()
 
 HRESULT CDataConsumer::setupTSMuxCapture()
 {
+    // The recorder already verified the PMT against this producer. Keep
+    // section delivery out of the recording graph entirely. Never fall
+    // back to an unfiltered recording if the packaged source is stale.
+    if (verifiedCount) {
+        CComPtr<IVerifiedTransport> transport;
+        HRESULT selected = m_pSource.QueryInterface(&transport);
+        if (FAILED(selected)) return selected;
+        selected = transport->SelectPids(verifiedPids, verifiedCount);
+        if (FAILED(selected)) return selected;
+        log("Verified TS-Mux: direct 188-byte packet selection (%d PIDs)\r\n", verifiedCount);
+        return setupTSFullCapture();
+    }
+
 	HRESULT hr = S_OK;
 
 	hr = addDemux();
@@ -970,9 +983,9 @@ HRESULT CDataConsumer::runGraph(int *result)
 	}
 
 	// for ts-mux get prod id and map pids
-	if(captureType == 2)
+	if(captureType == 2 && !verifiedCount)
 	{
-		int prodID = verifiedCount ? progamPID : findTSProg();
+		int prodID = findTSProg();
 		if(prodID < 0)
 		{
 			log("findTSProg Failed\r\n");
@@ -1033,11 +1046,7 @@ HRESULT CDataConsumer::mapTSMuxPids(int progID)
 	HRESULT hr = S_OK;
 
 	ULONG pidsArray[256];
-    int numberPIDS = verifiedCount;
-    if (verifiedCount)
-        memcpy(pidsArray, verifiedPids, verifiedCount * sizeof(ULONG));
-    else
-        numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 256);
+    int numberPIDS = m_StreamScanner.getTsPidArray(progID, pidsArray, 256);
     if (numberPIDS <= 0) return E_FAIL;
 
 	CComPtr <IPin> pTSMuxIPin;
@@ -1304,10 +1313,10 @@ HRESULT CDataConsumer::connectFilters(IBaseFilter* pFilterUpstream, IBaseFilter*
 
                     if ((PINDIR_INPUT == PinInfoDownstream.dir) && (pPinUp == NULL))
                     {
-                        if (SUCCEEDED (m_pFilterGraph->Connect(
-                                        pIPinUpstream,
-                                        pIPinDownstream))
-                                        )
+                        HRESULT connected = verifiedCount
+                            ? m_pFilterGraph->ConnectDirect(pIPinUpstream, pIPinDownstream, NULL)
+                            : m_pFilterGraph->Connect(pIPinUpstream, pIPinDownstream);
+                        if (SUCCEEDED(connected))
                         {
                             PinInfoDownstream.pFilter->Release();
                             PinInfoUpstream.pFilter->Release();

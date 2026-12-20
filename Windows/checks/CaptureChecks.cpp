@@ -8,6 +8,7 @@
 #include <chrono>
 #include <string>
 #include "../../tools/TSMemoryShare/src/CaptureRing.h"
+#include "../../tools/TSMemoryShare/src/TransportSelector.h"
 #pragma comment(lib,"ole32.lib")
 #pragma comment(lib,"strmiids.lib")
 
@@ -197,9 +198,126 @@ void writerChecks(){
     assert(DeleteFileW(file));
     sample.Release();alloc->Decommit();
 }
+inline void selectorChecks() {
+    const unsigned long first[] = {0, 18, 256, 512};
+    const unsigned long second[] = {0, 18, 257, 513};
+    const unsigned long invalid[] = {0, 8191};
+    TransportSelector a,b,full;
+    assert(!a.configure(invalid,2));
+    assert(a.configure(first,4) && b.configure(second,4));
+    bool lost=false;
+    unsigned char input[TransportSelector::block],out[sizeof input];
+    // Two simultaneous services, shared tables and a section-shaped payload.
+    // No unframed map or bytes from the other service may reach either file.
+    for(int round=0;round<128;++round) {
+        for(int i=0;i<16;i++) {
+            unsigned char* p=input+i*188;
+            std::memset(p,round,188);
+            int slot=(i/2)%4; unsigned long pid=(i&1)?second[slot]:first[slot];
+            p[0]=0x47; p[1]=static_cast<unsigned char>(pid>>8);
+            p[2]=static_cast<unsigned char>(pid); p[3]=0x10|(i&15);
+            p[4]=0; p[5]=2; p[6]=0xb0; p[7]=72;
+        }
+        for(int which=0;which<2;++which) {
+            std::memcpy(out,input,sizeof input);
+            int length=which ? b.filter(out,lost) : a.filter(out,lost);
+            int expected=0;
+            for(int i=0;i<16;i++) {
+                if((i%8)>=4 && (i&1)!=which) continue;
+                assert(std::memcmp(out+expected,input+188*i,188)==0);
+                expected+=188;
+            }
+            assert(!lost && length==expected);
+        }
+        std::memcpy(out,input,sizeof input);
+        assert(full.filter(out,lost)==sizeof input && !std::memcmp(out,input,sizeof input));
+    }
+    // A ring reader may join in the middle of a packet. Check every phase.
+    for(int phase=1;phase<188;++phase) {
+        a.reset();
+        std::memset(out,0,phase);
+        std::memcpy(out+phase,input,sizeof out-phase);
+        assert(a.filter(out,lost)==12*188);
+        std::memcpy(out,input+sizeof input-phase,phase);
+        std::memcpy(out+phase,input,sizeof out-phase);
+        assert(a.filter(out,lost)==12*188 && !lost);
+        assert(!std::memcmp(out,input,188));
+    }
+    // Reset after an overrun must discard any old partial packet.
+    a.reset();
+    std::memcpy(out,input,sizeof input);
+    out[4*188]=0;
+    assert(a.filter(out,lost)==11*188 && lost);
+    assert(!std::memcmp(out+4*188,input+6*188,188));
+}
+
+// Start the actual Windows consumer, including source, graph and disk writer.
+// An identical block is published repeatedly because the reader joins at head.
+void verifiedMuxChecks(){
+    char name[96],dir[MAX_PATH],path[MAX_PATH],command[1024];
+    sprintf_s(name,"Local\\TVSP-mux-%lu",GetCurrentProcessId());
+    assert(createSharedMemory(name)==0);
+    assert(GetTempPathA(MAX_PATH,dir) && GetTempFileNameA(dir,"mux",0,path));
+    sprintf_s(command,"dist\\win\\StreamConsumer.exe %s 1335 881 882 1 2 \"%s\" -pmt=0,16,17,18,19,20,880,881,882,884",name,path);
+    BYTE block[CaptureRing::block]={};
+    const int pids[]={0,880,881,882,884,18,900,8191};
+    std::vector<BYTE> expected;
+    for(int i=0;i<16;i++){
+        int pid=pids[i%8];
+        BYTE* p=block+188*i;
+        memset(p,i,188);
+        p[0]=0x47; p[1]=BYTE(pid>>8); p[2]=BYTE(pid); p[3]=BYTE(0x10|i);
+        if(pid==880){p[1]|=0x40; p[4]=0; p[5]=2; p[6]=0xb0; p[7]=0x48;}
+        if(pid!=900 && pid!=8191)expected.insert(expected.end(),p,p+188);
+    }
+    STARTUPINFOA startup={};
+    startup.cb=sizeof startup;
+    PROCESS_INFORMATION child={};
+    assert(CreateProcessA(NULL,command,NULL,NULL,FALSE,0,NULL,NULL,&startup,&child));
+    CloseHandle(child.hThread);
+    char stopName[96];
+    sprintf_s(stopName,"Global\\$ExitEvent(%x)$",child.dwProcessId);
+    HANDLE stop=NULL;
+    for(int i=0;i<500;i++){
+        assert(WaitForSingleObject(child.hProcess,0)==WAIT_TIMEOUT);
+        assert(CaptureRing::publish(getSharedMemory(),block,sizeof block));
+        assert(SetEvent(sharedDataReady()));
+        if(!stop)stop=OpenEventA(EVENT_MODIFY_STATE,FALSE,stopName);
+        Sleep(20);
+        if(stop && i>=25){
+            HANDLE info=CreateFileA((std::string(path)+".info").c_str(),GENERIC_READ,
+                FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,OPEN_EXISTING,0,NULL);
+            if(info!=INVALID_HANDLE_VALUE){
+                LONGLONG position=0; DWORD got=0;
+                BOOL ok=ReadFile(info,&position,sizeof position,&got,NULL);
+                CloseHandle(info);
+                if(ok && got==sizeof position && position>=32768)break;
+            }
+        }
+    }
+    assert(stop && SetEvent(stop));
+    CloseHandle(stop);
+    assert(WaitForSingleObject(child.hProcess,15000)==WAIT_OBJECT_0);
+    DWORD code=1;
+    assert(GetExitCodeProcess(child.hProcess,&code) && code==0);
+    CloseHandle(child.hProcess);
+    closeSharedMemory();
+    HANDLE file=CreateFileA(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+    assert(file!=INVALID_HANDLE_VALUE);
+    DWORD size=GetFileSize(file,NULL),got=0;
+    assert(size>=32768 && size<=500*sizeof block && size%expected.size()==0);
+    std::vector<BYTE> recorded(size);
+    assert(ReadFile(file,recorded.data(),size,&got,NULL) && got==size);
+    for(size_t i=0;i<size;i+=expected.size())
+        assert(!memcmp(recorded.data()+i,expected.data(),expected.size()));
+    CloseHandle(file);
+    assert(DeleteFileA(path));
+}
+
 int main(){
     assert(SUCCEEDED(CoInitializeEx(NULL,COINIT_MULTITHREADED)));
+    selectorChecks();verifiedMuxChecks();
     ioChecks();ringChecks();concurrentReaders();progressBenchmark();writerChecks();
     CoUninitialize();
-    puts("Capture checks passed: short write, disk full, zero progress, ring wrap, two readers, overrun, event, DirectShow write and truncation");
+    puts("Capture checks passed: verified mux output, short write, disk full, zero progress, ring wrap, two readers, overrun, event, DirectShow write and truncation");
 }

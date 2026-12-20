@@ -23,6 +23,7 @@
 
 #include "TSMemSourceInterface.h"
 #include "RegStore.h"
+#include "TransportSelector.h"
 
 class CTSMemSourcePin : public CSourceStream, public IKsPropertySet, public IAMPushSource
 {
@@ -76,7 +77,7 @@ public:
 
 };
 
-class CTSMemSourceFilter : public CSource, public IMemSourceSettings, public IAMFilterMiscFlags
+class CTSMemSourceFilter : public CSource, public IMemSourceSettings, public IAMFilterMiscFlags, public IVerifiedTransport
 {
 
 private:
@@ -92,6 +93,8 @@ private:
 	volatile LONG stopping=0;
     volatile LONG dataFlowing;
     volatile LONG fallBehindCount;
+    TransportSelector selector;
+    STDMETHODIMP SelectPids(const ULONG* pids, int count);
     int peak=0;
     bool high=false;
     ULONGLONG nextReport=0;

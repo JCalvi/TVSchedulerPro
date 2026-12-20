@@ -1171,9 +1171,9 @@ async function verify(){
     assert.notEqual(shades[0],shades[1])
     const controls=await fileRows.first().locator('.recordingActions img').evaluateAll(images=>images.map(img=>{
       const r=img.getBoundingClientRect()
-      return {centre:r.y+r.height/2,content:getComputedStyle(img).content}
+      return {alt:img.alt,centre:r.y+r.height/2,content:getComputedStyle(img).content}
     }))
-    assert.equal(controls.length,3)
+    assert.deepEqual(controls.map(c=>c.alt),['Delete recording','Run Task','Play Now'])
     assert.equal(new Set(controls.map(c=>c.content)).size,3)
     assert.ok(controls.every(c=>Math.abs(c.centre-controls[0].centre)<1))
     await capture('ModernRecordings')
@@ -1776,6 +1776,9 @@ async function verify(){
     assert.match(invalidSort.html,/<option value='newest' selected>/)
     assert.match(remoteRows.headers['server-timing'],/catalogue;dur=/)
     const remoteLink=recordingsPath+'?id='+remoteId+'&action='
+    assert.doesNotMatch(readRow,/action=(?:tasks|delete)/)
+    assert.equal((await remotePage(remoteLink+'tasks')).status,403)
+    assert.equal((await remotePage(remoteLink+'task','POST')).status,403)
     const remotePlayer=await remotePage(remoteLink+'player')
     assert.equal(remotePlayer.status,200)
     assert.match(remotePlayer.headers['content-type'],/text\/html/)
@@ -1911,15 +1914,31 @@ async function verify(){
     assert.match(adminRow,/data-item='Remote legacy\.ts'[^>]*href='[^']+action=delete'[^>]*><img[^>]*alt='Delete recording'/)
     assert.match(adminRow,/action=player'/)
     assert.match(adminRow,/action=download'/)
-    assert.doesNotMatch(adminRow,/RunTask|FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
+    assert.match(adminRow,/action=delete'.*action=tasks'.*alt='Run Task'.*action=player'.*action=download'/s)
+    assert.doesNotMatch(adminRow,/FileManagementDataRes|[?&](?:amp;)?(?:file|path|stamp)=/)
     const adminId=adminRow.match(/\?id=([A-F0-9]{64})&amp;action=delete/)[1]
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=player','POST')).status,405)
+    const taskBase=recordingsPath+'?id='+adminId+'&action='
+    const choices=await remotePage(taskBase+'tasks')
+    assert.equal(choices.status,200)
+    assert.doesNotMatch(choices.html,/PreviewJob|FileManagementDataRes\?|[?&](?:amp;)?(?:file|path|stamp)=/)
+    assert.ok(!choices.html.includes(remoteLegacy))
+    const token=choices.html.match(/action=task&amp;task=([A-F0-9]{64})'>Preview task<\/a>/)[1]
+    const runTask=taskBase+'task&task='+token
+    assert.equal((await remotePage(runTask)).status,405)
+    assert.equal((await remotePage(runTask+'0','POST')).status,404)
+    assert.ok([302,303].includes((await remotePage(runTask,'POST')).status))
+    const completed=()=>JSON.parse(fs.readFileSync(path.join(data,'tasks-history.json'),'utf8'))
+      .some(t=>t.Name==='Preview task' && t.Target===remoteLegacy && t.Status==='Finished, result 0')
+    for(let n=0;n<40&&!completed();n++)await wait(250)
+    assert.ok(completed(),'Remote task did not finish on the selected recording')
     const adminDelete=recordingsPath+'?id='+adminId+'&action=delete'
     assert.equal((await remotePage(adminDelete)).status,405)
     assert.ok(fs.existsSync(remoteLegacy))
     const remoteDeleted=await remotePage(adminDelete,'POST')
     assert.ok([302,303].includes(remoteDeleted.status),'Remote deletion did not redirect: '+remoteDeleted.status)
     assert.ok(!fs.existsSync(remoteLegacy))
+    assert.equal((await remotePage(runTask,'POST')).status,404)
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=stream')).status,404)
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=play')).status,404)
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=player')).status,404)

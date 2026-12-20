@@ -167,6 +167,8 @@ int _tmain(int argc, _TCHAR* argv[])
             check=packagedFilter(L"TSMemoryShare.ax",CLSID_TSMemSourceFilter,&filter);
             CComPtr<IMemSourceSettings> settings;
             if(SUCCEEDED(check))check=filter.QueryInterface(&settings);
+            CComPtr<IVerifiedTransport> selector;
+            if(SUCCEEDED(check))check=filter.QueryInterface(&selector);
             CLSID writer;
             if(SUCCEEDED(check))check=CLSIDFromString(L"{04CBCC68-DD26-4005-92CD-E73817624836}",&writer);
             CComPtr<IBaseFilter> output;
