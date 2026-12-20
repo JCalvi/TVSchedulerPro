@@ -1,10 +1,17 @@
 name: ACMA download diagnostic
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Diagnostic target
+        type: choice
+        options: [catalogue, acma, all]
+        default: catalogue
 permissions:
   contents: read
 jobs:
   probe:
+    if: inputs.target == 'acma' || inputs.target == 'all'
     runs-on: windows-2022
     timeout-minutes: 5
     steps:
@@ -51,3 +58,25 @@ jobs:
               } catch { Write-Host "ZIP validation failed: $($_.Exception.Message)" }
             }
           }
+
+  catalogue:
+    if: inputs.target == 'catalogue' || inputs.target == 'all'
+    runs-on: windows-2022
+    timeout-minutes: 3
+    steps:
+      - name: Check official government data catalogue resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $url = 'https://data.gov.au/data/api/3/action/package_show?id=d8c576fa-47b3-470a-9e83-672bf54e8a80'
+          $file = Join-Path $env:RUNNER_TEMP 'acma-catalogue.json'
+          $result = & curl.exe --silent --show-error --connect-timeout 8 --max-time 25 --max-filesize 2000000 --proto '=https' --output $file --write-out '%{http_code}|%{remote_ip}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{time_total}|%{redirect_url}' $url
+          $code = $LASTEXITCODE
+          Write-Host "Catalogue curl exit=$code; http|ip|dns|tcp|tls|first-byte|total|redirect = $result"
+          if ($code -ne 0 -or $result -notmatch '^200\|') { exit 1 }
+          $json = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+          if (!$json.success -or !$json.result.resources) { throw 'Catalogue did not return resources.' }
+          $json.result | Select-Object title,metadata_modified,license_title | Format-List | Out-Host
+          $json.result.resources | Select-Object name,format,url,last_modified,resource_type | Format-List | Out-Host
+          Write-Host 'A catalogue link back to www.acma.gov.au is not an independent data mirror.'
