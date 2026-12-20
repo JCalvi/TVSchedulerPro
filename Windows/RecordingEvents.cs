@@ -78,7 +78,7 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
             {
                 if(!Directory.Exists(root))continue;
                 var watcher=new FileSystemWatcher(root){IncludeSubdirectories=true,
-                    NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite,
+                    NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Attributes,
                     InternalBufferSize=32768};
                 watcher.Changed+=FileChanged;watcher.Created+=FileChanged;watcher.Deleted+=FileChanged;
                 watcher.Renamed+=FileChanged;watcher.Error+=WatchError;

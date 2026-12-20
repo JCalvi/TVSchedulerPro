@@ -5,23 +5,24 @@ sealed partial class Classic
 {
     internal const string RemoteRoute="/servlet/RemoteRecordings";
 
-    // Resolve opaque links against the current catalogue. Never accept a client path.
-    static string RecordingId(SavedFile item)=>Convert.ToHexString(HMACSHA256.HashData(fileKey,
-        Encoding.UTF8.GetBytes($"remote|{item.File}|{item.Modified.Ticks}|{item.Size}")));
+    // Resolve opaque links against the shared catalogue, binding each link to
+    // the exact file revision. Never accept a client-supplied filesystem path.
+    static string RecordingId(PvrCatalogue.Entry item)=>Convert.ToHexString(HMACSHA256.HashData(fileKey,
+        Encoding.UTF8.GetBytes($"remote|{item.Recording.Revision}")));
 
-    static FileInfo? RemoteFile(State state,SavedFile item,string[] roots,HashSet<string> masks)
+    static bool RemoteVisible(PvrCatalogue.Entry item,HashSet<string> masks)=>
+        masks.Contains(Path.GetExtension(item.Path)) &&
+        (item.Attributes & (FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System))==0;
+
+    static FileInfo? RemoteFile(State state,PvrCatalogue.Entry item)
     {
-        if(!State.Local(item.File))return null;
-        var file=new FileInfo(item.File);
-        if(!Media(file) || !masks.Contains(file.Extension) || !file.Exists ||
-            (file.Attributes & (FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System))!=0 ||
-            file.Directory==null || !CaptureFolder(file.Directory,roots) ||
-            file.Length!=item.Size || file.LastWriteTimeUtc!=item.Modified ||
-            state.Jobs.Any(j=>Running(j)&&file.FullName.Equals(j.File,StringComparison.OrdinalIgnoreCase)))return null;
+        if(!State.Local(item.Path))return null;
+        var file=new FileInfo(item.Path);
+        if(!RecordingMasks(state).Contains(file.Extension) ||
+            !PvrCatalogue.CurrentFile(state,item,file) ||
+            (file.Attributes & (FileAttributes.ReparsePoint|FileAttributes.Hidden|FileAttributes.System))!=0)return null;
         return file;
     }
-
-    static string[] RemoteRoots(State state)=>state.Paths.Where(State.Local).Select(p=>Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).ToArray();
 
     static string RecordingDuration(PvrRecording? info)
     {
@@ -44,15 +45,14 @@ sealed partial class Classic
         {
             var state=S;
             var masks=RecordingMasks(state);
-            var roots=RemoteRoots(state);
             if(Action!="")
             {
                 var id=Q("id");
-                var entry=state.Managed.Find(x=>RecordingId(x)==id);
-                if(entry==null || RemoteFile(state,entry,roots,masks) is not FileInfo file)return Results.NotFound();
+                var entry=PvrCatalogue.Snapshot(state).FirstOrDefault(x=>RemoteVisible(x,masks)&&RecordingId(x)==id);
+                if(entry==null || RemoteFile(state,entry) is not FileInfo file)return Results.NotFound();
                 if(Action=="delete")
                 {
-                    return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,PvrCatalogue.Revision(file)));
+                    return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,entry.Recording.Revision));
                 }
 
                 var mime=file.Extension.ToLowerInvariant() switch {
@@ -63,7 +63,8 @@ sealed partial class Classic
                 var stream=file.Open(FileMode.Open,FileAccess.Read,FileShare.Read);
                 try
                 {
-                    if(stream.Length!=entry.Size || File.GetLastWriteTimeUtc(stream.SafeFileHandle)!=entry.Modified)
+                    if(stream.Length!=entry.Size || File.GetLastWriteTimeUtc(stream.SafeFileHandle)!=entry.Modified ||
+                        RemoteFile(store.Current,entry)==null)
                         throw new InvalidDataException("Recording changed.");
                     return Results.Stream(stream,mime,Action=="download"?file.Name:null,enableRangeProcessing:true);
                 }
@@ -71,20 +72,19 @@ sealed partial class Classic
             }
 
             var body=new StringBuilder("<div id='recordingsHeading' class='bar pageHeading'><h1>Recordings</h1></div>");
-            var metadata=PvrCatalogue.WebSnapshot(state,ctx,out var timing).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
-            body.Append("<p class='pad'>Completed recordings tracked by TVSP.");
+            var catalogue=PvrCatalogue.WebSnapshot(state,ctx,out var timing);
+            body.Append("<p class='pad'>Completed recordings in configured capture folders.");
             if(read)body.Append(" If your browser cannot play a recording, download it and open it in a media player.");
             body.Append("</p>");
             int count=0;
-            foreach(var item in state.Managed.OrderByDescending(x=>x.Modified))
+            foreach(var item in catalogue.Where(e=>RemoteVisible(e,masks)).OrderByDescending(x=>x.Modified))
             {
-                if(RemoteFile(state,item,roots,masks) is not FileInfo file)continue;
                 count++;
-                var name=H(file.Name);
-                var info=metadata.GetValueOrDefault(file.FullName);
+                var name=H(Path.GetFileName(item.Path));
+                var info=item.Recording;
                 var channel=info?.Channel??"";
                 var episode=info?.EpisodeTitle??"";
-                body.Append($"<div class='pad bar' style='flex-wrap:wrap'><div style='flex:1 1 18rem;overflow-wrap:anywhere'><strong title='{H(info?.Description??"")}'>{name}</strong><br><small>{H(episode)}{(episode!=""?" · ":"")}{file.LastWriteTime:g} · {file.Length/1048576.0:N1} MB · {H(RecordingDuration(info))}</small></div><span class='recordingChannel'>{H(channel)}</span>");
+                body.Append($"<div class='pad bar' style='flex-wrap:wrap'><div style='flex:1 1 18rem;overflow-wrap:anywhere'><strong title='{H(info?.Description??"")}'>{name}</strong><br><small>{H(episode)}{(episode!=""?" · ":"")}{item.Modified.ToLocalTime():g} · {item.Size/1048576.0:N1} MB · {H(RecordingDuration(info))}</small></div><span class='recordingChannel'>{H(channel)}</span>");
                 if(read)
                 {
                     string link=RemoteRoute+"?id="+RecordingId(item)+"&amp;action=";

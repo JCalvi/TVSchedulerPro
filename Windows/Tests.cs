@@ -379,6 +379,10 @@ static class Tests
                 "PVR legacy discovery, NFO metadata, overlapping roots and active/locked exclusions");
             Check(PvrCatalogue.Scan(capture).Single().Id==rows[0].Id&&capture.Managed.Count==0,"PVR stable identity without retention ownership");
             var firstSnapshot=PvrCatalogue.Snapshot(capture,out var cold,true);
+            Check(PvrCatalogue.CurrentFile(capture,firstSnapshot.Single(),new FileInfo(media)),
+                "Remote catalogue validates untracked completed recordings");
+            Check(!PvrCatalogue.CurrentFile(capture with {Jobs=[..capture.Jobs,new(Guid.NewGuid(),detailed,0,0,Status:"Recording",File:media)]},
+                firstSnapshot.Single(),new FileInfo(media)),"Remote catalogue rejects recordings that became active");
             PvrCatalogue.Invalidate();
             var reusedSnapshot=PvrCatalogue.Snapshot(capture,out var warm);
             Check(cold.Refresh&&cold.Parsed==1&&warm.Refresh&&warm.Parsed==0&&warm.Reused==1&&
@@ -423,6 +427,7 @@ static class Tests
             }
             var deletedLegacy=PvrCatalogue.DeleteEntry(capture,rows[0]);
             Check(!File.Exists(media)&&deletedLegacy.Managed.Count==0,"PVR explicit legacy deletion without automatic retention ownership");
+            Check(!PvrCatalogue.CurrentFile(capture,rows[0],new FileInfo(media)),"Remote catalogue rejects removed files");
             Check(PvrCatalogue.Scan(capture).Length==0,"PVR removed recording disappears");
             var dated=Path.Combine(sub.FullName,"(2025-03-28 22-12) Hard Quiz.ts");
             File.WriteAllBytes(dated,[1,2,3]);
@@ -436,6 +441,7 @@ static class Tests
             bool staleRefused=false;
             try{PvrCatalogue.DeleteEntry(capture,snapshot.Single());}catch(Exception e) when(e is IOException or InvalidDataException){staleRefused=true;}
             Check(staleRefused&&File.Exists(dated),"PVR refuses stale recording deletion");
+            Check(!PvrCatalogue.CurrentFile(capture,snapshot.Single(),new FileInfo(dated)),"Remote catalogue rejects changed file revisions");
             File.SetLastWriteTimeUtc(dated,DateTime.UtcNow.AddMinutes(-5));
             PvrCatalogue.Invalidate([dated]);
             var modifiedRecording=PvrCatalogue.Snapshot(capture,out var changedFile).Single();

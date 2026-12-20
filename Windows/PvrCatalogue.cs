@@ -13,7 +13,7 @@ static class PvrCatalogue
     static readonly StringComparer Names=StringComparer.OrdinalIgnoreCase;
     static readonly HashSet<string> Media=new([".ts",".tp",".mpg",".mpeg",".dvr-ms",".m2ts",".mkv",".mp4",".avi",".rec",".pva",".mpv",".mpa"],Names);
     static readonly HashSet<string> Images=new([".jpg",".jpeg",".png",".webp"],Names);
-    internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,DateTime Created,PvrRecording Recording,Guid? OldId);
+    internal sealed record Entry(Guid Id,string Path,long Size,DateTime Modified,DateTime Created,PvrRecording Recording,Guid? OldId,FileAttributes Attributes);
     static readonly object Gate=new();
     static Entry[] cached=[];
     static string cacheKey="";
@@ -275,7 +275,7 @@ static class PvrCatalogue
                 var recording=new PvrRecording(id.ToString("D"),s.Channels.TryGetValue(channel,out var c)?PvrApi.ChannelId(c):0,
                     channel,title,plot,start.ToUnixTimeSeconds(),(int)Math.Clamp(seconds,0,int.MaxValue),
                     episode,series.Replace('/','-').Replace('\\','-'),Number(nfo,"season"),Number(nfo,"episode"),Artwork(allowedArtwork,nfoPath,Value(nfo,"thumb"),io),revision);
-                entries.Add(new(id,file.FullName,size,stamp,created,recording,job?.Id));
+                entries.Add(new(id,file.FullName,size,stamp,created,recording,job?.Id,file.Attributes));
             }
             catch(Exception e) when(Recoverable(e)){}
         }
@@ -337,6 +337,12 @@ static class PvrCatalogue
     internal static PvrRecording[] List(State s)=>Snapshot(s).Select(e=>e.Recording).ToArray();
     internal static string Revision(FileInfo file)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         $"{file.FullName.ToUpperInvariant()}|{file.CreationTimeUtc.Ticks}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")));
+    // Revalidate the live file before a remote action, not when rendering cached rows.
+    internal static bool CurrentFile(State s,Entry entry,FileInfo file)=>
+        Names.Equals(file.FullName,entry.Path)&&Roots(s).Any(r=>Under(file.FullName,r))&&
+        SafeFile(file)&&Media.Contains(file.Extension)&&!Active(s,file.FullName)&&
+        file.Length==entry.Size&&file.LastWriteTimeUtc==entry.Modified&&
+        Revision(file)==entry.Recording.Revision;
     internal static State DeleteEntry(State s,Entry entry)=>DeleteFile(s,entry.Path,entry.Recording.Revision);
     // All explicit deletion surfaces use the same path, revision and sharing checks.
     // Recent closed files may be removed by the desktop UI; Kodi discovery retains

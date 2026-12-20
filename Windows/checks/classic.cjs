@@ -1669,6 +1669,11 @@ async function verify(){
     await submit('.networkAccess button[type=submit]')
     assert.deepEqual(await (await page.request.get(publicUrl)).body(),der)
     await capture('AutomaticCertificate')
+    // Unmanaged recording created outside TVSP; old enough to be completed.
+    const remoteLegacy=path.join(selected,'Remote legacy.ts')
+    fs.writeFileSync(remoteLegacy,'remote fixture')
+    fs.utimesSync(remoteLegacy,1000000000,1000000000)
+    fs.writeFileSync(path.join(selected,'Remote legacy.nfo'),'<episodedetails><title>Remote legacy</title><studio>ABC TV</studio><runtime>60</runtime></episodedetails>')
     const exited=new Promise(resolve=>service.once('exit',resolve))
     service.kill()
     await exited
@@ -1694,20 +1699,38 @@ async function verify(){
     assert.equal(await secure('/',machine),200)
     assert.equal(await secure('/',machine,'other.invalid:18443'),403)
     assert.equal(await secure('/servlet/SystemDataRes?action=network',machine),403)
-    const remotePage=(route,method='GET')=>new Promise((resolve,reject)=>{
+    const remotePage=(route,method='GET',extraHeaders={})=>new Promise((resolve,reject)=>{
       require('node:https').request('https://'+localIp+':18443'+route,{
         method,ca:cert.toString(),agent:false,family:4,
-        headers:{'X-TVSP':key,'X-TVSP-User':'test','X-TVSP-Password':'temporary-test'}
+        headers:{'X-TVSP':key,'X-TVSP-User':'test','X-TVSP-Password':'temporary-test',...(method==='POST'?{Origin:'https://'+localIp+':18443'}:{}),...extraHeaders}
       },res=>{
         let html=''
         res.setEncoding('utf8')
         res.on('data',chunk=>html+=chunk)
-        res.on('end',()=>resolve({status:res.statusCode,html}))
+        res.on('end',()=>resolve({status:res.statusCode,html,headers:res.headers}))
       }).on('error',reject).end()
     })
     const recordingsPath='/servlet/RemoteRecordings'
     assert.match((await remotePage('/')).html,/meta name='web-access' content='RRR'/)
-    assert.match((await remotePage(recordingsPath)).html,/Completed recordings tracked by TVSP/)
+    const remoteRows=await remotePage(recordingsPath)
+    assert.equal(remoteRows.status,200)
+    assert.match(remoteRows.html,/Completed recordings in configured capture folders/)
+    const readRow=remoteRows.html.match(/Remote legacy\.ts<\/strong>.*?<\/div><span class='recordingChannel'>ABC TV<\/span>.*?action=download'>Download<\/a>/s)
+    assert.ok(readRow,'Remote view did not list unmanaged recording with metadata')
+    assert.match(readRow[0],/1h 0m/)
+    const remoteId=readRow[0].match(/\?id=([A-F0-9]{64})&amp;action=play/)[1]
+    assert.doesNotMatch(remoteRows.html,/action=delete' data-item='Remote legacy\.ts'/)
+    assert.match(remoteRows.headers['server-timing'],/catalogue;dur=/)
+    const remoteLink=recordingsPath+'?id='+remoteId+'&action='
+    const remoteDownload=await remotePage(remoteLink+'download')
+    assert.equal(remoteDownload.status,200)
+    assert.equal(remoteDownload.html,'remote fixture')
+    assert.match(remoteDownload.headers['content-disposition'],/attachment/)
+    const remotePlay=await remotePage(remoteLink+'play','GET',{Range:'bytes=0-5'})
+    assert.equal(remotePlay.status,206)
+    assert.equal(remotePlay.html,'remote')
+    assert.equal((await remotePage(remoteLink+'delete','POST')).status,403)
+    assert.ok(fs.existsSync(remoteLegacy))
     assert.equal((await remotePage(recordingsPath+'?action=delete&id=invalid','POST')).status,403)
     assert.equal((await remotePage('/servlet/FileManagementDataRes')).status,403)
     const summary=await remotePage('/settings.html')
@@ -1754,6 +1777,16 @@ async function verify(){
     assert.equal((await remotePage('/servlet/SystemDataRes?action=network','POST')).status,403)
     assert.equal((await remotePage('/api/pvr/v1/channels')).status,403)
     assert.equal((await remotePage('/launch')).status,403)
+    const adminRows=await remotePage(recordingsPath)
+    const adminId=adminRows.html.match(/\?id=([A-F0-9]{64})&amp;action=delete' data-item='Remote legacy\.ts'/)[1]
+    const adminDelete=recordingsPath+'?id='+adminId+'&action=delete'
+    assert.equal((await remotePage(adminDelete)).status,405)
+    assert.ok(fs.existsSync(remoteLegacy))
+    const remoteDeleted=await remotePage(adminDelete,'POST')
+    assert.ok([302,303].includes(remoteDeleted.status),'Remote deletion did not redirect: '+remoteDeleted.status)
+    assert.ok(!fs.existsSync(remoteLegacy))
+    assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=play')).status,404)
+    console.log('Remote legacy recording catalogue, ranged playback, download and permission-controlled deletion passed')
     console.log('Verified full web settings, network origin checks and local-only endpoints')
     assert.deepEqual(errors,[])
     console.log('Classic UI smoke test passed')
