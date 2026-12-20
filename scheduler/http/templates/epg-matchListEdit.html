@@ -2,9 +2,6 @@
 <head>
 <title>$title</title>
 <link rel="stylesheet" href="/css/main.css" type="text/css">
-<!--[if lt IE 7.0]>
-<script src="/javascript/iepng.js"></script>
-<![endif]-->
 <script src="/javascript/main.js"></script>
 <script language="JavaScript">
 function showInsert()
@@ -23,10 +20,6 @@ function showInsert()
    popupWin.focus();
 }
 
-function confirmAction(action)
-{
-	return confirm("Are you sure you want to " + action + " this match item?");
-}
 
 function editTextType(name, index)
 {
@@ -59,7 +52,7 @@ function editTextType(name, index)
 <p>
 <b>$title</b>
 <table border="0" cellspacing="5" cellpadding="5">
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <tr><td style="border: 1px solid #FFFFFF;">
 <input type="hidden" name="action" value="09">
 <input type="hidden" name="oldname" value="$name"><b>Name : </b>
@@ -82,11 +75,11 @@ $matchItems
 <tr>
 <td nowrap valign="top">
 <b>Text Match:</b>
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <input type="hidden" name="action" value="10">
 <input type="hidden" name="name" value="$name">
 
-<input type="text" name="searchText" value"" id="textSearch">
+<input type="text" name="searchText" value="" id="textSearch">
 <a href="#" onClick="showInsert();"><img src="/images/RunTask.png" alt="Insert Text" align="absmiddle" border="0" width='24' height='24'></a>
 
 <select name="field">
@@ -127,7 +120,7 @@ $matchItems
 <tr>
 <td valign="top">
 <b>Time Span:</b>
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <input type="hidden" name="action" value="11">
 <input type="hidden" name="name" value="$name">
 From <input type="text" name="span_from_hour" value="0" size="2" maxlength="2">:<input type="text" name="span_from_min" value="0" size="2" maxlength="2"> 
@@ -151,7 +144,7 @@ Type <input type="text" name="span_type" value="0" size="1" maxlength="1">
 <tr>
 <td valign="top">
 <b>Days:</b>
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <input type="hidden" name="action" value="12">
 <input type="hidden" name="name" value="$name">
 Sun<input type="checkbox" name="sun" value="1" checked> Mon<input type="checkbox" name="mon" value="1" checked> Tue<input type="checkbox" name="tue" value="1" checked> Wed<input type="checkbox" name="wed" value="1" checked> Thur<input type="checkbox" name="thur" value="1" checked> Fri<input type="checkbox" name="fri" value="1" checked> Sat<input type="checkbox" name="sat" value="1" checked> 
@@ -172,7 +165,7 @@ Sun<input type="checkbox" name="sun" value="1" checked> Mon<input type="checkbox
 <tr>
 <td valign="top">
 <b>Flags:</b>
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <input type="hidden" name="action" value="32">
 <input type="hidden" name="name" value="$name">
 

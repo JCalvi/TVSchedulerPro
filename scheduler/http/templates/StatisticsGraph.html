@@ -23,9 +23,6 @@ function applyPreSelect()
 
 </script>
 
-<!--[if lt IE 7.0]>
-<script src="/javascript/iepng.js"></script>
-<![endif]-->
 <script src="/javascript/main.js"></script>
 </head>
 <body>
@@ -43,14 +40,13 @@ function applyPreSelect()
 <br>
 <br>
 
-<img src="/servlet/SignalStatisticsImageDataRes?id=$itemID&file=$Encoded_FileName&data=$dataType&normMin=$normMin&normMax=$normMax">
+<img src="/servlet/SignalStatisticsImageDataRes?id=$itemID&data=$dataType&normMin=$normMin&normMax=$normMax">
 
 <br>
 
 <form name="normalise" action="/servlet/SignalStatisticsImageDataRes" method="GET">
 <input type="hidden" name="action" value="01">
 <input type="hidden" name="id" value="$itemID">
-<input type="hidden" name="file" value="$fileName">
 <input type="hidden" name="data" value="$dataType">
 <table>
 <tr><td nowrap colspan="2"><strong>Normalisation Values</strong></td></tr>

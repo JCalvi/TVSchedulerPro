@@ -118,8 +118,8 @@ static class TaskQueue
 }
 sealed partial class Classic
 {
-    static readonly (string tag,string key)[] Hooks=[("defEpgTaskSelect","tasks.deftask"),("preTaskSelect","tasks.pretask"),
-        ("startErrorSelect","tasks.starterrortask"),("noDataErrorSelect","tasks.nodataerrortask"),("captureDetailsSelect","tasks.capturedetailstask")];
+    static readonly (string label,string key)[] Hooks=[("Default Task","tasks.deftask"),("Pre Capture Task","tasks.pretask"),
+        ("Capture Start Failed Task","tasks.starterrortask"),("No Data Flowing Task","tasks.nodataerrortask"),("Capture Details Task","tasks.capturedetailstask")];
     string TaskSelect(string key)=>$"<select name='{key}'>"+Option("","None")+Options(S.Tasks.Keys,S.Get(key))+"</select>";
 
     IResult TaskStatus()
@@ -161,15 +161,12 @@ sealed partial class Classic
         switch(Action)
         {
             case "08":
-                var fields=Hooks.Select(h=>(h.tag,(object?)TaskSelect(h.key))).ToList();
-                fields.Add(("taskList",string.Concat(s.Tasks.Select(p=>Row(p.Value.Enabled?"Yes":"No",H(p.Key),p.Value.Remove?"Yes":"No",H(p.Value.Delay),H(p.Value.Command),
+                var taskRows=string.Concat(s.Tasks.Select(p=>Row(p.Value.Enabled?"Yes":"No",H(p.Key),p.Value.Remove?"Yes":"No",H(p.Value.Delay),H(p.Value.Command),
                     "<span class='rowActions'>"+Icon("?action=22&name="+U(p.Key),"edit","Edit task",24,p.Key)+
                     Icon("?action=run&name="+U(p.Key),"RunTask","Run task",24,p.Key)+
-                    Icon("?action=10&name="+U(p.Key),"delete","Delete task",24,p.Key)+"</span>")))));
-                var taskRows=fields.Single(f=>f.Item1=="taskList").Item2?.ToString()??"";
+                    Icon("?action=10&name="+U(p.Key),"delete","Delete task",24,p.Key)+"</span>")));
                 if(taskRows=="")taskRows="<tr><td colspan='6' class='emptyState'>No tasks configured</td></tr>";
-                var hookLabels=new[]{"Default Task","Pre Capture Task","Capture Start Failed Task","No Data Flowing Task","Capture Details Task"};
-                var hookRows=string.Concat(Hooks.Select((h,i)=>Row(H(hookLabels[i]),TaskSelect(h.key)+(i==0?"":" <small>(See note below)</small>"))));
+                var hookRows=string.Concat(Hooks.Select((h,i)=>Row(H(h.label),TaskSelect(h.key)+(i==0?"":" <small>(See note below)</small>"))));
                 return Html(Screen("Tasks",$"""
                     <div class="bar pageHeading"><h1>Tasks</h1>
                     <form class="headingForm" method="post" action="{Sys}"><input type="hidden" name="action" value="09">
@@ -202,9 +199,8 @@ sealed partial class Classic
                     return x with {Tasks=copy};
                 }));
             case "22" when item!=null:
-                return Html(Regex.Replace(Template("TaskEdit",("usingCAPTCHA","false"),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
-                    ("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove)))
-                    ,"<strong>Command To Run</strong>.*?</ul>","<strong>Windows task</strong><br>Create a task inside the TVSP folder in Windows Task Scheduler. Alternatively select an administrator-approved commands.json alias. Enter its name here and tick Enabled. Imported commands stay disabled until reviewed.",RegexOptions.Singleline).Replace("Command To Run",$"<label><input type='checkbox' name='enabled' {Checked(item.Enabled)}> Enabled</label><br>Approved command or Windows task under \\TVSP"));
+                return Html(Template("TaskEdit",("enabled",Checked(item.Enabled)),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
+                    ("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove))));
             case "run":return Change("/servlet/TaskManagementDataRes",()=>{
                 if(item?.Enabled!=true) throw new InvalidDataException("Review and enable this task first.");
                 _=TaskQueue.Start(store,name);

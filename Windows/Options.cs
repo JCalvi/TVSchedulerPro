@@ -154,10 +154,7 @@ sealed partial class Classic
                 <label for="pattern">Add new pattern</label><input id="pattern" name="pattern" required><input class="primary" type="submit" value="Add">
                 </form></section>
                 """;
-            var help=Raw("templates/CapturePaths");
-            int start=help.IndexOf("<strong>Capture Paths</strong>",StringComparison.Ordinal);
-            int end=help.LastIndexOf("</table>",StringComparison.Ordinal);
-            if(start>=0 && end>start)body+="<section><details><summary>Path settings and filename codes</summary><div class='pad pathHelp'><table><tr><td>"+help[start..end]+"</table></div></details></section>";
+            body+="<section><details><summary>Path settings and filename codes</summary><div class='pad pathHelp'>"+Raw("templates/CapturePaths")+"</div></details></section>";
             return Html(Screen("Paths and Names",body));
         }
         if(Action=="31"&&!post) return Html(CaptureBrowser());

@@ -127,11 +127,10 @@ sealed partial class Classic
         static string Links(IEnumerable<string> values)
         {
             var links=values.Where(v=>v.Length>0).Distinct().Order(StringComparer.OrdinalIgnoreCase)
-                .Select(v=>$"<a href='#' onclick=\"addText(encodeURIComponent(this.textContent));return false\">{H(v)}</a>");
+                .Select(v=>$"<a href='#' onclick=\"addText(this.textContent);return false\">{H(v)}</a>");
             return string.Join(", ",links.DefaultIfEmpty("none"));
         }
         return Html(Template("epg-textInsert",("channels",Links(state.Channels.Keys)),
-            ("categories",Links(guide.Shows.SelectMany(p=>p.Categories??[p.Category]))),("programs",Links(guide.Shows.Select(p=>p.Title))))
-            .Replace("unescape(String(text).replace(lsRegExp, \" \"))","decodeURIComponent(text)"));
+            ("categories",Links(guide.Shows.SelectMany(p=>p.Categories??[p.Category]))),("programs",Links(guide.Shows.Select(p=>p.Title)))));
     }
 }

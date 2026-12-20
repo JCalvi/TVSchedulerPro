@@ -2,9 +2,6 @@
 <head>
 <title>Timer Control</title>
 <link rel="stylesheet" href="/css/main.css" type="text/css">
-<!--[if lt IE 7.0]>
-<script src="/javascript/iepng.js"></script>
-<![endif]-->
 <style>
 td.separator
 {
@@ -12,18 +9,6 @@ td.separator
 }
 </style>
 <script src="/javascript/main.js"></script>
-<script language="JavaScript">
-function confirmAction(filename)
-{
-   var lsRegExp = /\+/g;
-   var name = unescape(String(filename).replace(lsRegExp, " "));
-
-	if(confirm("Are you sure you want to delete the following file?\n" + name))
-	{
-	   document.location.href = "/servlet/FileManagementDataRes?action=01&file=" + filename;
-	}
-}
-</script>
 </head>
 <body>
 <center>

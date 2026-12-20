@@ -1,26 +1,3 @@
-
-
-function showLayer(layerID)
-{
-	var layer = document.getElementById(layerID);
-	layer.style.visibility = 'visible';
-}
-
-function hideLayer(layerID)
-{
-	var layer = document.getElementById(layerID);
-	layer.style.visibility = 'hidden';
-}
-
-function setTimes()
-{
-	var now = new Date();
-	//alert("Test " + now.getMinutes());
-
-	document.add.hour.value = now.getHours();
-	document.add.min.value = now.getMinutes();
-}
-
 function isChannelSelected()
 {
    if(document.add.channel.length == null)
@@ -83,42 +60,3 @@ function showHelp(name)
    var popupWin = window.open(fileName ,'help_popup','width=' + popW + ',height=' + popH + ',top=' + topPos + ',left=' + leftPos +',scrollbars=yes,resizable=yes');
    popupWin.focus();
 }
-
-function changeImage(imageOvered, newImage)
-{
-   imageOvered.src = newImage
-}
-
-function scrollToPos(toThis)
-{
-   var layer = null;
-   var framed = false;
-   
-   if(parent.frames["mainFrame"] != null)
-   {
-      framed = true;
-      layer = parent.frames["mainFrame"].document.getElementById("hour" + toThis);
-   }
-   else
-      layer = document.getElementById("hour" + toThis);
-      
-   var iW = document.body.clientWidth;
-   var iH = document.body.clientHeight;
-
-   if(layer != null)
-   {
-      var scrolTo = layer.offsetLeft - (iW/2);
-      
-      if(framed)
-         parent.frames["mainFrame"].window.scroll(scrolTo,0);
-      else
-         window.scroll(scrolTo,0);
-         
-   }
-   else
-   {
-      alert("Not Found");
-   }
-   
-}
-

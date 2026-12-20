@@ -83,8 +83,6 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     static string Raw(string name)
     {
         var html=File.ReadAllText(Path.Combine(Root,name+".html"));
-        if(name is "templates/epg-matchListEdit" or "templates/epg-matchListEditText")
-            html=html.Replace("method=\"GET\"","method=\"POST\"").Replace("value\"\"","value=\"\"");
         if(name=="settings" || name.StartsWith("templates/"))
             html=WithActions(html);
         return html;
@@ -135,8 +133,8 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     {
         var dict=fields.ToDictionary(x=>x.key,x=>x.value?.ToString()??"");
         var text=Raw("templates/"+name);
-        if(S.On("security.captcha") && name is ("serverproperties" or "settings-data" or "TaskEdit" or "ImportForm"))
-            text=Regex.Replace(text,"<span id=\"captcha\"[^>]*>.*?</span>",_=>Challenge(name),RegexOptions.Singleline);
+        if(name is "serverproperties" or "settings-data" or "TaskEdit" or "ImportForm")
+            dict["challenge"]=S.On("security.captcha")?Challenge(name):"";
         return Regex.Replace(text,@"\$([A-Za-z][A-Za-z0-9_]*)\$?",m=>dict.GetValueOrDefault(m.Groups[1].Value,""));
     }
     static string Icon(string url,string image,string label,int size=24,string item="")=>

@@ -191,13 +191,7 @@ sealed partial class Classic
     }
     string SettingsBackupPage()
     {
-        var html=Template("settings-data",("usingCAPTCHA","false"))
-                .Replace("System Setup Data","System Setup Data (includes email settings)")
-                .Replace("document.saveForm.Schedules.checked == false","document.saveForm.Schedules.checked == false && document.saveForm.AuthSettings.checked == false")
-                .Replace("like to load form the settings file.","like to load from the settings file.")
-                .Replace("Then enter the security ID and click", "Selected groups replace existing settings. Use a trusted backup and click")
-                .Replace("name=\"file\"","name=\"file\" accept=\".zip\" required")
-                .Replace("<br><br><br><br><br><br>","");
+        var html=Template("settings-data");
         var migration=$$"""
             <tr><td colspan="2"><img src="/images/import.png" width="24" height="24" alt="">
             <span class="areaTitle">Import individual legacy files</span></td></tr>
@@ -453,7 +447,7 @@ sealed partial class Classic
                     ("audioType",Option("1","MPEG",current.AudioType==1)+Option("2","AC3",current.AudioType==2)),
                     ("captureType",Option("-1","AutoSelect",current.Mode==-1)+string.Concat(Modes.Select((m,i)=>Option(i.ToString(),m,current.Mode==i))))));
             case "10":return Results.File(Encoding.UTF8.GetBytes(new XElement("channels",channels.Values.Select(ChannelXml)).ToString()),"application/xml","Channels.xml");
-            case "12":return Html(Upload(Template("ImportForm",("title","Import Channels"),("action",Chan+"?action=import"),("usingCAPTCHA","false")),"channels","Channels.xml"));
+            case "12":return Html(Upload(Template("ImportForm",("title","Import Channels"),("action",Chan+"?action=import")),"channels","Channels.xml"));
             default:
                 var rows=string.Concat(channels.Values.OrderBy(c=>c.Name).Select(c=>
                     $"<tr><td nowrap><span class='channelName'>{H(c.Name)}</span></td>"+

@@ -151,9 +151,6 @@ td.epgProgram, td.epgChannel, span.programTitle, span.programDesc {
 <link rel="stylesheet" href="/css/category.css" type="text/css" />
 
 
-<xsl:comment>[if lt IE 7.0]&gt;
-&lt;script src="/javascript/iepng.js"&gt;&lt;/script&gt;
-&lt;![endif]</xsl:comment>
 
 
 			<title>WS EPG - (<xsl:value-of select="//@date" />/<xsl:value-of select="//@month" />/<xsl:value-of select="//@year" />)</title>

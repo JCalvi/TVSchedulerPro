@@ -101,7 +101,7 @@ sealed partial class Classic
                 html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
-        return Template("serverproperties",("usingCAPTCHA","false"),("properties",html));
+        return Template("serverproperties",("properties",html));
     }
     static string Challenge(string form)
     {

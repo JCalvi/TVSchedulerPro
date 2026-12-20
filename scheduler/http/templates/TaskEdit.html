@@ -2,49 +2,9 @@
 <head>
 <title>Timer Control</title>
 <link rel="stylesheet" href="/css/main.css" type="text/css">
-<!--[if lt IE 7.0]>
-<script src="/javascript/iepng.js"></script>
-<![endif]-->
 <script src="/javascript/main.js"></script>
-<script language="JavaScript">
-function confirmAction(action)
-{
-	return confirm("Are you sure you want to " + action + " this Task?");
-}
-var usingCAPTCHA = $usingCAPTCHA$;
-function checkID()
-{
-   if(usingCAPTCHA == true && document.settings.sessionID.value.length != 6)
-   {
-      alert("Please enter the security ID at the bottom of the form!");
-      return false;
-   }
-   else
-    return true;
-}
-function setSecurityImage()
-{
-   if(usingCAPTCHA == true)
-   {
-      var captchaSpan = document.getElementById("captcha");
-      if(captchaSpan)
-      {
-         captchaSpan.style.visibility = "visible";
-      }
-
-      var thisDate = new Date();
-      var securityImageURL = "/servlet/ImageDataRes?sessionID=1&time=" + thisDate.toGMTString();
-      var image = document.getElementById("SecurityImage");
-      if(image)
-      {
-         image.src = securityImageURL;
-         setTimeout("setSecurityImage();", 180000);
-      }
-   }
-}
-</script>
 </head>
-<body onLoad="setSecurityImage();" onpageshow="if (event.persisted) setSecurityImage();">
+<body>
 <center>
 <br><br>
 <a href="/"><img border='0' src='/images/logo.png' align='absmiddle' width='64' height='64'></a> <span class='pageTitle'> TV Scheduler Pro</span><br>
@@ -54,7 +14,7 @@ function setSecurityImage()
 <span class='areaTitle'>Task List</span></a>
 
 
-<form name='settings' onSubmit='return checkID();' method="POST" action="/servlet/SystemDataRes" accept-charset="UTF-8">
+<form name='settings' method="POST" action="/servlet/SystemDataRes" accept-charset="UTF-8">
 <input type="hidden" name="action" value="23">
 <input type="hidden" name="task_name" value="$taskName">
 
@@ -67,7 +27,7 @@ function setSecurityImage()
       <td nowrap valign="center">
 
       <table border='0' width="100%">
-      <tr><td nowrap align="right">Command To Run</td><td width="100%"><input style="width:100%" maxlength="200" type="text" name="command" value="$taskCommand"></td>
+      <tr><td nowrap align="right"><label><input type='checkbox' name='enabled' $enabled> Enabled</label><br>Approved command or Windows task under \TVSP</td><td width="100%"><input style="width:100%" maxlength="200" type="text" name="command" value="$taskCommand"></td>
 
       <tr><td nowrap align="right">Delay</td><td width="100%"><input style="width:30px" type="text" name="delay" max-char="3" value="$taskDelayFor"> seconds before running task</td>
 
@@ -79,9 +39,7 @@ function setSecurityImage()
 
       <tr><td nowrap align="right">Auto-Remove</td><td width="100%"><input style="" type="checkbox" name="autoRemove" value="true" $autoRemove> <font size="-1">(Remove from active task list when finished)</font></td>
 
-      <tr><td></td><td><br><br><input value="Update Task" type="submit"></td></tr>
-
-      <tr><td></td><td><span id="captcha" style="visibility:hidden;">Security ID <input type="text" size="6" maxlength="6" name="sessionID" value=""> <img id='SecurityImage' align='absmiddle' src='/images/secure-blank.png'> <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('security.captcha');" width='24' height='24'></span></td></tr>
+      <tr><td></td><td><br><br>$challenge$<input value="Update Task" type="submit"></td></tr>
 
       </table>
 
@@ -112,20 +70,7 @@ function setSecurityImage()
 
   <tr>
     <td>
-      <strong>Command To Run</strong><br>
-        The task command line can have dynamic values that will be replaced when the task is run.</p>
-        <ul>
-        <li>The first instance of &quot;$deviceID&quot; will be substituted with the ID of the capture device that was
-        used for post capture tasks or that is about to be used for Pre-Capture tasks.</li>
-
-        <li>The first instance of &quot;$deviceString&quot; will be substituted with the hardware ID String of the capture device that was
-        used for post capture tasks or that is about to be used for Pre-Capture tasks.</li>
-
-        <li>The first instance of &quot;$filename&quot; will be substituted with the full path and file name
-        of the capture for post capture tasks.</li>
-
-        <li>The first instance of &quot;$capType&quot; will be substituted with the capture type of this capture.</li>
-        </ul>
+      <strong>Windows task</strong><br>Create a task inside the TVSP folder in Windows Task Scheduler. Alternatively select an administrator-approved commands.json alias. Enter its name here and tick Enabled. Imported commands stay disabled until reviewed.
       </td>
   </tr>
 

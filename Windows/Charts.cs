@@ -35,7 +35,7 @@ sealed partial class Classic
         int min=N("normMin"),max=N("normMax",100);
         if(max<=min){min=0;max=100;}
         if(Action=="01")return Html(Template("StatisticsGraph",("title","Signal "+data),("backLink",Sch+"?action=07&amp;id="+id),
-            ("itemID",id),("fileName",""),("Encoded_FileName",""),("dataType",data),("normMin",min),("normMax",max)));
+            ("itemID",id),("dataType",data),("normMin",min),("normMax",max)));
         var samples=CaptureHistory.Lines(id).Where(l=>l.Contains(" SIGNAL_DATA:")).Select(l=>l.Split(" SIGNAL_DATA:")[1].Split(','))
             .Where(a=>a.Length==3).Select(a=>int.TryParse(a[data=="quality"?2:1],out var v)?v:0).ToArray();
         var points=string.Join(" ",samples.Select((v,i)=>$"{i*798/Math.Max(1,samples.Length-1)},{200-(int)(200*Math.Clamp((v-(double)min)/(max-(double)min),0,1))}"));

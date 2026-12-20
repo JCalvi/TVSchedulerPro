@@ -2,9 +2,6 @@
 <head>
 <title>$title</title>
 <link rel="stylesheet" href="/css/main.css" type="text/css">
-<!--[if lt IE 7.0]>
-<script src="/javascript/iepng.js"></script>
-<![endif]-->
 <script src="/javascript/main.js"></script>
 <script language="JavaScript">
 function showInsert()
@@ -29,7 +26,7 @@ function showInsert()
 <center>
 <br><br>
 
-<form action="/servlet/EpgAutoAddDataRes" method="GET" accept-charset="UTF-8">
+<form action="/servlet/EpgAutoAddDataRes" method="POST" accept-charset="UTF-8">
 <input type="hidden" name="action" value="40">
 <input type="hidden" name="name" value="$name">
 <input type="hidden" name="index" value="$index">
