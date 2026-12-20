@@ -447,7 +447,16 @@ HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
     if(!dest || sample->GetSize()<CaptureRing::block)return E_FAIL;
     bool lost=false;
     const ULONGLONG deadline=GetTickCount64()+30000;
+    HANDLE waitForData=NULL;
     while(!InterlockedCompareExchange(&stopping,0,0)){
+        // Graph shutdown can call Pause before Stop. Let Pause acquire m_Lock
+        // even if the producer has stopped publishing. Stop joins this worker
+        // before closing the mapping and its event.
+        if(waitForData){
+            if(WaitForSingleObject(waitForData,100)==WAIT_FAILED)break;
+            waitForData=NULL;
+            if(InterlockedCompareExchange(&stopping,0,0))return S_FALSE;
+        }
         CAutoLock lock(&m_Lock);
         if(!isOpen())return S_FALSE;
         SHARED_DATA* ring=getSharedMemory();
@@ -501,7 +510,7 @@ HRESULT CTSMemSourceFilter::FillBuffer(IMediaSample *sample)
         HANDLE ready=sharedDataReady();
         if(!ResetEvent(ready))break;
         if(CaptureRing::head(ring)-m_fileCurrentPos>=CaptureRing::block)continue;
-        if(WaitForSingleObject(ready,100)==WAIT_FAILED)break;
+        waitForData=ready;
     }
     if(!InterlockedCompareExchange(&stopping,0,0)){
         captureMessage("ERROR:Buffer notification wait failed\r\n");
