@@ -1,1 +1,0 @@
-start javaw -Xmx512M -Xrs --enable-native-access=ALL-UNNAMED -jar TVSchedulerPro.jar -log -port 8420
