@@ -161,7 +161,7 @@ static class Acma
         return $"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{major}.0.0.0 Safari/537.36 Edg/{major}.0.0.0";
     }
 
-    public static async Task<string> Refresh(string? directory,CancellationToken ct,IFormFile? file=null,string published="")
+    public static async Task<string> Refresh(string? directory,CancellationToken ct,IFormFile? file=null,string published="",string? archivePath=null)
     {
         if(!await Gate.WaitAsync(0,ct))return "An update is already running.";
         string stage="Reading frequency list";
@@ -173,6 +173,7 @@ static class Acma
                 {Timeout=TimeSpan.FromSeconds(30),MaxResponseContentBufferSize=10_000_000};
             client.DefaultRequestVersion=System.Net.HttpVersion.Version11;
             client.DefaultRequestHeaders.UserAgent.ParseAdd(EdgeUserAgent());
+            if(directory==null && archivePath==null)Console.WriteLine("ACMA .NET user-agent: "+client.DefaultRequestHeaders.UserAgent);
             string date;
             byte[] bytes;
             bool unchanged=false;
@@ -192,13 +193,24 @@ static class Acma
             {
                 var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow,"AUS Eastern Standard Time").DateTime);
                 var installed=DateOnly.ParseExact(Version(current),"yyyy-MM-dd",CultureInfo.InvariantCulture);
-                var found=await FindArchive(today,installed,url=>{
-                    ct.ThrowIfCancellationRequested();
-                    stage="Downloading ACMA ZIP for "+url.Split('/')[^2];
-                    return client.GetByteArrayAsync(url,ct);
-                });
-                if(found==null)return "No newer monthly ZIP found. "+Description(current);
-                bytes=found;
+                if(archivePath!=null)
+                {
+                    stage="Reading build-downloaded ACMA ZIP";
+                    if(directory!=null)throw new InvalidOperationException("Build archive only.");
+                    var info=new FileInfo(archivePath);
+                    if(info.Length is 0 or >10_000_000)throw new InvalidDataException("Select a ZIP up to 10 MB.");
+                    bytes=await File.ReadAllBytesAsync(archivePath,ct);
+                }
+                else
+                {
+                    var found=await FindArchive(today,installed,url=>{
+                        ct.ThrowIfCancellationRequested();
+                        stage="Downloading ACMA ZIP for "+url.Split('/')[^2];
+                        return client.GetByteArrayAsync(url,ct);
+                    });
+                    if(found==null)return "No newer monthly ZIP found. "+Description(current);
+                    bytes=found;
+                }
                 stage="Checking ACMA workbook date";
                 var modified=WorkbookDate(bytes);
                 if(modified.Year<2000 || modified>today)throw new InvalidDataException("Invalid workbook modification date");

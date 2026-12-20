@@ -64,8 +64,12 @@ if (!$HelpersOnly) {
     $checks = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\CaptureChecks.exe checks\CaptureChecks.cpp ..\tools\TSMemoryShare\src\SharedMem.cpp && obj\CaptureChecks.exe'
     cmd.exe /d /c $checks
     Check-Build
-    & .\dist\TVSchedulerPro.exe --update-stations
+    $acmaResult = & .\dist\TVSchedulerPro.exe --update-stations
     Check-Build
+    $acmaResult | Write-Host
+    if ($acmaResult -match '^ACMA unavailable') {
+        & "$PSScriptRoot/checks/acma-download.ps1" -StationList "$PSScriptRoot/dist/Classic/stationdata.list" -Importer "$PSScriptRoot/dist/TVSchedulerPro.exe"
+    }
     Write-Host "Packaged ACMA version: $((Select-String -Path dist/Classic/stationdata.list -Pattern '^acma\.published=').Line)"
     & .\dist\TVSchedulerPro.exe --self-test
     Check-Build
