@@ -25,24 +25,28 @@ sealed partial class Classic
     }
 
     // The player is a separate authenticated page. Its source remains the
-    // revision-bound HTTPS range endpoint, not a path or a client-supplied URL.
-    static string RemotePlayer(PvrCatalogue.Entry entry,string filename,string extension)
+    // revision-bound HTTPS endpoint, not a path or a client-supplied URL.
+    static string RemotePlayer(PvrCatalogue.Entry entry,string filename,string extension,bool original,bool compatible)
     {
         var link=RemoteRoute+"?id="+RecordingId(entry)+"&action=";
         var transport=extension.ToLowerInvariant() is ".ts" or ".tp" or ".m2ts";
+        bool assisted=transport && !original && File.Exists(RecordingStream.Helper);
+        bool browserTs=transport && !assisted;
         return Screen("Play recording",$"""
             <div class="bar pageHeading"><h1>Play recording</h1></div>
             <section class="pad remotePlayback">
                 <h2>{H(filename)}</h2>
-                <video id="remoteVideo" controls playsinline preload="metadata" data-source="{H(link+"play")}" data-transport="{(transport?"true":"false")}"></video>
+                <video id="remoteVideo" controls playsinline preload="metadata" data-source="{H(link+(assisted?(compatible?"stream&compatible=1":"stream"):"play"))}" data-transport="{(browserTs?"true":"false")}"></video>
                 <p id="playbackStatus" class="muted" role="status" aria-live="polite">Preparing playback…</p>
                 <div class="flex">
+                    {(assisted && !compatible?Tool(link+"player&compatible=1","play","Compatibility playback"):"")}
+                    {(assisted?Tool(link+"player&original=1","play","Try original stream"):"")}
                     {Tool(link+"download","down01","Download recording")}
                     <a class="tool" href="{RemoteRoute}">Back to Recordings</a>
                 </div>
-                {(transport?"<p class='muted'>Transport stream playback depends on browser codec support. Seeking outside buffered video may not be available.</p>":"")}
+                {(transport?"<p class='muted'>Playback requires a browser-compatible video codec. Seeking is limited to buffered video.</p>":"")}
             </section>
-            """,(transport?"<script defer src='/javascript/vendor/mpegts.js'></script>":"")+
+            """,(browserTs?"<script defer src='/javascript/vendor/mpegts.js'></script>":"")+
                 "<script defer src='/javascript/remote-playback.js'></script>");
     }
 
@@ -52,9 +56,9 @@ sealed partial class Classic
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
         bool full=webLevel.Recordings=='W';
         bool read=webLevel.Recordings is 'R' or 'W';
-        if((Action=="delete" && !full) || ((Action is "player" or "play" or "download") && !read))return Results.StatusCode(403);
+        if((Action=="delete" && !full) || ((Action is "player" or "play" or "stream" or "download") && !read))return Results.StatusCode(403);
         if(post!=(Action=="delete"))return Results.StatusCode(405);
-        if(Action is not ("" or "delete" or "player" or "play" or "download"))return Results.NotFound();
+        if(Action is not ("" or "delete" or "player" or "play" or "stream" or "download"))return Results.NotFound();
 
         try
         {
@@ -70,12 +74,13 @@ sealed partial class Classic
                     return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,entry.Recording.Revision));
                 }
 
-                if(Action=="player")return Html(RemotePlayer(entry,file.Name,file.Extension));
+                if(Action=="player")return Html(RemotePlayer(entry,file.Name,file.Extension,Q("original")=="1",Q("compatible")=="1"));
 
                 var mime=file.Extension.ToLowerInvariant() switch {
                     ".ts" or ".tp" or ".m2ts"=>"video/mp2t",".mp4"=>"video/mp4",".mkv"=>"video/x-matroska",
                     ".avi"=>"video/x-msvideo",".mpg" or ".mpeg"=>"video/mpeg",_=>"application/octet-stream"
                 };
+                if(Action=="stream" && mime!="video/mp2t")return Results.NotFound();
                 ctx.Response.Headers["X-Content-Type-Options"]="nosniff";
                 var stream=file.Open(FileMode.Open,FileAccess.Read,FileShare.Read);
                 try
@@ -83,6 +88,7 @@ sealed partial class Classic
                     if(stream.Length!=entry.Size || File.GetLastWriteTimeUtc(stream.SafeFileHandle)!=entry.Modified ||
                         RemoteFile(store.Current,entry)==null)
                         throw new InvalidDataException("Recording changed.");
+                    if(Action=="stream")return new RecordingStream(stream,Q("compatible")=="1");
                     return Results.Stream(stream,mime,Action=="download"?file.Name:null,enableRangeProcessing:true);
                 }
                 catch { stream.Dispose(); throw; }

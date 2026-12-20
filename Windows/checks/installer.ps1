@@ -27,7 +27,7 @@ function Invoke-SetupTest([string]$binary,[string]$step) {
     }
 }
 function Confirm-Recorder {
-    foreach ($name in 'LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md','SOURCE.txt') {
+    foreach ($name in 'win\ffmpeg\ffmpeg.exe','win\ffmpeg\x264.tar.gz','win\ffmpeg\COPYING.GPLv2','win\ffmpeg\x264-COPYING','win\ffmpeg\COPYING.LGPLv2.1','win\ffmpeg\ffmpeg-7.1.6.tar.xz','win\ffmpeg\build-ffmpeg.sh','LICENSE','NOTICE.md','CODE_SIGNING.md','PRIVACY.md','SOURCE.txt') {
         if ((Get-FileHash "$app\$name").Hash -ne (Get-FileHash "dist\$name").Hash) {
             throw "Missing or changed installed notice: $name"
         }

@@ -220,6 +220,11 @@ sealed partial class Classic
                     throw new Exception($"Unexpected recording access: {level} {action}");
             }
             Denied(WebLevel.Off,"",false,403);
+            Denied(WebLevel.List,"stream",false,403);
+            Denied(WebLevel.Read,"stream",true,405);
+            https.Request.Scheme="http";
+            Denied(WebLevel.Full,"stream",false,403);
+            https.Request.Scheme="https";
             Denied(WebLevel.List,"play",false,403);
             Denied(WebLevel.List,"download",false,403);
             Denied(WebLevel.Read,"delete",true,403);
@@ -228,9 +233,11 @@ sealed partial class Classic
                 !video.EnableRangeProcessing)throw new Exception("Remote playback unavailable");
             video.FileStream.Dispose();
             remote.fields["id"]="invalid";
+            Denied(WebLevel.Read,"stream",false,404);
             Denied(WebLevel.Full,"delete",true,404);
             remote.fields["id"]=RecordingId(PvrCatalogue.Snapshot(db.Current,true).Single(e=>e.Path.Equals(path,StringComparison.OrdinalIgnoreCase)));
             File.AppendAllText(path,"changed");
+            Denied(WebLevel.Read,"stream",false,404);
             Denied(WebLevel.Full,"delete",true,404);
             if(!File.Exists(path))throw new Exception("Deleted changed recording");
             file.Refresh();

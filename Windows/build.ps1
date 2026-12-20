@@ -61,6 +61,13 @@ foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.e
     }
 }
 if (!$HelpersOnly) {
+    $media = Join-Path $PSScriptRoot 'dist/win/ffmpeg'
+    New-Item -Type Directory -Force $media | Out-Null
+    foreach ($name in 'ffmpeg.exe','COPYING.GPLv2','x264-COPYING','x264.tar.gz','COPYING.LGPLv2.1','ffmpeg-7.1.6.tar.xz','build-ffmpeg.sh') {
+        Copy-Item -LiteralPath "ffmpeg-package/$name" -Destination $media
+    }
+    & "$media/ffmpeg.exe" -version
+    Check-Build
     $checks = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\CaptureChecks.exe checks\CaptureChecks.cpp ..\tools\TSMemoryShare\src\SharedMem.cpp && obj\CaptureChecks.exe'
     cmd.exe /d /c $checks
     Check-Build

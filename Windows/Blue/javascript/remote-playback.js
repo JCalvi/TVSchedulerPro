@@ -36,12 +36,28 @@
     stop();
   }
 
+  // Some browsers accept the declared H.264 profile, then fail on the
+  // broadcaster's interlaced frames. Retry once, only during startup.
+  function retryVideo() {
+    if (failed || source.searchParams.get('action') !== 'stream' ||
+        source.searchParams.has('compatible') || video.currentTime > 5) return false;
+    clearStartupTimeout();
+    source.searchParams.set('compatible', '1');
+    init();
+    return true;
+  }
+
   function startPlayback() {
+    const attempt = source.href;
     // Autoplay can be refused after navigation. Native controls remain usable.
     try {
       Promise.resolve(video.play()).catch(error => {
-        if (failed) return;
-        if (error.name === 'NotAllowedError') status.textContent = 'Press Play in the video controls to start.';
+        if (failed || attempt !== source.href) return;
+        if (error.name === 'NotSupportedError' && retryVideo()) return;
+        if (error.name === 'NotAllowedError') {
+          clearStartupTimeout();
+          status.textContent = 'Press Play in the video controls to start.';
+        }
         else if (error.name !== 'AbortError') fail('This recording could not be played in your browser.');
       });
     } catch { fail('This recording could not be played in your browser.'); }
@@ -53,6 +69,7 @@
     if (!failed) status.textContent = '';
   });
   video.addEventListener('error', () => {
+    if ([3,4].includes(video.error?.code) && retryVideo()) return;
     fail('The recording is unavailable or uses a format your browser cannot decode.');
   });
   // Stop network reads when leaving the player; reinitialise if the browser
@@ -61,7 +78,8 @@
 
   function init() {
     failed = false;
-    status.textContent = 'Preparing playback…';
+    status.textContent = source.searchParams.has('compatible') ?
+      'Preparing compatibility playback…' : 'Preparing playback…';
     if (source.origin !== location.origin) {
       fail('Invalid recording source.');
       return;
@@ -94,7 +112,7 @@
         return;
       }
     } else {
-      // MP4 and other containers are handled by the browser's native player.
+      // FFmpeg fragmented MP4 and other native containers are handled by the browser's native player.
       video.src = source.href;
     }
     if (!failed) {

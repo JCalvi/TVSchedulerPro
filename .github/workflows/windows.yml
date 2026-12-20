@@ -6,7 +6,24 @@ on:
 permissions:
   contents: read
 jobs:
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Cross-compile the restricted Windows playback helper
+        working-directory: Windows
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 nasm pkg-config
+          bash build-ffmpeg.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ffmpeg-win-x64
+          path: Windows/ffmpeg-package/
+          if-no-files-found: error
+          retention-days: 1
   build:
+    needs: ffmpeg
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7.0.1
@@ -17,6 +34,10 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win-x64
+          path: Windows/ffmpeg-package
       - run: ./Windows/build.ps1
       - name: Test remote playback wiring
         run: |

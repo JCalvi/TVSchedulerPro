@@ -1779,19 +1779,25 @@ async function verify(){
     assert.equal(remotePlayer.status,200)
     assert.match(remotePlayer.headers['content-type'],/text\/html/)
     assert.match(remotePlayer.html,/<video id="remoteVideo" controls playsinline/)
-    assert.match(remotePlayer.html,/data-transport="true"/)
-    assert.ok(remotePlayer.html.includes('data-source="'+recordingsPath+'?id='+remoteId+'&amp;action=play"'))
-    assert.match(remotePlayer.html,/src='\/javascript\/vendor\/mpegts\.js'/)
+    assert.match(remotePlayer.html,/data-transport="false"/)
+    assert.ok(remotePlayer.html.includes('data-source="'+recordingsPath+'?id='+remoteId+'&amp;action=stream"'))
+    assert.match(remotePlayer.html,/Try original stream/)
+    assert.doesNotMatch(remotePlayer.html,/vendor\/mpegts/)
+    const originalPlayer=await remotePage(remoteLink+'player&original=1')
+    assert.match(originalPlayer.html,/data-transport="true"/)
+    assert.match(originalPlayer.html,/src='\/javascript\/vendor\/mpegts\.js'/)
     assert.match(remotePlayer.html,/src='\/javascript\/remote-playback\.js'/)
     assert.match(remotePlayer.html,/action=download/)
     assert.doesNotMatch(remotePlayer.html,/data-source="[^"]*(?:file=|stamp=|path=)/)
     assert.equal((await remotePage(remoteLink+'player','POST')).status,403)
     assert.equal((await remotePage(recordingsPath+'?action=player&id=invalid')).status,404)
+    assert.equal((await remotePage(recordingsPath+'?action=stream&id=invalid')).status,404)
+    assert.equal((await remotePage(remoteLink+'stream')).status,502)
     const scriptResponse=await remotePage('/javascript/vendor/mpegts.js')
     assert.equal(scriptResponse.status,200)
     assert.equal(require('node:crypto').createHash('sha256').update(scriptResponse.html).digest('hex'),
       '4a02ce6b7fc1f83bf2e10e0950ee34e36fd7a718717427c5f800269a90ce6895')
-    // Authenticate in a real remote browser and play original H.264/AAC TS bytes.
+    // Authenticate in a real remote browser and check FFmpeg playback from clean and damaged TS.
     // The certificate/host checks above use the real CA; only browser trust is bypassed.
     const remoteBrowser=await browser.newPage({ignoreHTTPSErrors:true})
     try {
@@ -1803,29 +1809,37 @@ async function verify(){
       await remoteBrowser.fill('#user','test')
       await remoteBrowser.fill('#password','temporary-test')
       await remoteBrowser.click('#login input[type=submit]')
+      const modes=['stream','stream&compatible=1']
       for(const filename of ['Remote playback sample.ts','Remote damaged playback sample.ts']){
         const playableRow=remoteBrowser.locator('.recordingTable tbody tr').filter({hasText:filename})
         await playableRow.waitFor()
         const playerLink=await playableRow.locator('a:has(img[alt="Play recording"])').getAttribute('href')
         assert.match(playerLink,/action=player$/)
-        const mediaResponse=remoteBrowser.waitForResponse(r=>r.url().endsWith('&action=play') && [200,206].includes(r.status()))
-        await playableRow.locator('a:has(img[alt="Play recording"])').click()
+        const mode=modes.shift()
+        const mediaResponse=remoteBrowser.waitForResponse(r=>r.url().endsWith('&action='+mode))
+        if(mode==='stream') await playableRow.locator('a:has(img[alt="Play recording"])').click()
+        else await remoteBrowser.goto(origin+playerLink+'&compatible=1')
         await remoteBrowser.locator('#remoteVideo').waitFor()
         const video=remoteBrowser.locator('#remoteVideo')
         await video.evaluate(v=>{v.muted=true;v.play().catch(()=>{})})
-        await mediaResponse
+        const streamed=await mediaResponse
+        assert.equal(streamed.status(),200)
+        assert.equal(streamed.headers()['content-type'],'video/mp4')
+        assert.equal(streamed.headers()['accept-ranges'],'none')
+        const mp4=(await remotePage(playerLink.replace(/action=player$/,'action='+mode))).html
+        for(const tag of ['ftyp','moof','avc1','mp4a']) assert.ok(mp4.includes(tag),tag)
         await remoteBrowser.waitForFunction(()=> {
           const v=document.getElementById('remoteVideo')
           return v?.videoWidth===160 && v.currentTime>0.2
         },null,{timeout:20000})
         assert.equal(downloads.length,0,'Play triggered a file download')
-        assert.ok(remoteBrowser.url().endsWith('&action=player'))
+        assert.ok(remoteBrowser.url().includes('&action=player'))
         if(filename==='Remote playback sample.ts')await remoteBrowser.goto(origin+recordingsPath)
       }
       // A failed stream shows the explicit download fallback and does not navigate.
       await remoteBrowser.route('**/servlet/RemoteRecordings?*',route=>{
         const u=new URL(route.request().url())
-        return u.searchParams.get('action')==='play'?route.fulfill({status:404,body:''}):route.continue()
+        return u.searchParams.get('action')==='stream'?route.fulfill({status:404,body:''}):route.continue()
       })
       await remoteBrowser.reload()
       await remoteBrowser.locator('#playbackStatus').filter({hasText:'Use Download recording'}).waitFor({timeout:20000})
@@ -1905,6 +1919,7 @@ async function verify(){
     const remoteDeleted=await remotePage(adminDelete,'POST')
     assert.ok([302,303].includes(remoteDeleted.status),'Remote deletion did not redirect: '+remoteDeleted.status)
     assert.ok(!fs.existsSync(remoteLegacy))
+    assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=stream')).status,404)
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=play')).status,404)
     assert.equal((await remotePage(recordingsPath+'?id='+adminId+'&action=player')).status,404)
     console.log('Remote legacy recording catalogue, ranged playback, download and permission-controlled deletion passed')
