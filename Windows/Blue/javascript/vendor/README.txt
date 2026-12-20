@@ -1,16 +1,27 @@
-mpegts.js 1.8.2, npm distribution (dist/mpegts.js) with a TVSP packet resynchronisation patch.
+mpegts.js 1.8.2, npm distribution (dist/mpegts.js) with TVSP transport stream fixes.
 Source: https://github.com/xqq/mpegts.js
 Exact package: https://registry.npmjs.org/mpegts.js/-/mpegts.js-1.8.2.tgz
 Package integrity: sha512-cZYMa5muASH55wrS6JK5IGkUqnCA96c0f+WdnW91jIK9s/N6NzjmTQDJNYg9A5u/G2Q5nj2b3w1Zwzze/9guxA==
 SHA-256 of upstream dist/mpegts.js: bda31748736a69cb610c2edf4623e633f1f4f47b5bda83668c8d287e51b0c3a8
-SHA-256 of the patched distributed JavaScript: 3c22d512c4c9c6fa35a1fb8ff30e051a0b3e4d65032ddc8de40db1f6ac6a9e33
+SHA-256 of the patched distributed JavaScript: 8ff3775fdb425eb56f6575eb7398cfe8d8ea10a3f53346efc5352ab825bfd424
 
-TVSP modification: when the TS sync byte is invalid, scan for three consecutive
-packet headers (188/192/204-byte stride), discard incomplete PES/section data,
-and resume parsing. Retain a bounded tail across network chunks. Original
-recording bytes are never changed. Reproduce from the exact upstream package:
+TVSP modifications
+- Recover alignment on three consecutive headers at 188/192/204-byte strides.
+  Retain a bounded tail across network chunks. Check continuity per PID so
+  unrelated byte slips preserve partial media, while loss or a discontinuity
+  drops the affected assembly.
+- Cache up to 64 CRC-checked programme maps, including those before the PAT.
+  Select the first mapped service with a recognised media PES start, checking
+  the PAT when available. Later PAT repeats do not reset the selection.
+- Route DVB private streams with descriptor 0x6a to the AC-3 parser. Only the
+  assembled in-memory PMT copy changes. Decoding requires browser support.
+
+Reproduce from the exact upstream package:
   node Windows/checks/patch-mpegts.cjs package/dist/mpegts.js Windows/Blue/javascript/vendor/mpegts.js
 Test with node Windows/checks/test-mpegts-resync.cjs.
+To also check a local H.264/DVB AC-3 excerpt at two network chunk sizes, run
+  node Windows/checks/test-mpegts-resync.cjs Windows/Blue/javascript/vendor/mpegts.js Windows/checks/fixtures/remote-playback.ts sample.ts
+Keep private recordings outside the repository.
 
 Copyright (C) 2021 magicxqq; based on flv.js (Bilibili).
 Apache-2.0. See mpegts-LICENSE.txt and mpegts.js.LICENSE.txt.

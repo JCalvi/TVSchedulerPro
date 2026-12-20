@@ -77,3 +77,85 @@ assert.equal(remainder.length,0)
 assert.deepEqual([...tracks].sort(),['audio','video'])
 assert.ok(videoSamples>0&&audioSamples>0,'Corrupt stream produced no media samples')
 console.log('H.264/AAC samples recovered from deliberately misaligned recording')
+
+// Generate independent PSI sections including their transmitted CRC.
+function section(table, id, body) {
+  const header = [table,0xb0,body.length+9,id>>8,id&255,0xc1,0,0]
+  const bytes = Buffer.from([...header,...body])
+  let crc = 0xffffffff
+  for (const byte of bytes) {
+    for (let mask=128;mask;mask>>=1) {
+      const feedback = (crc>>>31) ^ Number(Boolean(byte&mask))
+      crc = (crc<<1) ^ (feedback ? 0x04c11db7 : 0)
+    }
+  }
+  const trailer=Buffer.alloc(4)
+  trailer.writeUInt32BE(crc>>>0)
+  return Buffer.concat([bytes,trailer])
+}
+function packet(pid,cc,start,payload,flags=0) {
+  const bytes=Buffer.alloc(188,0xff)
+  bytes.set([71,(pid>>8)|(start?64:0),pid&255,0x30|cc,183-payload.length,flags])
+  bytes.set(payload,188-payload.length)
+  return bytes
+}
+const pat=section(0,1,[0,7,0xe1,0, 0,42,0xe2,0])
+const absent=section(2,7,[0xe1,1,0xf0,0, 27,0xe1,1,0xf0,0])
+const present=section(2,42,[0xe2,1,0xf0,0, 27,0xe2,1,0xf0,0,
+  6,0xe2,2,0xf0,9, 10,4,101,110,103,0, 0x6a,1,0,
+  6,0xe2,3,0xf0,7, 0x56,5,101,110,103,1,1])
+const pmtPackets=[packet(512,0,true,[0,...present.subarray(0,17)]),packet(512,1,false,present.subarray(17))]
+const tables=[packet(0,0,true,[0,...pat]),packet(256,0,true,[0,...absent])]
+const pes=[0,0,1,0xe0,0,0,128,0,0,1]
+const junk=Buffer.alloc(193,254)
+const filler=packet(8191,0,false,[0])
+function examine(parts) {
+  const d=new Demuxer({ts_packet_size:188,sync_offset:0},{})
+  d.onError=(type,info)=>{throw Error(type+': '+info)}
+  d.onMediaInfo=d.onTrackMetadata=d.onDataAvailable=()=>{}
+  const stream=Buffer.concat([...parts,filler,filler])
+  assert.equal(d.parseChunks(arrayBuffer(stream),0),stream.length)
+  return d
+}
+for (const order of [[...tables,...pmtPackets],[...pmtPackets,...tables],
+                     [...pmtPackets,packet(513,14,true,pes),...tables]]) {
+  const d=examine([...order,packet(513,15,true,pes),junk,packet(513,0,false,[2,3])])
+  assert.equal(d.current_program_,42)
+  assert.equal(d.current_pmt_pid_,512)
+  assert.equal(d.pmt_.common_pids.ac3,514)
+  assert.equal(d.pmt_.pid_stream_type[514],129)
+  assert.equal(d.pmt_.pid_stream_type[515],6)
+  assert.equal(d.pes_slice_queues_[513].total_length,pes.length+2)
+}
+const corrupt=Buffer.from(present)
+corrupt[corrupt.length-1]^=1
+assert.ok(!examine([packet(512,0,true,[0,...corrupt]),packet(513,0,true,pes)]).pmt_)
+for (const bad of [packet(513,2,false,[2]),packet(513,1,false,[2],128)]) {
+  const d=examine([...tables,...pmtPackets,packet(513,0,true,pes),
+    packet(514,1,true,[0,0,1,189,0,80,128,0,0]),junk,bad,packet(514,2,false,[1])])
+  assert.ok(!d.pes_slice_queues_[513])
+  assert.equal(d.pes_slice_queues_[514].total_length,10)
+}
+console.log('Filtered services, split/early PMT, CRC, DVB AC-3, teletext and per-PID continuity passed')
+
+// Optional local recording, supplied separately to keep private broadcasts out of Git.
+if (process.argv[4]) {
+  const recording=fs.readFileSync(process.argv[4])
+  for (const size of [4093,262144]) {
+    const d=new Demuxer(Demuxer.probe(arrayBuffer(recording)),{})
+    const codecs=new Set()
+    let audioCount=0,videoCount=0,pos=0
+    d.onError=demux.onError
+    d.onMediaInfo=()=>{}
+    d.onTrackMetadata=(_,meta)=>codecs.add(meta.codec)
+    d.onDataAvailable=(audio,video)=>{
+      if(audio){audioCount+=audio.samples.length;audio.samples=[];audio.length=0}
+      if(video){videoCount+=video.samples.length;video.samples=[];video.length=0}
+    }
+    for(let end=size;end<recording.length+size;end+=size)
+      pos+=d.parseChunks(arrayBuffer(recording.subarray(pos,end)),pos)
+    assert.ok(codecs.has('ac-3') && [...codecs].some(c=>c.startsWith('avc1')))
+    assert.ok(audioCount && videoCount)
+    console.log({size,service:d.current_program_,audioCount,videoCount})
+  }
+}
