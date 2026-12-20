@@ -196,7 +196,7 @@ sealed partial class Classic
             var https=new DefaultHttpContext();
             https.Request.Scheme="https";
             db.Update(s=>s with {Managed=[savedFile]});
-            remote.fields["id"]=RecordingId(savedFile);
+            remote.fields["id"]=RecordingId(PvrCatalogue.Snapshot(db.Current,true).Single(e=>e.Path.Equals(path,StringComparison.OrdinalIgnoreCase)));
             IResult TryRemote(WebLevel level,string action,bool send=false)
             {
                 remote.webLevel=level;
@@ -219,14 +219,14 @@ sealed partial class Classic
             video.FileStream.Dispose();
             remote.fields["id"]="invalid";
             Denied(WebLevel.Full,"delete",true,404);
-            remote.fields["id"]=RecordingId(savedFile);
+            remote.fields["id"]=RecordingId(PvrCatalogue.Snapshot(db.Current,true).Single(e=>e.Path.Equals(path,StringComparison.OrdinalIgnoreCase)));
             File.AppendAllText(path,"changed");
             Denied(WebLevel.Full,"delete",true,404);
             if(!File.Exists(path))throw new Exception("Deleted changed recording");
             file.Refresh();
             savedFile=savedFile with {Size=file.Length,Modified=file.LastWriteTimeUtc};
             db.Update(s=>s with {Managed=[savedFile]});
-            remote.fields["id"]=RecordingId(savedFile);
+            remote.fields["id"]=RecordingId(PvrCatalogue.Snapshot(db.Current,true).Single(e=>e.Path.Equals(path,StringComparison.OrdinalIgnoreCase)));
             Denied(WebLevel.Parse("WRR"),"delete",true,403);
             TryRemote(WebLevel.Parse("WWR"),"delete",true);
             if(File.Exists(path)||db.Current.Managed.Count!=0)throw new Exception("Remote deletion failed");

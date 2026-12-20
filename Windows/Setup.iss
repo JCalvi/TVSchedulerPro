@@ -7,8 +7,11 @@
 [Setup]
 AppId=TVSPWindows
 AppName={#Name}
+AppPublisher=John Calvi
 AppVersion={#VersionText}
 VersionInfoProductName=TV Scheduler Pro
+VersionInfoCompany=John Calvi
+VersionInfoCopyright=Copyright (c) 2026 John Calvi
 VersionInfoProductVersion={#VersionText}.0
 VersionInfoVersion={#VersionText}.0
 DefaultDirName={autopf}\TVSP Windows

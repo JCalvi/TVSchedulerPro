@@ -1,14 +1,16 @@
 # TV Scheduler Pro for Windows
 
-The Windows 10/11 x64 recorder uses .NET 10 Native AOT for scheduling, storage and the local website, with native C++ DirectShow/BDA capture components. No separate .NET runtime installation is required on the recording PC. The capture components require the x64 Visual C++ runtime and a compatible BDA tuner driver.
+Copyright (c) 2026 John Calvi. See [component notices](../NOTICE.md) for retained attribution and licences.
 
-**Keep the working installation and a backup.** Live tuner operation still requires verification. Test on a spare machine or outside recording hours. Both applications can compete for the same tuners, and the native tools still write to the original log directory.
+The Windows 10/11 x64 recorder uses .NET 10 Native AOT for scheduling, storage and the local website, with native C++ DirectShow/BDA capture components. Neither Java nor a separate .NET runtime installation is required on the recording PC. The capture components require the x64 Visual C++ runtime and a compatible BDA tuner driver.
+
+**Keep the working installation and a backup.** Live tuner operation still requires verification. Test on a spare machine or outside recording hours. If migrating an earlier installation, stop its recorder before using the Windows service with the same tuners. Native capture logs are stored under `%ProgramData%\TV Scheduler Pro Windows\Logs`.
 
 ## Install or upgrade
 
 [Code signing policy](../CODE_SIGNING.md) · [Privacy policy](../PRIVACY.md) · [GPL licence](../LICENSE) · [Component notices](../NOTICE.md)
 
-The installer is currently unsigned. It installs or updates an automatic Windows service, registers and verifies the dedicated TVSP Windows DirectShow filters and offers a tray shortcut for all users. The installation folder includes `LICENSE`, `NOTICE.md`, `PRIVACY.md`, `CODE_SIGNING.md` and `SOURCE.txt`.
+The installer is published by John Calvi and is currently not Authenticode-signed. It installs or updates an automatic Windows service, registers and verifies the dedicated TVSP Windows DirectShow filters and offers a tray shortcut for all users. The installation folder includes `LICENSE`, `NOTICE.md`, `PRIVACY.md`, `CODE_SIGNING.md` and `SOURCE.txt`.
 
 [Download the latest installer](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) and run **TVSchedulerPro-Setup-x64.exe** as an administrator outside recording hours. It installs to `C:\Program Files\TVSP Windows`, starts the automatic **TVSPWindows** service and offers to launch the tray at sign-in. No PowerShell script is required. Back up the application and ProgramData before upgrading. Exit the former PowerShell tray and remove any shortcut you made for it. Setup can upgrade an existing service in this same folder.
 
@@ -173,7 +175,7 @@ Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro 
 
 The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
 
-Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checked-in artwork including the 1024 px PNG. The original Java application source is no longer included on the current branch; Windows retains the Classic web assets and v299 settings import support.
+Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checked-in artwork including the 1024 px PNG. The Classic artwork and keyboard assets remain part of the Windows project. The former Java application and standalone tray are not built or required.
 
 
 ## Recording diagnostics

@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <Product>TV Scheduler Pro</Product>
+    <Company>John Calvi</Company>
+    <Copyright>Copyright (c) 2026 John Calvi</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <ApplicationIcon>Artwork/tvsp.ico</ApplicationIcon>
     <TargetFramework>net10.0-windows</TargetFramework>

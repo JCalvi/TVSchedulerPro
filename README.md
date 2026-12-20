@@ -2,7 +2,7 @@
 
 TV Scheduler Pro is a Windows TV recording and scheduling application for digital television tuners. It runs as a background Windows service, with a browser-based interface and an optional Windows system tray application.
 
-The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The [Windows capture filters](Windows/README.md#windows-capture-filters) use their own CLSIDs, independent of v299. Setup registers them on every install and upgrade. The recorder is compiled to native machine code and does not require a separately installed .NET runtime.
+The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The [Windows capture filters](Windows/README.md#windows-capture-filters) use their own CLSIDs, independent of v299. Setup registers them on every install and upgrade. The recorder is compiled to native machine code. Neither Java nor a separately installed .NET runtime is required.
 
 ## Download
 
@@ -90,6 +90,14 @@ Install Visual Studio 2022 with Desktop development with C++, the Windows SDK an
 
 The build output is in `Windows\dist`. The [Windows recorder workflow](.github/workflows/windows.yml) builds the application, runs automated tests and produces the installer and interface screenshots.
 
+### Repository layout
+
+- `Windows/` — Windows recorder, integrated tray, installer, tests and current documentation.
+- `tools/` — native DirectShow/BDA capture projects and their build solution.
+- `scheduler/http/` — shared web interface and keyboard assets; `scheduler/data/` — station list and optional ACMA cache.
+
+The retired Java application and standalone tray/JNI projects are not part of the current Windows build. Historical releases and sources remain available in Git history. Migration support for existing installations is retained.
+
 ### Refreshing the Australian transmitter list
 
 The Windows build uses the checked-in station list plus the latest repository-cached ACMA workbook, if present. No ACMA network request is made during the build. The existing importer validates the workbook, which is not shipped in the installer.
@@ -105,6 +113,8 @@ Maintainers can run [Windows/Update-ACMA.ps1](Windows/Update-ACMA.ps1) on a Wind
 
 ## Licence
 
+Copyright (c) 2026 John Calvi, Windows edition. See [NOTICE.md](NOTICE.md) for attribution of earlier and third-party components.
+
 TV Scheduler Pro is free software under the [GNU General Public License, version 3 or later](LICENSE) (`GPL-3.0-or-later`). This covers the project's own code, including the Windows recorder, web interface, tray and build scripts. Existing copyright and component-specific terms are preserved. See [notices and source availability](NOTICE.md).
 
 TV Scheduler Pro comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose.
@@ -115,4 +125,4 @@ TV Scheduler Pro comes without warranty, including any implied warranty of merch
 
 ## Kodi PVR integration
 
-The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. The Windows installer includes the authenticated PVR server API and experimental shared-tuner live streaming. Install the Kodi add-on separately. Kodi TV → Recordings discovers existing and new completed captures in the configured capture folders, including legacy files, and uses their episode NFO metadata and local artwork. TVSP pushes recording catalogue changes to Kodi over an authenticated local event stream. The web Recordings page shares the same channel, duration and episode information, with the usual Show/Hide Logos control. Kodi Record creates a regular TVSP recording using those same paths. See [PVR setup and testing](Windows/PVR.md).
+The independent [TV Scheduler Pro PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is developed and built separately. The Windows installer includes the authenticated PVR server API and experimental shared-tuner live streaming. Install the Kodi add-on separately. Kodi TV → Recordings discovers existing and new completed captures in the configured capture folders, including legacy files, and uses their episode NFO metadata and local artwork. TVSP pushes recording catalogue changes to Kodi over an authenticated local event stream. The web Recordings pages share catalogue metadata and the usual Show/Hide Logos control. The HTTPS remote page lists completed recordings from the shared capture catalogue, including older unmanaged files, subject to configured web access permissions. Kodi Record creates a regular TVSP recording using those same paths. See [PVR setup and testing](Windows/PVR.md).

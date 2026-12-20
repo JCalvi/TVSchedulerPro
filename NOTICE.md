@@ -4,7 +4,7 @@ TV Scheduler Pro is free software. You may redistribute and modify the project's
 
 TV Scheduler Pro is provided without warranty, including any implied warranty of merchantability or fitness for a particular purpose.
 
-Copyright John Calvi 2010–2027. Earlier TV Scheduler Pro sources include copyright 2009 Blue Bit Solutions. Individual files identify additional authors, dates and licence terms. Preserve these notices when redistributing the software. This notice does not change the terms of third-party code, artwork, datasets or other separately licensed material.
+Copyright (c) 2026 John Calvi — TV Scheduler Pro Windows edition. Earlier TV Scheduler Pro contributions retained in this edition include copyright (c) 2010–2026 John Calvi and copyright (c) 2009 Blue Bit Solutions. Individual files preserve original authors, dates and licence terms. Preserve these notices when redistributing the software. This notice does not change the terms of third-party code, artwork, datasets or other separately licensed material.
 
 ## Corresponding source
 

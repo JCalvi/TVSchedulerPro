@@ -10,7 +10,7 @@ Install the client matching your Kodi major version (21 or 22) from its independ
 
 ## API and capture
 
-The authenticated, loopback-only /api/pvr/v1 routes are implemented in PvrApi.cs and PvrLive.cs. See the [client API reference](https://github.com/JCalvi/pvr.tvschedulerpro/blob/main/API.md). The service continues to enforce the installation key and any configured web credentials; the client does not yet support optional extra credentials. No remote access is enabled.
+The authenticated, loopback-only /api/pvr/v1 routes are implemented in PvrApi.cs and PvrLive.cs. See the [client API reference](https://github.com/JCalvi/pvr.tvschedulerpro/blob/main/API.md). The service continues to enforce the installation key and any configured web credentials; the client does not yet support optional extra credentials. The Kodi API is not exposed remotely; the separate HTTPS web interface uses its own access rules for remote recordings.
 
 A live view uses a temporary TS-Mux consumer on the existing multiplex producer. Only one viewer is supported initially. The live capture is limited to 4 GiB or two hours with a 5 GiB free-disk reserve; it requires the actual FileWriter position sidecar. Live sessions are reclaimed when a competing scheduled recording needs the tuner. Live playback and hardware preemption still require physical testing. Timeshifting is not implemented.
 
