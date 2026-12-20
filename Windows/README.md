@@ -57,13 +57,22 @@ Choose **Classic Light**, **Classic Blue**, **Classic Dark**, **Modern Light**, 
 
 ## External FFmpeg
 
-Install a Windows x64 FFmpeg with AAC and libx264 support on the recorder if you need assisted browser playback. The service looks for `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe`. To select another administrator-controlled installation, run this in elevated PowerShell with the actual executable path.
+Install Windows x64 FFmpeg with AAC and libx264 support on the recorder for assisted browser playback. FFmpeg is separate from TV Scheduler Pro. For shared builds, keep the supplied DLLs with the executable. Release and nightly version strings are supported.
+
+1. On the recorder, open **Settings → General Options → Remote Playback** using localhost.
+2. Select **Browse** to choose `ffmpeg.exe` using the Windows tray app, or paste its full path. The recorder checks the version when the page opens and after browsing. Use **Check version** after typing a path.
+3. Submit the form. A changed path must return a valid `ffmpeg -version` banner within five seconds. A failed check keeps the previous setting. The version check does not test individual encoders.
+4. To restore automatic detection, clear the field and submit. A saved path takes priority over `TVSP_FFMPEG`, followed by `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe` when neither is set.
+
+Use a fixed local drive and a protected installation. The service can run as LocalSystem. The picker and version check are local only, even for HTTPS administrators. The recorder checks custom paths for links, ownership and ordinary-user write permissions, including whether a parent directory can be replaced. If the permissions check fails, install under Program Files or have an administrator secure the installation. The path is specific to this recorder and is excluded from settings ZIP imports and exports.
+
+For existing administrator-managed installations, the environment override remains supported. With the GUI field blank, run this in elevated PowerShell with the actual executable path.
 
 ```powershell
 [Environment]::SetEnvironmentVariable('TVSP_FFMPEG', 'D:\Tools\FFmpeg\bin\ffmpeg.exe', 'Machine')
 ```
 
-The service checks the setting on each new playback request. Use a local folder that ordinary users cannot modify. The service does not search PATH or network shares. To restore the default, remove the machine variable. Without an external executable, the browser uses mpegts.js and may reject broadcast audio. Download remains available.
+The service checks the setting on each new playback request. Use a local folder that ordinary users cannot modify. The service does not search PATH or network shares. To restore the Program Files default, clear the GUI field and remove the machine variable. Without an external executable, the browser uses mpegts.js and may reject broadcast audio. Download remains available.
 
 The installer removes the old private Build 236 files in `win\ffmpeg` during an upgrade. For a manual ZIP upgrade, start with a clean programme directory. CI installs FFmpeg separately for playback tests only.
 

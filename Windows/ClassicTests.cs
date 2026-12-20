@@ -27,9 +27,21 @@ sealed partial class Classic
     public static void Verify()
     {
         VerifyPlaybackFilter();
-        if(!RecordingStream.ValidHelper(@"C:\Program Files\FFmpeg\bin\ffmpeg.exe") ||
-            RecordingStream.ValidHelper(@"\\server\share\ffmpeg.exe") ||
-            RecordingStream.ValidHelper("ffmpeg.exe") || RecordingStream.ValidHelper(@"C:\Tools\other.exe"))
+        if(PlaybackHelper.ParseVersion("ffmpeg version 7.1.6-full_build Copyright\r\nconfiguration",0)!="7.1.6-full_build")
+            throw new Exception("Unexpected FFmpeg version");
+        if(PlaybackHelper.ParseVersion("ffmpeg version N-124406-gb5c7c7d273-20260507 Copyright (c) 2000-2026 the FFmpeg developers",0)!="N-124406-gb5c7c7d273-20260507")
+            throw new Exception("Nightly FFmpeg version was lost");
+        foreach(var (banner,exitCode) in new[]{("ffprobe version 7.1",0),("ffmpeg version",0),("ffmpeg version 7.1",1)})
+        {
+            try { PlaybackHelper.ParseVersion(banner,exitCode);throw new Exception("Invalid FFmpeg response accepted"); }
+            catch(InvalidDataException) {}
+        }
+        if(!PlaybackHelper.ValidPath(@"C:\Program Files\FFmpeg\bin\ffmpeg.exe") ||
+            !PlaybackHelper.ValidPath(@"C:\Command\filters\Encoders\ffmpeg\ffmpeg.exe") ||
+            PlaybackHelper.ValidPath(@"C:\tools\..\ffmpeg.exe") ||
+            PlaybackHelper.ValidPath(@"C:\tools:stream\ffmpeg.exe") ||
+            PlaybackHelper.ValidPath(@"\\server\share\ffmpeg.exe") ||
+            PlaybackHelper.ValidPath("ffmpeg.exe") || PlaybackHelper.ValidPath(@"C:\Tools\other.exe"))
             throw new Exception("Unsafe helper resolution");
         var temp=Directory.CreateTempSubdirectory();
         try
@@ -67,6 +79,13 @@ sealed partial class Classic
                     throw new Exception("Unexpected security fields in "+name);
             }
             var general=ui.GeneralPage();
+            Check(general,"Remote Playback","ffmpegPath","browseFFmpeg","checkFFmpeg","ffmpegStatus");
+            ui.remoteWeb=true;
+            if(ui.GeneralPage().Contains("ffmpegPath") ||
+                Listener.AllowsWeb(WebLevel.Full,"/ffmpeg-version","POST") ||
+                Listener.AllowsWeb(WebLevel.Full,"/ffmpeg-file","POST"))
+                throw new Exception("Playback helper configuration must stay local");
+            ui.remoteWeb=false;
             foreach(var section in General)
             {
                 Check(general,section.title);

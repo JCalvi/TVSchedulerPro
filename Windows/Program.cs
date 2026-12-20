@@ -168,6 +168,14 @@ foreach(var route in new[]{"/","/settings.html","/config.html","/custom-channel.
         await (await ui.Render(ctx)).ExecuteAsync(ctx);
     });
 app.MapPost("/capture-folder",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.Folder)).ExecuteAsync(ctx);});
+app.MapPost("/ffmpeg-file",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.FFmpeg)).ExecuteAsync(ctx);});
+app.MapPost("/ffmpeg-version",async (HttpContext ctx)=>{
+    if(ctx.Request.ContentLength is null or >32768 || !ctx.Request.HasFormContentType)
+    { ctx.Response.StatusCode=400;return; }
+    var form=await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+    var result=await PlaybackHelper.Check(form["path"].ToString().Trim(),ctx.RequestAborted);
+    await Results.Text(result.Message,statusCode:result.Valid?200:400).ExecuteAsync(ctx);
+});
 app.MapPost("/xmltv-file",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.XmlFile)).ExecuteAsync(ctx);});
 app.MapPost("/xmltv-folder",async (HttpContext ctx)=>{await (await Classic.PickPath(ctx,Picker.XmlFolder)).ExecuteAsync(ctx);});
 app.MapGet("/state",()=>{var s=store.Current;return new StateResponse(s.Channels,s.Tuners,s.Mapping,s.Rules,s.Jobs,s.Folder);});

@@ -101,8 +101,53 @@ sealed partial class Classic
                 html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
+        if(!remoteWeb)html.Append(PlaybackOptions(s.FFmpegPath));
         return Template("serverproperties",("properties",html));
     }
+    static string PlaybackOptions(string? path)=>$$"""
+        <tr><td colspan="3"><span class="areaTitle">Remote Playback</span></td></tr>
+        <tr><td align="left"><label for="ffmpegPath">FFmpeg executable</label></td>
+        <td colspan="2">
+          <div class="flex">
+            <input type="text" id="ffmpegPath" name="ffmpegPath" size="50" style="max-width:100%;box-sizing:border-box"
+                autocomplete="off" value="{{H(path??"")}}" placeholder="{{H(PlaybackHelper.DefaultPath)}}">
+            <button type="button" id="browseFFmpeg">Browse</button>
+            <button type="button" id="checkFFmpeg">Check version</button>
+          </div>
+          <small>Leave blank for automatic detection. Submit this form to save the location.</small>
+          <div role="status" id="ffmpegStatus"></div>
+          <script>
+          (()=>{
+            const path=document.getElementById('ffmpegPath'), status=document.getElementById('ffmpegStatus')
+            const browse=document.getElementById('browseFFmpeg'), check=document.getElementById('checkFFmpeg')
+            path.oninput=()=>{status.textContent='Location changed. Check the version before saving.'}
+            async function validate(pick){
+              browse.disabled=check.disabled=path.readOnly=true
+              try{
+                if(pick){
+                  status.textContent='Opening Windows file picker…'
+                  const r=await fetch('/ffmpeg-file',{method:'POST'})
+                  const result=await r.json()
+                  if(!r.ok || !result.available)throw Error()
+                  if(!result.path){status.textContent='Selection cancelled.';return}
+                  path.value=result.path
+                }
+                status.textContent='Checking FFmpeg…'
+                const response=await fetch('/ffmpeg-version',{method:'POST',body:new URLSearchParams({path:path.value})})
+                if(!response.headers.get('content-type')?.startsWith('text/plain'))throw Error()
+                status.textContent=(response.ok?'Detected ':'')+await response.text()
+              }catch{
+                status.textContent=pick?'Start the TV Scheduler Pro tray app or enter a local path.':'Version check unavailable.'
+              }finally{browse.disabled=check.disabled=path.readOnly=false}
+            }
+            browse.onclick=()=>validate(true)
+            check.onclick=()=>validate(false)
+            validate(false)
+          })()
+          </script>
+        </td></tr>
+        """;
+
     static string Challenge(string form)
     {
         int a=RandomNumberGenerator.GetInt32(2,40),b=RandomNumberGenerator.GetInt32(2,40);
@@ -120,7 +165,7 @@ sealed partial class Classic
         if(parts.Length!=4||parts[0]!="form"||parts[1]!=form||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-long.Parse(parts[2]) is <0 or >900||parts[3]!=Q("answer").Trim())
             throw new InvalidDataException("Incorrect or expired security check. Reload the form.");
     }
-    void SaveGeneral()=>store.Update(s=>{
+    void SaveGeneral(string? helper=null)=>store.Update(s=>{
         var settings=new List<(string,string)>();
         foreach(var item in General.SelectMany(g=>g.rows))
         {
@@ -145,6 +190,7 @@ sealed partial class Classic
         if(s.Get("schedule.padding.version")!="2" && next.Int("schedule.buffer.end.epg")==0 &&
            next.Int("schedule.buffer.end")==s.Int("schedule.buffer.end",10) && s.Int("schedule.buffer.end.epg",10)!=next.Int("schedule.buffer.end"))
             next=next.SetOptions(("schedule.padding.version","1"),("schedule.buffer.end.epg",s.Int("schedule.buffer.end.epg",10).ToString()));
+        if(helper!=null)next=next with {FFmpegPath=helper};
         if(next.On("security.authentication")&&(next.Get("security.username")==""||next.Get("security.password")==""))
             throw new InvalidDataException("Enter a username and password before enabling authentication.");
         return next;

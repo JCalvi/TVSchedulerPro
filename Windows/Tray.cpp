@@ -306,12 +306,14 @@ DWORD WINAPI selectPath(void* data) {
     {
         Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
         if(SUCCEEDED(CoCreateInstance(__uuidof(FileOpenDialog),nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(dialog.GetAddressOf())))){
-            const bool xmlFile=request.kind==1;
-            dialog->SetTitle(xmlFile?L"Choose XMLTV file":request.kind==2?L"Choose XMLTV folder":L"TV Scheduler Pro Windows - Choose recording folder");
+            const bool xmlFile=request.kind==1, ffmpeg=request.kind==3;
+            dialog->SetTitle(ffmpeg?L"Choose FFmpeg executable":xmlFile?L"Choose XMLTV file":request.kind==2?L"Choose XMLTV folder":L"TV Scheduler Pro Windows - Choose recording folder");
             const COMDLG_FILTERSPEC filters[]={{L"XMLTV files",L"*.xml;*.xmltv"},{L"All files",L"*.*"}};
-            if(xmlFile)dialog->SetFileTypes(2,filters);
+            const COMDLG_FILTERSPEC executables[]={{L"FFmpeg executable",L"ffmpeg.exe"}};
+            if(ffmpeg)dialog->SetFileTypes(1,executables);
+            else if(xmlFile)dialog->SetFileTypes(2,filters);
             Microsoft::WRL::ComPtr<IShellItem> item;
-            if(SUCCEEDED(dialog->SetOptions((xmlFile?FOS_FILEMUSTEXIST:FOS_PICKFOLDERS)|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_DONTADDTORECENT)) &&
+            if(SUCCEEDED(dialog->SetOptions(((xmlFile||ffmpeg)?FOS_FILEMUSTEXIST:FOS_PICKFOLDERS)|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|FOS_DONTADDTORECENT)) &&
                SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResult(&item)))
                 item->GetDisplayName(SIGDN_FILESYSPATH,&request.result);
         }

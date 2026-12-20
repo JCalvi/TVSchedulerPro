@@ -48,6 +48,8 @@ partial record State
     public bool DeleteHistory {get;init;}
     public List<Rule> Rules {get; init;} = [];
     public List<string> Tuners {get; init;} = [];
+    // Machine-specific executable. Never populated by imported system options.
+    public string? FFmpegPath {get;init;}
     public string Folder {get; init;} = Path.Combine(Store.Root,"Recordings");
 
     public State Add(Show show, int before, int after)

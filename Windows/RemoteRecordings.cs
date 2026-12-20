@@ -31,11 +31,11 @@ sealed partial class Classic
 
     // The player is a separate authenticated page. Its source remains the
     // revision-bound HTTPS endpoint, not a path or a client-supplied URL.
-    static string RemotePlayer(PvrCatalogue.Entry entry,string filename,string extension,bool original,bool compatible)
+    string RemotePlayer(PvrCatalogue.Entry entry,string filename,string extension,bool original,bool compatible)
     {
         var link=RemoteRoute+"?id="+RecordingId(entry)+"&action=";
         var transport=extension.ToLowerInvariant() is ".ts" or ".tp" or ".m2ts";
-        bool assisted=transport && !original && RecordingStream.FindHelper()!=null;
+        bool assisted=transport && !original && PlaybackHelper.Find(S.FFmpegPath)!=null;
         bool browserTs=transport && !assisted;
         return Screen("Play recording",$"""
             <div class="bar pageHeading"><h1>Play recording</h1></div>
@@ -99,7 +99,7 @@ sealed partial class Classic
                     ".avi"=>"video/x-msvideo",".mpg" or ".mpeg"=>"video/mpeg",_=>"application/octet-stream"
                 };
                 if(Action=="stream" && mime!="video/mp2t")return Results.NotFound();
-                var helper=Action=="stream"?RecordingStream.FindHelper():null;
+                var helper=Action=="stream"?PlaybackHelper.Find(S.FFmpegPath):null;
                 if(Action=="stream" && helper==null)return Results.StatusCode(503);
                 ctx.Response.Headers["X-Content-Type-Options"]="nosniff";
                 var stream=file.Open(FileMode.Open,FileAccess.Read,FileShare.Read);

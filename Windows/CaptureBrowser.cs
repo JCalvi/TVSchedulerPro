@@ -1,7 +1,7 @@
 using System.IO.Pipes;
 using System.Security.Principal;
 
-enum Picker { Folder, XmlFile, XmlFolder }
+enum Picker { Folder, XmlFile, XmlFolder, FFmpeg }
 
 sealed partial class Classic
 {

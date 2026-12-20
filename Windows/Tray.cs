@@ -179,7 +179,7 @@ static class Tray
                 await server.WaitForConnectionAsync(stop);
                 // CI substitutes only the dialog selection on the disposable runner.
                 var fixture=Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"
-                    ?Environment.GetEnvironmentVariable(kind==Picker.XmlFile?"TVSP_TEST_XML":"TVSP_TEST_FOLDER"):null;
+                    ?Environment.GetEnvironmentVariable(kind==Picker.FFmpeg?"TVSP_TEST_FFMPEG":kind==Picker.XmlFile?"TVSP_TEST_XML":"TVSP_TEST_FOLDER"):null;
                 var selection=fixture==null?ChoosePath(kind):Marshal.StringToCoTaskMemUni(fixture);
                 string folder;
                 try {folder=Marshal.PtrToStringUni(selection)??"-";}

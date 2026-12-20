@@ -4,20 +4,6 @@ using System.Diagnostics;
 // path nor a URL ever reaches the helper. Only its standard pipes carry media.
 sealed class RecordingStream(FileStream recording,bool compatible,string helper) : IResult
 {
-    // The service can run as LocalSystem. Never search PATH, the working
-    // directory, a recording folder or any value supplied by the web client.
-    internal static string? FindHelper()
-    {
-        var configured = Environment.GetEnvironmentVariable("TVSP_FFMPEG",EnvironmentVariableTarget.Machine)
-            ?? Environment.GetEnvironmentVariable("TVSP_FFMPEG");
-        var path = configured ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "FFmpeg","bin","ffmpeg.exe");
-        return ValidHelper(path) && File.Exists(path) ? path : null;
-    }
-
-    internal static bool ValidHelper(string path) =>
-        path.Length>3 && char.IsAsciiLetter(path[0]) && path[1]==':' && path[2]=='\\' &&
-        Path.GetFileName(path).Equals("ffmpeg.exe",StringComparison.OrdinalIgnoreCase);
     static readonly SemaphoreSlim Slots = new(4,4);
     // Keep the seek-back window larger than the default 5 MB TS probe so an
     // early PMT survives short reads while FFmpeg scans the service list.
