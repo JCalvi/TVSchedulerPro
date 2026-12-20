@@ -64,7 +64,12 @@ Install Windows x64 FFmpeg with AAC and libx264 support on the recorder for assi
 3. Submit the form. A changed path must return a valid `ffmpeg -version` banner within five seconds. A failed check keeps the previous setting. The version check does not test individual encoders.
 4. To restore automatic detection, clear the field and submit. A saved path takes priority over `TVSP_FFMPEG`, followed by `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe` when neither is set.
 
-Use a fixed local drive and a protected installation. The service can run as LocalSystem. The picker and version check are local only, even for HTTPS administrators. The recorder checks custom paths for links, ownership and ordinary-user write permissions, including whether a parent directory can be replaced. If the permissions check fails, install under Program Files or have an administrator secure the installation. The path is specific to this recorder and is excluded from settings ZIP imports and exports.
+Use a fixed local drive. The picker and version check are local only, even for HTTPS administrators. This machine-specific path is excluded from settings ZIP imports and exports.
+
+- **OneDrive or your Windows profile** — Browse to the actual executable, or enter a local junction such as `C:\Command` that points into the profile, followed by the rest of the executable path. In OneDrive, select **Always keep on this device** for the FFmpeg folder including its DLLs. Start the TV Scheduler Pro tray app normally in the account that owns the profile. The tray runs both the version check and playback as that user. Do not run the tray as administrator. Locking the screen is fine. Signing out or closing the tray makes this helper unavailable and new playback requests fall back to the browser player. The local updater can replace the files between playback sessions.
+- **Unattended recorder** — Use an administrator-protected installation under Program Files for playback without a logged-in user. Outside profiles the service retains its ownership and write-permission checks for custom locations.
+
+The recorder verifies recording permissions and the file revision before sending media through private Windows pipes. The tray receives the selected FFmpeg path, a fixed operation and media bytes. The service never launches the profile copy as LocalSystem.
 
 For existing administrator-managed installations, the environment override remains supported. With the GUI field blank, run this in elevated PowerShell with the actual executable path.
 

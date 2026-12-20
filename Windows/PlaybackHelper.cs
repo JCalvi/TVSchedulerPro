@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Win32;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -41,36 +42,70 @@ static class PlaybackHelper
         throw new InvalidDataException("Choose an administrator-owned installation protected from ordinary user changes. Check permissions on "+item.FullName);
     }
 
-    static string Resolve(string? selected)
+    internal sealed record Target(string File,SecurityIdentifier? Profile=null);
+
+    internal static bool InProfile(string path,string home) =>
+        ValidPath(path) && !string.IsNullOrEmpty(home) && home.Length>3 &&
+        path.StartsWith(home.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
+
+    // Resolve the profile from Windows' machine-owned registry, never a web
+    // parameter. Only the user's own non-elevated tray may launch this file.
+    static Target? UserTarget(string path)
+    {
+        using var profiles=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
+        if(profiles==null)return null;
+        foreach(var id in profiles.GetSubKeyNames())
+        {
+            if(!id.StartsWith("S-1-5-21-",StringComparison.Ordinal) || id.Contains('.'))continue;
+            using var key=profiles.OpenSubKey(id);
+            if(key?.GetValue("ProfileImagePath") is string home && InProfile(path,home))
+                return new Target(path,new SecurityIdentifier(id));
+        }
+        return null;
+    }
+
+    internal static Target Resolve(string? selected)
     {
         string? configured=EnvironmentPath;
         string path=string.IsNullOrEmpty(selected)?(configured??StandardPath):selected;
         if(!ValidPath(path) || new DriveInfo(path[..3]).DriveType!=DriveType.Fixed)
             throw new InvalidDataException(@"Enter a full local path to ffmpeg.exe on a fixed drive.");
+        if(UserTarget(path) is Target user)return user;
         var file=new FileInfo(path);
         // The pre-existing service environment is configured by the administrator.
-        if(path!=configured)
+        var dirs=new Stack<DirectoryInfo>();
+        for(var dir=file.Directory;dir!=null;dir=dir.Parent)dirs.Push(dir);
+        while(dirs.TryPop(out var dir))
         {
-            var dirs=new Stack<DirectoryInfo>();
-            for(var dir=file.Directory;dir!=null;dir=dir.Parent)dirs.Push(dir);
-            while(dirs.TryPop(out var dir))
+            if(!dir.Exists)throw new InvalidDataException("FFmpeg folder not found. Browse to ffmpeg.exe.");
+            if(dir.LinkTarget!=null)
             {
-                if(!dir.Exists)throw new InvalidDataException("FFmpeg folder not found. Browse to ffmpeg.exe.");
-                RequireProtected(dir,dirs.Count!=0);
+                var target=dir.ResolveLinkTarget(false);
+                if(target!=null)
+                {
+                    string real=Path.GetFullPath(Path.Combine(target.FullName,Path.GetRelativePath(dir.FullName,path)));
+                    if(ValidPath(real) && new DriveInfo(real[..3]).DriveType==DriveType.Fixed && UserTarget(real) is Target alias)
+                        return alias;
+                }
+                throw new InvalidDataException("Select the local FFmpeg executable directly.");
             }
-            if(!file.Exists)throw new InvalidDataException("FFmpeg not found. Browse to ffmpeg.exe.");
-            RequireProtected(file,false);
+            if(path!=configured)RequireProtected(dir,dirs.Count!=0);
         }
-        else if(!file.Exists)throw new InvalidDataException("FFmpeg not found. Browse to ffmpeg.exe.");
-        return file.FullName;
+        if(!file.Exists)throw new InvalidDataException("FFmpeg not found. Browse to ffmpeg.exe.");
+        if(path!=configured)RequireProtected(file,false);
+        return new Target(file.FullName);
     }
 
     static bool Unavailable(Exception e)=>e is IOException or UnauthorizedAccessException or InvalidDataException
         or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception
         or NotSupportedException or System.Security.SecurityException;
-    internal static string? Find(string? selected)
+    internal static Target? Find(string? selected)
     {
-        try { return Resolve(selected); }
+        try
+        {
+            var target=Resolve(selected);
+            return target.Profile==null || UserPlayback.Available(target.Profile)?target:null;
+        }
         catch(Exception e) when(Unavailable(e)) { return null; }
     }
 
@@ -79,7 +114,9 @@ static class PlaybackHelper
         if(!await Probes.WaitAsync(TimeSpan.FromSeconds(1),stop))return (false,"A version check is in progress. Try again shortly.");
         try
         {
-            var version=await Probe(Resolve(path),stop);
+            var target=Resolve(path);
+            if(target.Profile!=null)return (true,"FFmpeg "+await UserPlayback.Version(target,stop)+" (Windows tray)");
+            var version=await Probe(target.File,stop);
             return (true,"FFmpeg "+version);
         }
         catch(InvalidDataException e){return (false,e.Message);}

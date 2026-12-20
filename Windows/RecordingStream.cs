@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 // Keep the validated handle open until playback ends. Neither a client-provided
 // path nor a URL ever reaches the helper. Only its standard pipes carry media.
-sealed class RecordingStream(FileStream recording,bool compatible,string helper) : IResult
+sealed class RecordingStream(FileStream recording,bool compatible,PlaybackHelper.Target helper) : IResult
 {
     static readonly SemaphoreSlim Slots = new(4,4);
     // Keep the seek-back window larger than the default 5 MB TS probe so an
@@ -29,42 +29,20 @@ sealed class RecordingStream(FileStream recording,bool compatible,string helper)
         }
         try
         {
-            using var process = new Process { StartInfo = new ProcessStartInfo(helper,compatible ? Arguments.Replace("-c:v copy",Progressive) : Arguments) {
-                UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true,
-                RedirectStandardOutput=true, RedirectStandardError=true,
-                WorkingDirectory=Path.GetDirectoryName(helper)!
-            }};
-            process.StartInfo.Environment.Remove("FFREPORT");
-            if (!process.Start()) throw new IOException("Playback helper did not start.");
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted,
                 context.RequestServices.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
             stop.CancelAfter(TimeSpan.FromSeconds(25));
-            // Killing the helper also releases blocked Windows pipe reads/writes.
-            using var registration = stop.Token.Register(() => {
-                try { if (!process.HasExited) process.Kill(); }
-                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            });
-            var feed = FeedAsync(input,process.StandardInput.BaseStream,stop.Token);
-            var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
-            try
+            if(helper.Profile!=null)
             {
-                var output = process.StandardOutput.BaseStream;
-                byte[] buffer = new byte[65536];
-                int count = await output.ReadAsync(buffer,stop.Token);
-                if (count == 0) throw new IOException("Empty playback stream.");
-                stop.CancelAfter(Timeout.InfiniteTimeSpan);
-                await response.Body.WriteAsync(buffer.AsMemory(0,count),stop.Token);
-                await output.CopyToAsync(response.Body,65536,stop.Token);
-                await process.WaitForExitAsync(stop.Token);
-                if (process.ExitCode != 0) throw new IOException("Playback helper failed.");
+                await using var link=await UserPlayback.Connect(helper,compatible?(byte)2:(byte)1,stop.Token);
+                var send=FeedAsync(input,link.Input,stop.Token);
+                try { await Deliver(link.Output,response.Body,stop); }
+                finally { stop.Cancel();await send; }
             }
-            finally
-            {
-                stop.Cancel();
-                await Task.WhenAll(feed,errors);
-            }
+            else await ConvertStream(helper.File,compatible,input,response.Body,stop);
         }
-        catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception
+            or TimeoutException or UnauthorizedAccessException or InvalidDataException)
         {
             if (response.HasStarted) context.Abort();
             else response.StatusCode = StatusCodes.Status502BadGateway;
@@ -72,11 +50,54 @@ sealed class RecordingStream(FileStream recording,bool compatible,string helper)
         finally { Slots.Release(); }
     }
 
-    static async Task FeedAsync(Stream input,Stream pipe,CancellationToken token)
+    static async Task Deliver(Stream source,Stream destination,CancellationTokenSource stop)
+    {
+        byte[] buffer = new byte[65536];
+        int count = await source.ReadAsync(buffer,stop.Token);
+        if (count == 0) throw new IOException("Empty playback stream.");
+        stop.CancelAfter(Timeout.InfiniteTimeSpan);
+        await destination.WriteAsync(buffer.AsMemory(0,count),stop.Token);
+        await source.CopyToAsync(destination,65536,stop.Token);
+    }
+
+    internal static async Task ConvertStream(string helper,bool compatible,Stream input,Stream destination,CancellationTokenSource stop,bool repaired=false)
+    {
+        using var process = new Process { StartInfo = new ProcessStartInfo(helper,compatible ? Arguments.Replace("-c:v copy",Progressive) : Arguments) {
+            UseShellExecute=false, CreateNoWindow=true, RedirectStandardInput=true,
+            RedirectStandardOutput=true, RedirectStandardError=true,
+            WorkingDirectory=Path.GetDirectoryName(helper)!
+        }};
+        process.StartInfo.Environment.Remove("FFREPORT");
+        if (!process.Start()) throw new IOException("Playback helper did not start.");
+        // Killing the helper also releases blocked Windows pipe reads/writes.
+        using var registration = stop.Token.Register(() => {
+            try { if (!process.HasExited) process.Kill(); }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        });
+        var feed = FeedAsync(input,process.StandardInput.BaseStream,stop.Token,repaired);
+        var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+        try
+        {
+            await Deliver(process.StandardOutput.BaseStream,destination,stop);
+            await process.WaitForExitAsync(stop.Token);
+            if (process.ExitCode != 0) throw new IOException("Playback helper failed.");
+        }
+        finally
+        {
+            stop.Cancel();
+            await Task.WhenAll(feed,errors);
+        }
+    }
+
+    static async Task FeedAsync(Stream input,Stream pipe,CancellationToken token,bool repaired=false)
     {
         try
         {
-            using (pipe) await TransportPlayback.CopyAsync(input,pipe,token);
+            using (pipe)
+            {
+                if(repaired)await input.CopyToAsync(pipe,65536,token);
+                else await TransportPlayback.CopyAsync(input,pipe,token);
+            }
         }
         catch (IOException) { /* FFmpeg exited or rejected the input. */ }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

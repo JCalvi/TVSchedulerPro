@@ -24,9 +24,72 @@ sealed partial class Classic
         if(!Filter(clean).SequenceEqual(clean)) throw new Exception("Aligned transport payload modified");
     }
 
+#if NATIVE_PREVIEW
+    // On the disposable runner exercise both private channels without
+    // launching a user-controlled executable from the elevated test process.
+    static async Task VerifyTrayTransport()
+    {
+        using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
+        var user=identity.User!;
+        string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "OneDrive","HTPC","Command","filters","Encoders","ffmpeg","ffmpeg.exe");
+        var target=PlaybackHelper.Resolve(file);
+        if(target.Profile!=user || PlaybackHelper.Find(file)!=null)
+            throw new Exception("Profile helper must require its own tray");
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var token=timeout.Token;
+        async Task Respond(byte mode)
+        {
+            using var notice=Tray.Server(UserPlayback.Channel(user),false,true);
+            await notice.WaitForConnectionAsync(token);
+            byte[] id=new byte[16];
+            await notice.ReadExactlyAsync(id,token);
+            var prefix="TVSP-"+new Guid(id).ToString("N");
+            using var input=new System.IO.Pipes.NamedPipeClientStream(".",prefix+"-in",System.IO.Pipes.PipeDirection.In,System.IO.Pipes.PipeOptions.Asynchronous);
+            using var output=new System.IO.Pipes.NamedPipeClientStream(".",prefix+"-out",System.IO.Pipes.PipeDirection.Out,System.IO.Pipes.PipeOptions.Asynchronous);
+            await Task.WhenAll(input.ConnectAsync(token),output.ConnectAsync(token));
+            var header=new byte[5];
+            await input.ReadExactlyAsync(header,token);
+            var bytes=new byte[Encoding.UTF8.GetByteCount(file)];
+            await input.ReadExactlyAsync(bytes,token);
+            if(header[0]!=mode || BitConverter.ToInt32(header,1)!=bytes.Length || Encoding.UTF8.GetString(bytes)!=file)
+                throw new Exception("Unexpected FFmpeg request");
+            if(mode==0)await output.WriteAsync(Encoding.UTF8.GetBytes("ffmpeg version N-12345"),token);
+            else await input.CopyToAsync(output,65536,token);
+        }
+        var response=Respond(0);
+        if(!UserPlayback.Available(user))throw new Exception("Tray unavailable");
+        var version=await UserPlayback.Version(target,token);
+        await response;
+        if(version!="N-12345")throw new Exception("Tray version response lost");
+        var packets=new byte[188*2048];
+        new Random(123).NextBytes(packets);
+        foreach(byte mode in new byte[]{1,2})
+        {
+            response=Respond(mode);
+            await using var link=await UserPlayback.Connect(target,mode,token);
+            using var received=new MemoryStream();
+            var read=link.Output.CopyToAsync(received,65536,token);
+            await link.Input.WriteAsync(packets,token);
+            await link.Input.DisposeAsync();
+            await Task.WhenAll(response,read);
+            if(!received.ToArray().SequenceEqual(packets))throw new Exception("Tray stream mismatch");
+        }
+    }
+#endif
+
     public static void Verify()
     {
         VerifyPlaybackFilter();
+        const string profile=@"C:\Users\Calvi";
+        if(!PlaybackHelper.InProfile(@"C:\Users\Calvi\OneDrive\HTPC\Command\filters\Encoders\ffmpeg\ffmpeg.exe",profile) ||
+           PlaybackHelper.InProfile(@"C:\Users\CalviOther\ffmpeg.exe",profile) ||
+           PlaybackHelper.InProfile(@"C:\Users\Calvi\..\Elsewhere\ffmpeg.exe",profile) ||
+           PlaybackHelper.InProfile(@"\\host\share\ffmpeg.exe",profile))
+            throw new Exception("Profile FFmpeg boundary");
+#if NATIVE_PREVIEW
+        if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true")VerifyTrayTransport().GetAwaiter().GetResult();
+#endif
         if(PlaybackHelper.ParseVersion("ffmpeg version 7.1.6-full_build Copyright\r\nconfiguration",0)!="7.1.6-full_build")
             throw new Exception("Unexpected FFmpeg version");
         if(PlaybackHelper.ParseVersion("ffmpeg version N-124406-gb5c7c7d273-20260507 Copyright (c) 2000-2026 the FFmpeg developers",0)!="N-124406-gb5c7c7d273-20260507")

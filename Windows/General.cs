@@ -114,7 +114,7 @@ sealed partial class Classic
             <button type="button" id="browseFFmpeg">Browse</button>
             <button type="button" id="checkFFmpeg">Check version</button>
           </div>
-          <small>Leave blank for automatic detection. Submit this form to save the location.</small>
+          <small>Leave blank for automatic detection. For OneDrive or a user folder, keep the TVSP tray app running in that account. Submit to save.</small>
           <div role="status" id="ffmpegStatus"></div>
           <script>
           (()=>{

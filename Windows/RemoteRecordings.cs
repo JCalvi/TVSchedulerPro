@@ -49,7 +49,7 @@ sealed partial class Classic
                     {Tool(link+"download","down01","Download recording")}
                     <a class="tool" href="{RemoteRoute}">Back to Recordings</a>
                 </div>
-                {(browserTs && !original?"<p class='muted'>Using browser playback. External FFmpeg is unavailable on the recorder.</p>":"")}
+                {(browserTs && !original?"<p class='muted'>Using browser playback. External FFmpeg is unavailable on the recorder. For a user installation, start the TVSP tray app.</p>":"")}
                 {(transport?"<p class='muted'>Playback requires a browser-compatible video codec. Seeking is limited to buffered video.</p>":"")}
             </section>
             """,(browserTs?"<script defer src='/javascript/vendor/mpegts.js'></script>":"")+

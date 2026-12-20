@@ -14,7 +14,7 @@ static class Tray
     [DllImport("NativeServices")] static extern IntPtr ChoosePath(Picker kind);
 
     // Only the playback pipe accepts requests from the recording service.
-    static NamedPipeServerStream Server(string name,bool status,bool playback=false)
+    internal static NamedPipeServerStream Server(string name,bool status,bool playback=false)
     {
         using var identity=WindowsIdentity.GetCurrent();
         var acl=new PipeSecurity();
@@ -91,6 +91,7 @@ static class Tray
 
     static async Task Monitor(CancellationToken stop)
     {
+        _=UserPlayback.Listen(stop);
         int port=8420;
         var folders=CancellationTokenSource.CreateLinkedTokenSource(stop);
         StartPickers(port,folders.Token);
