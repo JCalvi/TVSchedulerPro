@@ -122,7 +122,7 @@ sealed partial class Classic
                 bool on=Q("lan")=="1";
                 if(Q("networkForm")!="1")return Results.BadRequest();
                 if(on && selected.Length==0)throw new InvalidDataException("Select at least one recorder address.");
-                var rules=Q("webRules").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+                var rules=Q("webRules").Replace("\r\n","\n").Replace('\r','\n').Split('\n',StringSplitOptions.TrimEntries);
                 var next=on?new Listener(local,selected[0],N("httpsPort"),Q("certificate").Trim(),selected.Length>1?selected[1..]:null,WebRules:rules):new Listener(local);
                 next.Save(active,Q("revision"));
                 return Go(Sys+"?action=network&saved=1");
@@ -188,7 +188,7 @@ sealed partial class Classic
                     <small>Automatic setup covers {H(Listener.ComputerName)} and all selected addresses. Trust it once per client and again if the certificate changes.</small></div>
                   {download}
                   <div class="pad netRow"><label for="webRules">Web access</label>
-                    <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
+                    <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR # Local network&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
                     <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
                       <small><strong>Schedules / Recordings / Settings</strong><br>W = write · R = read · L = list · - = blocked</small>
                       <button type="button" id="webRulesHelp" aria-label="Web access help" aria-haspopup="dialog" style="border:0;background:transparent;padding:4px;flex:none" onclick="document.getElementById('webRulesGuide').showModal()"><img src="/images/help.png" alt="" width="24" height="24"></button>
@@ -205,6 +205,7 @@ sealed partial class Classic
             <dialog id="webRulesGuide" aria-labelledby="webRulesTitle" style="max-width:min(32rem,85vw);border:1px solid #8996a8;border-radius:12px;padding:1.25rem;background:Canvas;color:CanvasText">
               <h2 id="webRulesTitle">Web access</h2>
               <p>Enter one IPv4 address, CIDR subnet or wildcard range per line. The most specific match wins. Unmatched devices are blocked.</p>
+              <p>Use <code>#</code> for notes, either on their own line or after a rule, e.g. <code>100.102.111.104 = WWW # Work Laptop</code>. Notes and blank lines are ignored when checking access.</p>
               <p><strong>Schedules / Recordings / Settings</strong></p>
               <p>W includes read and write. R allows viewing, including playing and downloading recordings. L lists recordings only. A hyphen blocks a section.</p>
               <p><code>192.168.0.0/16 = RRR</code> — Read only<br>

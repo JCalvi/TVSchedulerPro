@@ -12,7 +12,10 @@ sealed partial record Listener(int LocalPort=8420,string Address="",int Port=844
         var groups=new Dictionary<System.Net.IPNetwork,WebLevel>();
         foreach(var line in rules??[])
         {
-            var pair=(line??"").Split('=',StringSplitOptions.TrimEntries);
+            // Keep notes in WebRules for editing, but never interpret them as permissions.
+            var rule=(line??"").Split('#',2)[0];
+            if(string.IsNullOrWhiteSpace(rule))continue;
+            var pair=rule.Split('=',StringSplitOptions.TrimEntries);
             if(pair.Length!=2)throw new InvalidDataException("Use one web access rule per line, for example 192.168.1.* = full.");
             var address=pair[0];
             if(address.EndsWith(".*",StringComparison.Ordinal))

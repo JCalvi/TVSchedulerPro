@@ -70,7 +70,7 @@ The installer creates the automatic **TVSPWindows** service. The tray is optiona
 
 ## Upgrading and restoring settings
 
-Stop the old TV Scheduler Pro service before installation to free port 8420. For [optional LAN access](Windows/V299.md#optional-lan-access), open **Settings → Network Access**. Use the single [Web access](Windows/V299.md#web-access-groups) list to grant access by IP or subnet, for example `192.168.0.0/16 = RRR` and `192.168.1.0/24 = WWW`. Use three letters for **Schedules / Recordings / Settings**. `RRR` allows viewing and playback, `WWR` adds schedule and recording management, and `WWW` grants full administration. The most specific rule wins. Unmatched clients are blocked.
+Stop the old TV Scheduler Pro service before installation to free port 8420. For [optional LAN access](Windows/V299.md#optional-lan-access), open **Settings → Network Access**. Use the single [Web access](Windows/V299.md#web-access-groups) list to grant access by IP or subnet, for example `192.168.0.0/16 = RRR` and `192.168.1.0/24 = WWW`. Use three letters for **Schedules / Recordings / Settings**. `RRR` allows viewing and playback, `WWR` adds schedule and recording management, and `WWW` grants full administration. The most specific rule wins. Unmatched clients are blocked. Add notes using `#`, for example `100.102.111.104 = WWW # Work Laptop`.
 
 Back up your application folder, ProgramData and recordings before upgrading. Install outside recording hours. The installer supports upgrades of an existing Windows edition; settings and recordings are retained.
 

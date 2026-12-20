@@ -132,6 +132,17 @@ static class Tests
             !Connect(webPolicy,"10.0.0.2",webPolicy.Address,true) &&
             !Connect(new Listener(Address:webPolicy.Address),"192.168.1.9",webPolicy.Address,true),
             "Web access alone controls HTTPS admission including explicit blocks and empty rules");
+        string[] notedRules=["# LAN devices = notes only","192.168.* = read # Local network","","192.168.1.* = full # Admin",
+            "192.168.1.8 = off # Blocked", " # 10.0.0.2 = WWW","100.102.111.104 = WWW # Work Laptop # VPN"];
+        var noted=Listener.FromJson(Contracts.Text(new Listener(Address:lanPolicy.Address,WebRules:notedRules)));
+        Check(noted.WebRules!.SequenceEqual(notedRules) &&
+            noted.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.9"))==WebLevel.Full &&
+            noted.WebAccessFor(System.Net.IPAddress.Parse("192.168.1.8"))==WebLevel.Off &&
+            noted.WebAccessFor(System.Net.IPAddress.Parse("192.168.3.1"))==WebLevel.Read &&
+            noted.WebAccessFor(System.Net.IPAddress.Parse("100.102.111.104"))==WebLevel.Full &&
+            noted.WebAccessFor(System.Net.IPAddress.Parse("10.0.0.2"))==WebLevel.Off &&
+            !Connect(new Listener(Address:lanPolicy.Address,WebRules:["# 192.168.* = WWW","  "]),"192.168.1.9",lanPolicy.Address,true),
+            "Web rule notes round-trip, preserve precedence and never grant access");
         var unified=Listener.FromJson("""
             {"Address":"192.168.1.10","Clients":["192.168.1.0/24","10.0.0.0/8"],
              "WebRules":["192.168.* = WWW","192.168.1.5 = ---","192.168.1.6 = RRR","10.1.2.3 = WWR"]}
@@ -153,7 +164,8 @@ static class Tests
             Listener.AllowsWeb(WebLevel.Parse("RW-"),Classic.RemoteRoute,"POST") &&
             !Listener.AllowsWeb(WebLevel.Parse("RW-"),"/servlet/ScheduleDataRes","POST") &&
             !Listener.AllowsWeb(WebLevel.Parse("W--"),Classic.RemoteRoute,"GET"),"Independent web sections");
-        foreach(var rule in new[]{"192.168.* = RRW","192.168.* = W,,R","192.168.* = WR","192.168.*.1 = full","192.168.1.* = admin","192.168.1.0/24 = read","* = full"})
+        foreach(var rule in new[]{"192.168.* = RRW","192.168.* = W,,R","192.168.* = WR","192.168.*.1 = full","192.168.1.* = admin","192.168.1.0/24 = read","* = full",
+            "192.168.1.0/24 = read # duplicate","192.168.* = RRW # invalid rights","malformed # 192.168.* = WWW","192.168.* = # missing rights"})
         {
             try { _=new Listener(WebRules:["192.168.1.* = full",rule]); Check(false,"invalid or duplicate web rule accepted"); }
             catch(InvalidDataException) {}

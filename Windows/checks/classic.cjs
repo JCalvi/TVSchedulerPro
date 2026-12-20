@@ -760,6 +760,8 @@ async function verify(){
         networkForm:'1',revision:oldRevision,localPort:'8420',...form}})
       assert.equal((await send({},'http://example.invalid')).status(),403)
       assert.match(await (await send({lan:'1',address:'192.168.1.10',webRules:'0.0.0.0/0 = WWW',httpsPort:'8443'})).text(),/Changes were not saved/)
+      assert.match(await (await send({lan:'1',address:'192.168.1.10',webRules:'# 192.168.* = WWW\n\n',httpsPort:'8443'})).text(),/Enter at least one web access rule/)
+      assert.match(await (await send({lan:'1',address:'192.168.1.10',webRules:'192.168.* = RRW # invalid rights',httpsPort:'8443'})).text(),/Changes were not saved/)
       assert.match(await (await send({localPort:'65536'})).text(),/Changes were not saved/)
       assert.ok(!fs.existsSync(file))
       await page.check('#lan')
@@ -773,6 +775,7 @@ async function verify(){
       assert.equal(await page.locator('#webRules').locator('..').locator(':scope > *').count(),3)
       await page.click('#webRulesHelp')
       assert.match(await page.innerText('#webRulesGuide'),/most specific match wins/)
+      assert.match(await page.innerText('#webRulesGuide'),/# Work Laptop/)
       await page.click('#webRulesGuide button')
       assert.ok(await page.locator('#webRulesGuide').isHidden())
       await capture('NetworkAccess')
@@ -1635,11 +1638,12 @@ async function verify(){
     await page.check('#lan')
     const localIp=await page.locator('input[name=address]').first().inputValue()
     await page.locator('input[name=address]').first().check()
-    await page.fill('#webRules',localIp+' = RRR')
+    const notedRules=['# Test clients = notes only','',localIp+' = RRR # Runner <test> # LAN']
+    await page.fill('#webRules',notedRules.join('\n'))
     await page.fill('#httpsPort','18443')
     await submit('.networkAccess button[type=submit]')
     await page.locator('.certInfo').waitFor()
-    assert.equal(await page.inputValue('#webRules'),localIp+' = RRR')
+    assert.equal(await page.inputValue('#webRules'),notedRules.join('\n'))
     const publicUrl=sys+'network&download=certificate'
     const der=await (await page.request.get(publicUrl)).body()
     const cert=new (require('node:crypto').X509Certificate)(der)
@@ -1716,9 +1720,9 @@ async function verify(){
     const listenerPath=path.join(data,'listener.json')
     const policy=JSON.parse(fs.readFileSync(listenerPath,'utf8'))
     assert.equal(Object.hasOwn(policy,'Clients'),false)
-    assert.deepEqual(policy.WebRules,[localIp+' = RRR'])
+    assert.deepEqual(policy.WebRules,notedRules)
     const subnet=localIp.split('.').slice(0,3).join('.')+'.*'
-    policy.WebRules=[localIp+' = W,W,W',subnet+' = RRR']
+    policy.WebRules=[localIp+' = W,W,W # Administrator',subnet+' = RRR # Other clients']
     fs.writeFileSync(listenerPath,JSON.stringify(policy))
     service=spawn(path.resolve('Windows/dist/TVSchedulerPro.exe'),[],{stdio:'inherit'})
     for(let i=0;i<60;i++){
