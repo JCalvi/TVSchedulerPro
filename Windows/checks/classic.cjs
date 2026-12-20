@@ -1064,9 +1064,14 @@ async function verify(){
       await waitVersion()
       assert.equal(await helperPath.inputValue(),'')
       assert.equal(await helperPath.getAttribute('placeholder'),process.env.TVSP_FFMPEG)
+      const beforeInvalidPath=errors.length
       await helperPath.fill('ffmpeg.exe')
       await page.click('#checkFFmpeg')
       await helperStatus.filter({hasText:'full local path'}).waitFor()
+      // Only this deliberate invalid-path request should fail. Keep the
+      // suite-wide assertion for every response outside this interaction.
+      assert.deepEqual(errors.slice(beforeInvalidPath),['400 '+base+'/ffmpeg-version'])
+      errors.pop()
       await page.click('#browseFFmpeg')
       await waitVersion()
       assert.equal(await helperPath.inputValue(),process.env.TVSP_FFMPEG)
