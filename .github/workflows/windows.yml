@@ -19,7 +19,9 @@ jobs:
           node-version: 24
       - run: ./Windows/build.ps1
       - name: Test remote playback wiring
-        run: node Windows/checks/remote-playback.cjs
+        run: |
+          node Windows/checks/remote-playback.cjs
+          node Windows/checks/test-mpegts-resync.cjs
       - name: Test published interface in Edge
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1

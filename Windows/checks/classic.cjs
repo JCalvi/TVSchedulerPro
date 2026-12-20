@@ -1695,6 +1695,10 @@ async function verify(){
     const playableFixture=path.join(selected,'Remote playback sample.ts')
     fs.copyFileSync(path.resolve('Windows/checks/fixtures/remote-playback.ts'),playableFixture)
     fs.utimesSync(playableFixture,1000000200,1000000200)
+    const damagedFixture=path.join(selected,'Remote damaged playback sample.ts')
+    const originalTs=fs.readFileSync(playableFixture)
+    fs.writeFileSync(damagedFixture,Buffer.concat([originalTs.subarray(0,4*188),Buffer.alloc(17,0xfe),originalTs.subarray(4*188)]))
+    fs.utimesSync(damagedFixture,1000000300,1000000300)
     const exited=new Promise(resolve=>service.once('exit',resolve))
     service.kill()
     await exited
@@ -1786,7 +1790,7 @@ async function verify(){
     const scriptResponse=await remotePage('/javascript/vendor/mpegts.js')
     assert.equal(scriptResponse.status,200)
     assert.equal(require('node:crypto').createHash('sha256').update(scriptResponse.html).digest('hex'),
-      'bda31748736a69cb610c2edf4623e633f1f4f47b5bda83668c8d287e51b0c3a8')
+      '3c22d512c4c9c6fa35a1fb8ff30e051a0b3e4d65032ddc8de40db1f6ac6a9e33')
     // Authenticate in a real remote browser and play original H.264/AAC TS bytes.
     // The certificate/host checks above use the real CA; only browser trust is bypassed.
     const remoteBrowser=await browser.newPage({ignoreHTTPSErrors:true})
@@ -1799,22 +1803,25 @@ async function verify(){
       await remoteBrowser.fill('#user','test')
       await remoteBrowser.fill('#password','temporary-test')
       await remoteBrowser.click('#login input[type=submit]')
-      const playableRow=remoteBrowser.locator('.recordingTable tbody tr').filter({hasText:'Remote playback sample.ts'})
-      await playableRow.waitFor()
-      const playerLink=await playableRow.locator('a:has(img[alt="Play recording"])').getAttribute('href')
-      assert.match(playerLink,/action=player$/)
-      const mediaResponse=remoteBrowser.waitForResponse(r=>r.url().endsWith('&action=play') && [200,206].includes(r.status()))
-      await playableRow.locator('a:has(img[alt="Play recording"])').click()
-      await remoteBrowser.locator('#remoteVideo').waitFor()
-      const video=remoteBrowser.locator('#remoteVideo')
-      await video.evaluate(v=>{v.muted=true;v.play().catch(()=>{})})
-      await mediaResponse
-      await remoteBrowser.waitForFunction(()=> {
-        const v=document.getElementById('remoteVideo')
-        return v?.videoWidth===160 && v.currentTime>0.2
-      },null,{timeout:20000})
-      assert.equal(downloads.length,0,'Play triggered a file download')
-      assert.ok(remoteBrowser.url().endsWith('&action=player'))
+      for(const filename of ['Remote playback sample.ts','Remote damaged playback sample.ts']){
+        const playableRow=remoteBrowser.locator('.recordingTable tbody tr').filter({hasText:filename})
+        await playableRow.waitFor()
+        const playerLink=await playableRow.locator('a:has(img[alt="Play recording"])').getAttribute('href')
+        assert.match(playerLink,/action=player$/)
+        const mediaResponse=remoteBrowser.waitForResponse(r=>r.url().endsWith('&action=play') && [200,206].includes(r.status()))
+        await playableRow.locator('a:has(img[alt="Play recording"])').click()
+        await remoteBrowser.locator('#remoteVideo').waitFor()
+        const video=remoteBrowser.locator('#remoteVideo')
+        await video.evaluate(v=>{v.muted=true;v.play().catch(()=>{})})
+        await mediaResponse
+        await remoteBrowser.waitForFunction(()=> {
+          const v=document.getElementById('remoteVideo')
+          return v?.videoWidth===160 && v.currentTime>0.2
+        },null,{timeout:20000})
+        assert.equal(downloads.length,0,'Play triggered a file download')
+        assert.ok(remoteBrowser.url().endsWith('&action=player'))
+        if(filename==='Remote playback sample.ts')await remoteBrowser.goto(origin+recordingsPath)
+      }
       // A failed stream shows the explicit download fallback and does not navigate.
       await remoteBrowser.route('**/servlet/RemoteRecordings?*',route=>{
         const u=new URL(route.request().url())

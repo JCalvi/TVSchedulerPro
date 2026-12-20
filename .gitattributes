@@ -1,2 +1,2 @@
-# Preserve the upstream bytes checked by the remote playback integrity test.
+# Preserve the patched bundle bytes checked by the remote playback integrity test.
 Windows/Blue/javascript/vendor/mpegts.js -text
