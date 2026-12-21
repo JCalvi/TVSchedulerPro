@@ -975,6 +975,17 @@ async function verify(){
         assert.equal(await toggle.textContent(),on?'Hide Logos':'Show Logos')
         assert.equal(await toggle.getAttribute('aria-pressed'),String(on))
         assert.equal(await toggle.evaluate(b=>b.classList.contains('primary')),false)
+        await toggle.evaluate(async b=>{
+          const classic=!document.body.classList.contains('modern')
+          const artwork=getComputedStyle(b,'::before').backgroundImage
+          if((getComputedStyle(b.querySelector('svg')).display==='none')!==classic ||
+             artwork.includes('/images/classic-logos.svg')!==classic)throw new Error('Wrong logo toggle artwork')
+          if(classic){
+            const image=new Image()
+            image.src=artwork.slice(5,-2)
+            await image.decode()
+          }
+        })
         assert.ok(await toggle.evaluate(b=>{
           if(b.closest('.guideLogoBar'))
             return Math.abs(b.getBoundingClientRect().right-document.querySelector('nav').getBoundingClientRect().right)<1
