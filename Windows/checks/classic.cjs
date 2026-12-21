@@ -206,6 +206,7 @@ async function verify(){
     await page.fill('#duration','60')
     await page.locator('input[name=Submit2]').click()
     await page.getByText('Evening programme',{exact:true}).waitFor()
+    assert.equal(await page.locator('a.tool.primary[href="/servlet/ArchiveDataRes?action=showArchive"]').textContent(),'View Archive')
     await capture('Schedules')
     // Bounded weekly scheduling in the replacement Classic form.
     await page.getByText('Add New',{exact:true}).click()

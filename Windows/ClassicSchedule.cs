@@ -94,7 +94,7 @@ sealed partial class Classic
             Auto <select name="deleteaction">{Option("0","Archive",!state.DeleteHistory)}{Option("1","Delete",state.DeleteHistory)}</select>
             schedules <input type="number" min="0" max="999" name="deleteafter" value="{state.HistoryHours}"> hours after finishing
             <button>Update</button><button type="button" class="helpIcon" aria-label="Help for automatic deletion" onclick="showHelp('sch.autodel')"><img src="/images/help.png" alt="" width="24" height="24"></button>
-            <a href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
+            <a class="tool primary" href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
             </details></section>
             """;
         return Screen("Current Schedules",body+(ReadOnlyWeb?"":archive),ScheduleSizing);
