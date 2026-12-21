@@ -56,7 +56,7 @@
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
         const label=link.textContent.trim()
-        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notifications':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme & Appearance':'palette.svg'}
+        const linkIcons={'Select Devices':'plug.svg','Channel Settings':'broadcast.svg','Capture Paths and Names':'capture','Manage Captured Files':'filmstrip.svg','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'calendar-add.svg','EPG Match Lists':'log','Run Auto-Add Scan':'scan.svg','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'feed.svg','Channel Mapping':'showchildren','EPG Data Report':'chart.svg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notifications':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme & Appearance':'palette.svg'}
         const icon=linkIcons[label]
         if(label==='EPG Data Source Settings')link.setAttribute('aria-label','EPG Sources')
         const span=document.createElement('span');span.className='settingLabel'
@@ -295,7 +295,7 @@
       else links[links.length-1].after(slot)
     }
   }
-  const sectionIcons={'Files & Paths':'files','EPG Lists':'auto_add','EPG Data Sources':'source','System & Preferences':'processor.svg','Tasks':'RunTask','Devices and Channels':'cardsetup'}
+  const sectionIcons={'Files & Paths':'files','EPG Lists':'auto_add','EPG Data Sources':'database.svg','System & Preferences':'processor.svg','Tasks':'checklist.svg','Devices and Channels':'cardsetup'}
   for(const h of document.querySelectorAll('main .grid .band h2')){
     const key=sectionIcons[h.textContent.trim().replace(/\s+/g,' ')]
     const image=h.querySelector('img')

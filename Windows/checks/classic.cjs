@@ -341,6 +341,14 @@ async function verify(){
       assert.equal(await icon.getAttribute('src'),'/images/'+name)
       await icon.evaluate(i=>i.decode())
     }
+    // Modern themes can replace different PNGs with the same CSS image.
+    const settingsImages=page.locator('nav a img, main .grid img')
+    const artwork=await settingsImages.evaluateAll(async images=>Promise.all(images.map(async image=>{
+      await image.decode()
+      const content=getComputedStyle(image).content
+      return content.startsWith('url(')?content:image.src
+    })))
+    assert.equal(new Set(artwork).size,artwork.length,'Settings icons must be distinct, including navigation')
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {

@@ -102,7 +102,7 @@ body.modern :is(img[src="/images/export.png"],img[src="/images/backup.png"]){con
 body.modern :is(img[src="/images/import.png"]){content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 15V21H21V15M12 3V16M7 8 12 3 17 8'/%3E%3C/svg%3E")}
 body.modern :is(img[src="/images/back.png"]){content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H4M10 6 4 12 10 18'/%3E%3C/svg%3E")}
 
-body.modern img:is([src="/images/network.svg"],[src="/images/processor.svg"],[src="/images/palette.svg"],[src="/images/cast.svg"]){filter:brightness(.43) saturate(.6)}
+body.modern :where(.grid) img[src$=".svg"]{filter:brightness(.43) saturate(.6)}
 body.modern img[src="/images/watch.png"]{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23223349' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 12Q12-2 22.5 12Q12 26 1.5 12Z'/%3E%3Ccircle cx='12' cy='12' r='3.4'/%3E%3C/svg%3E")}
 
 /* Both low-light palettes share the Modern layout and monochrome artwork. */
