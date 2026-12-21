@@ -1629,11 +1629,11 @@ async function verify(){
     assert.equal(prompts.length,2)
     assert.equal(await page.locator(delSchedule).count(),0)
     console.log('Schedule deletion confirmation passed')
+    const programmeUrl=epg+'06&id='+(start+7200000)+'&channel=ABC%20TV'
     const [popup]=await Promise.all([page.waitForEvent('popup'),
-      page.evaluate(url=>{window.open(url,'popup','width=500,height=450')},epg+'06&id='+(start+7200000)+'&channel=ABC%20TV')])
+      page.evaluate(url=>{window.open(url,'popup','width=500,height=450')},programmeUrl)])
     popup.setDefaultTimeout(10000)
     const info=popup.locator('body.programmeDetails > table')
-    const programmeUrl=popup.url()
     await popup.locator('a[href*="action=37&"]').click()
     await popup.getByRole('link',{name:'Back',exact:true}).click()
     await info.waitFor()
