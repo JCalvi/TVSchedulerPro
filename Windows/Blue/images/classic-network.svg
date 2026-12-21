@@ -1,12 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">
   <defs>
     <linearGradient id="b" x2=".32" y2="1"><stop stop-color="#a5edff"/><stop offset=".46" stop-color="#228df8"/><stop offset="1" stop-color="#00317a"/></linearGradient>
-    <linearGradient id="s" x2=".32" y2="1"><stop stop-color="#fff"/><stop offset=".46" stop-color="#d7e9fc"/><stop offset="1" stop-color="#6681a4"/></linearGradient>
+    <linearGradient id="d" x2=".32" y2="1"><stop stop-color="#87b6de"/><stop offset=".46" stop-color="#305780"/><stop offset="1" stop-color="#122139"/></linearGradient>
   </defs>
   <ellipse cx="16" cy="29" rx="12" ry="1.8" fill="#173150" opacity=".2"/>
-  <path d="M16 9v7H7v6m9-6h9v6" stroke="#364962" stroke-width="3" fill="none"/>
-  <path d="M16 9v6H7v6m9-6h9v6" stroke="#a4d7ed" fill="none"/>
-  <g transform="translate(9 1)"><rect width="14" height="10" rx="1" fill="url(#s)" stroke="#344c78"/><rect x="2" y="2" width="10" height="6" fill="url(#b)"/><path d="M4 11h6" stroke="#3d5975" stroke-width="2"/></g>
-  <g transform="translate(1 18)"><rect width="14" height="10" rx="1" fill="url(#s)" stroke="#344c78"/><rect x="2" y="2" width="10" height="6" fill="url(#b)"/><path d="M4 11h6" stroke="#3d5975" stroke-width="2"/></g>
-  <g transform="translate(17 18)"><rect width="14" height="10" rx="1" fill="url(#s)" stroke="#344c78"/><rect x="2" y="2" width="10" height="6" fill="url(#b)"/><path d="M4 11h6" stroke="#3d5975" stroke-width="2"/></g>
+  <path d="M16 13v4L7 19v4m9-6 8-2v4" stroke="#364962" stroke-width="3" fill="none"/>
+  <path d="M16 13v3L7 18v5m9-7 8-2v4" stroke="#c6def8" fill="none"/>
+  <g id="monitor" transform="translate(9 3.5) skewY(-14)">
+    <path d="M5 12h7" stroke="#46638b" stroke-width="2"/>
+    <rect width="12" height="9" rx="1" fill="url(#d)" stroke="#213b69"/>
+    <path d="M1 0h10l3 2H3Z" fill="#cce6ff"/>
+    <rect x="2" y="1.5" width="12" height="9" rx="1" fill="url(#b)" stroke="#385380"/>
+    <path d="M3 9.5V2.5h10" stroke="#fff" fill="none"/>
+  </g>
+  <use href="#monitor" x="-8" y="16"/>
+  <use href="#monitor" x="8" y="12"/>
 </svg>

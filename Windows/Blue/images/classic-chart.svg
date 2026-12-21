@@ -6,8 +6,10 @@
     <linearGradient id="o" x2=".32" y2="1"><stop stop-color="#fffca6"/><stop offset=".46" stop-color="#ffb700"/><stop offset="1" stop-color="#e95800"/></linearGradient>
   </defs>
   <ellipse cx="16" cy="29" rx="12" ry="1.8" fill="#173150" opacity=".2"/>
-  <path d="m1 26 9-6 21 3-8 7Z" fill="url(#s)" stroke="#7184a0"/>
-  <g transform="skewY(-10)"><rect x="4" y="16" width="6" height="10" rx="1" fill="url(#g)" stroke="#458400"/><rect x="12" y="10" width="6" height="17" rx="1" fill="url(#o)" stroke="#cc6400"/><rect x="20" y="6" width="7" height="22" rx="1" fill="url(#b)" stroke="#144e96"/>
-    <path d="M5 18v6m8-12v13m9-17v17" stroke="white" opacity=".7"/>
+  <g transform="translate(0 7) skewY(-14)">
+    <path d="M1 18h24l6 6H7Z" fill="url(#s)" stroke="#5b7898"/>
+    <g transform="translate(5 14)"><path d="M-3-2h6L6 0v7H0l-3-2Z" fill="#437300"/><path d="M-3-2h6L6 0H0Z" fill="url(#g)"/><rect width="6" height="7" fill="url(#g)" stroke="#437300" stroke-width=".7"/><path d="M1 1v4" stroke="#fff" opacity=".65"/></g>
+    <g transform="translate(14 9)"><path d="M-3-2h6L6 0v12H0l-3-2Z" fill="#b95000"/><path d="M-3-2h6L6 0H0Z" fill="url(#o)"/><rect width="6" height="12" fill="url(#o)" stroke="#b95000" stroke-width=".7"/><path d="M1 1v9" stroke="#fff" opacity=".65"/></g>
+    <g transform="translate(23 3)"><path d="M-3-2h6L6 0v18H0l-3-2Z" fill="#123b94"/><path d="M-3-2h6L6 0H0Z" fill="url(#b)"/><rect width="6" height="18" fill="url(#b)" stroke="#123b94" stroke-width=".7"/><path d="M1 1v15" stroke="#fff" opacity=".65"/></g>
   </g>
 </svg>

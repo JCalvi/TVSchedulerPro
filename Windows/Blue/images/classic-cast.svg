@@ -1,15 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" stroke-linejoin="round" stroke-linecap="round">
   <defs>
     <linearGradient id="b" x2=".32" y2="1"><stop stop-color="#a5edff"/><stop offset=".46" stop-color="#228df8"/><stop offset="1" stop-color="#00317a"/></linearGradient>
+    <linearGradient id="s" x2=".32" y2="1"><stop stop-color="#fff"/><stop offset=".46" stop-color="#d7e9fc"/><stop offset="1" stop-color="#6681a4"/></linearGradient>
     <linearGradient id="o" x2=".32" y2="1"><stop stop-color="#fffca6"/><stop offset=".46" stop-color="#ffb700"/><stop offset="1" stop-color="#e95800"/></linearGradient>
     <linearGradient id="d" x2=".32" y2="1"><stop stop-color="#87b6de"/><stop offset=".46" stop-color="#305780"/><stop offset="1" stop-color="#122139"/></linearGradient>
   </defs>
   <ellipse cx="16" cy="29" rx="12" ry="1.8" fill="#173150" opacity=".2"/>
-  <rect x="2" y="3" width="28" height="21" rx="3" fill="url(#d)" stroke="#142f63"/>
-  <rect x="4" y="5" width="24" height="16" rx="1" fill="url(#b)" stroke="#b6ebff"/>
-  <path d="M5 6h20L5 14" fill="#fff" opacity=".4"/>
-  <path d="m17 8 8 5-8 5Z" fill="white"/>
-  <path d="M2 15a14 14 0 0 1 14 14M2 21a8 8 0 0 1 8 8" stroke="#934505" stroke-width="4.5" fill="none"/>
+  <path d="m11 28 5-4v-4l5-1v4l5 2-14 4Z" fill="url(#s)" stroke="#3e546e"/>
+  <g transform="translate(0 8) skewY(-14)">
+    <rect x="2" y="0" width="25" height="19" rx="2" fill="url(#d)" stroke="#293f60"/>
+    <path d="M3 0h23l4 3H6Z" fill="url(#s)"/>
+    <rect x="5" y="2" width="25" height="19" rx="2" fill="url(#s)" stroke="#2e4567"/>
+    <rect x="7" y="4" width="21" height="15" rx="1" fill="url(#b)" stroke="#124077"/>
+    <path d="M8 5h18L8 12Z" fill="white" opacity=".4"/>
+    <path d="m16 7 8 4.5-8 4.5Z" fill="white"/>
+  </g>
+  <g transform="translate(1 7) scale(.85) skewY(-14)">
+    <path d="M2 15a14 14 0 0 1 14 14M2 21a8 8 0 0 1 8 8" stroke="#934505" stroke-width="4.5" fill="none"/>
   <path d="M2 15a14 14 0 0 1 14 14M2 21a8 8 0 0 1 8 8" stroke="url(#o)" stroke-width="3" fill="none"/>
   <circle cx="3" cy="28" r="2.4" fill="url(#o)"/>
+  </g>
 </svg>
