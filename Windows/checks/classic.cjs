@@ -322,7 +322,8 @@ async function verify(){
       ['Devices and Channels','Tasks','EPG Lists','EPG Data Sources','Files & Paths','General Options'])
     const cards=page.locator('main .grid section')
     assert.deepEqual((await cards.nth(4).locator('.setting').allTextContents()).slice(-2),['Remote Playback','Network Access'])
-    assert.equal(await cards.last().locator('.setting').last().textContent(),'System Info')
+    assert.deepEqual(await cards.last().locator('.setting').allTextContents(),
+      ['Email Notification','General Options','Theme Interface Options','Settings Backup','System Info'])
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {
