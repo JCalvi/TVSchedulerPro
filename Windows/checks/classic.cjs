@@ -208,8 +208,12 @@ async function verify(){
     await page.locator('input[name=Submit2]').click()
     await page.getByText('Evening programme',{exact:true}).waitFor()
     assert.equal(await page.locator('a.tool.primary[href="/servlet/ArchiveDataRes?action=showArchive"]').textContent(),'View Archive')
-    const retention=page.locator('details:has(.archiveEnd)')
-    assert.equal(await retention.locator('form').first().locator('button.helpIcon').count(),1)
+    const retention=page.locator('.archiveRetention')
+    assert.ok(await retention.evaluate(panel=>{
+      const help=panel.querySelector(':scope > button.helpIcon').getBoundingClientRect()
+      const title=panel.querySelector('summary').getBoundingClientRect()
+      return help.width>0 && help.top>=title.top && help.bottom<=title.bottom && title.right-help.right<=20
+    }))
     assert.equal(await retention.locator('form').last().locator('a.archiveEnd').count(),1)
     const historyHelp=await page.request.get(base+'/docs/popup/sch.autodel.html')
     assert.match(await historyHelp.text(),/<b>Schedule Autodelete<\/b>/)
@@ -1558,6 +1562,8 @@ async function verify(){
     await submit('.matchAdd button[type=submit]')
     await page.goto(auto)
     assert.equal(await page.locator('.legacyBar button.helpIcon + a.primary').innerText(),'Add New')
+    await page.mouse.move(0,0)
+    assert.equal(await page.locator('.legacyBar button.helpIcon').evaluate(b=>getComputedStyle(b).backgroundColor),'rgba(0, 0, 0, 0)')
     await page.click('a[href*="action=03&index=0"]')
     const additional=page.locator('.matchChoices input[type=checkbox][value="Another show"]')
     assert.equal(await additional.isChecked(),false)
