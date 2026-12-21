@@ -1066,12 +1066,20 @@ async function verify(){
       const helperStatus=page.locator('#ffmpegStatus')
       const waitVersion=()=>helperStatus.filter({hasText:/Detected FFmpeg \S+/}).waitFor({timeout:10000})
       await waitVersion()
+      assert.match(await helperStatus.locator('small').innerText(),/^Detected FFmpeg /)
+      const ffmpegGuide=page.locator('#ffmpegGuide')
+      assert.ok(await ffmpegGuide.isHidden())
+      await page.click('#ffmpegHelp')
+      assert.match(await ffmpegGuide.innerText(),/Leave blank for automatic detection.*OneDrive.*tray app/)
+      await ffmpegGuide.getByRole('button',{name:'Close'}).click()
+      assert.ok(await ffmpegGuide.isHidden())
       assert.equal(await helperPath.inputValue(),'')
       assert.equal(await helperPath.getAttribute('placeholder'),process.env.TVSP_FFMPEG)
       const beforeInvalidPath=errors.length
       await helperPath.fill('ffmpeg.exe')
       await page.click('#checkFFmpeg')
       await helperStatus.filter({hasText:'full local path'}).waitFor()
+      assert.equal(await helperStatus.locator('small').count(),0)
       // Only this deliberate invalid-path request should fail. Keep the
       // suite-wide assertion for every response outside this interaction.
       assert.deepEqual(errors.slice(beforeInvalidPath),['400 '+base+'/ffmpeg-version'])

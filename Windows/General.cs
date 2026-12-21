@@ -107,14 +107,13 @@ sealed partial class Classic
     static string PlaybackOptions(string? path)=>$$"""
         <tr><td colspan="3"><span class="areaTitle">Remote Playback</span></td></tr>
         <tr><td align="left"><label for="ffmpegPath">FFmpeg executable</label></td>
-        <td colspan="2">
+        <td>
           <div class="flex">
             <input type="text" id="ffmpegPath" name="ffmpegPath" size="50" style="max-width:100%;box-sizing:border-box"
                 autocomplete="off" value="{{H(path??"")}}" placeholder="{{H(PlaybackHelper.DefaultPath)}}">
             <button type="button" id="browseFFmpeg">Browse</button>
             <button type="button" id="checkFFmpeg">Check version</button>
           </div>
-          <small>Leave blank for automatic detection. For OneDrive or a user folder, keep the TVSP tray app running in that account. Submit to save.</small>
           <div role="status" id="ffmpegStatus"></div>
           <script>
           (()=>{
@@ -135,7 +134,12 @@ sealed partial class Classic
                 status.textContent='Checking FFmpeg…'
                 const response=await fetch('/ffmpeg-version',{method:'POST',body:new URLSearchParams({path:path.value})})
                 if(!response.headers.get('content-type')?.startsWith('text/plain'))throw Error()
-                status.textContent=(response.ok?'Detected ':'')+await response.text()
+                const message=await response.text()
+                if(response.ok){
+                  const version=document.createElement('small')
+                  version.textContent='Detected '+message
+                  status.replaceChildren(version)
+                }else status.textContent=message
               }catch{
                 status.textContent=pick?'Start the TV Scheduler Pro tray app or enter a local path.':'Version check unavailable.'
               }finally{browse.disabled=check.disabled=path.readOnly=false}
@@ -145,6 +149,17 @@ sealed partial class Classic
             validate(false)
           })()
           </script>
+        </td>
+        <td>
+          <button type="button" id="ffmpegHelp" aria-label="FFmpeg help" aria-haspopup="dialog"
+              style="border:0;background:transparent;padding:4px" onclick="document.getElementById('ffmpegGuide').showModal()">
+            <img src="/images/help.png" alt="" width="24" height="24">
+          </button>
+          <dialog id="ffmpegGuide" aria-labelledby="ffmpegGuideTitle" style="max-width:min(28rem,80vw)">
+            <strong id="ffmpegGuideTitle">FFmpeg executable</strong>
+            <p>Leave blank for automatic detection. For OneDrive or a user folder, keep the TVSP tray app running in that account. Submit to save.</p>
+            <button type="button" onclick="this.closest('dialog').close()">Close</button>
+          </dialog>
         </td></tr>
         """;
 
