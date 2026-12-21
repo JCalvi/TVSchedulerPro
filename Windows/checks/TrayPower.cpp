@@ -21,6 +21,13 @@ int main(){
     assert(P::protectedCapture(0,10) && P::protectedCapture(6,-1));
     assert(p.update(0,0,0,-1,true,false)==P::Disabled);
     for(int mode=3;mode<=4;++mode){
+        assert(p.update(0,mode,0,-1,true,false,true)==P::Playback);
+        assert(p.update(1000,mode,0,-1,true,false)==P::Counting && p.remaining==900);
+        assert(p.update(1900,mode,0,-1,true,false)==P::Warn);
+        assert(p.update(1910,mode,0,-1,true,false,true)==P::Playback);
+        assert(p.update(4000,mode,0,-1,true,false,true)==P::Playback);
+        assert(p.update(4001,mode,0,-1,true,false)==P::Counting && p.remaining==900);
+        p.reset();
         auto tick=[&](int t){return p.update(t,mode,0,11,true,false);};
         assert(tick(0)==P::Counting && p.remaining==900);
         assert(tick(899)==P::Counting && p.remaining==1);

@@ -62,9 +62,9 @@ sealed partial class Classic
         if(!ctx.Request.IsHttps || webLevel.Recordings=='-')return Results.StatusCode(403);
         bool full=webLevel.Recordings=='W';
         bool read=webLevel.Recordings is 'R' or 'W';
-        if(((Action is "delete" or "tasks" or "task") && !full) || ((Action is "player" or "play" or "stream" or "download") && !read))return Results.StatusCode(403);
+        if(((Action is "delete" or "tasks" or "task") && !full) || ((Action is "player" or "play" or "stream" or "download" or "playing") && !read))return Results.StatusCode(403);
         if(post!=(Action is "delete" or "task"))return Results.StatusCode(405);
-        if(Action is not ("" or "delete" or "tasks" or "task" or "player" or "play" or "stream" or "download"))return Results.NotFound();
+        if(Action is not ("" or "delete" or "tasks" or "task" or "player" or "play" or "stream" or "download" or "playing"))return Results.NotFound();
 
         try
         {
@@ -75,6 +75,14 @@ sealed partial class Classic
                 var id=Q("id");
                 var entry=PvrCatalogue.Snapshot(state).FirstOrDefault(x=>RemoteVisible(x,masks)&&RecordingId(x)==id);
                 if(entry==null || RemoteFile(state,entry) is not FileInfo file)return Results.NotFound();
+                if(Action=="playing")
+                {
+                    // A cross-site image, link or prefetch cannot send this header.
+                    if(ctx.Request.Headers["X-TVSP-Playback"]!="1")return Results.StatusCode(403);
+                    ctx.Response.Headers.CacheControl="no-store";
+                    RemotePlaybackPower.Playing();
+                    return Results.NoContent();
+                }
                 if(Action=="delete")
                 {
                     return Change(RemoteRoute,()=>PvrCatalogue.DeleteFile(store,file.FullName,entry.Recording.Revision));

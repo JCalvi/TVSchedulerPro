@@ -336,9 +336,21 @@ sealed partial class Classic
                     throw new Exception($"Unexpected recording access: {level} {action}");
             }
             Denied(WebLevel.Off,"",false,403);
+            Denied(WebLevel.List,"playing",false,403);
+            Denied(WebLevel.Read,"playing",true,405);
+            Denied(WebLevel.Read,"playing",false,403);
+            https.Request.Headers["X-TVSP-Playback"]="1";
+            if(TryRemote(WebLevel.Read,"playing") is not IStatusCodeHttpResult pulse || pulse.StatusCode!=204)
+                throw new Exception("Playback activity rejected");
+            if(OperatingSystem.IsWindows())
+            {
+                using var marker=EventWaitHandle.OpenExisting(@"Global\TVSPWindows-RemotePlayback");
+                if(!marker.WaitOne(0))throw new Exception("Missing remote playback sleep protection");
+            }
             Denied(WebLevel.List,"stream",false,403);
             Denied(WebLevel.Read,"stream",true,405);
             https.Request.Scheme="http";
+            Denied(WebLevel.Full,"playing",false,403);
             Denied(WebLevel.Full,"stream",false,403);
             https.Request.Scheme="https";
             Denied(WebLevel.List,"play",false,403);
@@ -355,10 +367,12 @@ sealed partial class Classic
                 !video.EnableRangeProcessing)throw new Exception("Remote playback unavailable");
             video.FileStream.Dispose();
             remote.fields["id"]="invalid";
+            Denied(WebLevel.Read,"playing",false,404);
             Denied(WebLevel.Read,"stream",false,404);
             Denied(WebLevel.Full,"delete",true,404);
             remote.fields["id"]=RecordingId(PvrCatalogue.Snapshot(db.Current,true).Single(e=>e.Path.Equals(path,StringComparison.OrdinalIgnoreCase)));
             File.AppendAllText(path,"changed");
+            Denied(WebLevel.Read,"playing",false,404);
             Denied(WebLevel.Read,"stream",false,404);
             Denied(WebLevel.Full,"delete",true,404);
             if(!File.Exists(path))throw new Exception("Deleted changed recording");

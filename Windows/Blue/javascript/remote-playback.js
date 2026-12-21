@@ -121,10 +121,27 @@
     } catch { fail('This recording could not be played in your browser.'); }
   }
 
+  // Network reads may finish well before the last frame. Renew only while
+  // playing, including buffered native, MPEG-TS and mobile playback.
+  const activity = new URL(source.href);
+  activity.searchParams.set('action', 'playing');
+  let lastPulse = -Infinity;
+  let lastPosition = -1;
+  function reportPlaying(start) {
+    if (failed || video.paused || video.ended || video.seeking || activity.origin !== location.origin) return;
+    const now = performance.now();
+    if (!start && (now - lastPulse < 15000 || video.currentTime === lastPosition)) return;
+    lastPulse = now;
+    lastPosition = video.currentTime;
+    fetch(activity.href, {credentials:'same-origin', mode:'same-origin', redirect:'error',
+      cache:'no-store', headers:{'X-TVSP-Playback':'1'}}).catch(() => {});
+  }
+  video.addEventListener('timeupdate', () => reportPlaying(false));
   video.addEventListener('canplay', clearStartupTimeout);
   video.addEventListener('playing', () => {
     clearStartupTimeout();
     if (!failed) status.textContent = '';
+    reportPlaying(true);
   });
   video.addEventListener('error', () => {
     if ([3,4].includes(video.error?.code) && retryVideo()) return;

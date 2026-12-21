@@ -24,7 +24,7 @@ Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Acce
 
 ## Tray menu and updates
 
-Right-click the Windows tray icon and choose **Check for Updates…**. Selecting it again brings the existing update window back, including when minimised. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
+Right-click the Windows tray icon and choose **Check for Updates…**. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
 
 Choose **Download and Install** to download the x64 installer. TVSP checks the recorder before offering installation and again before opening Setup. It blocks installation if the recorder cannot be reached, a capture is starting or running, or the next recording is due within ten minutes. Finish playback and complete Setup promptly between recordings. Windows may ask for administrator approval or display a SmartScreen warning. Setup runs interactively and retains the recorder profile. ZIP installations can continue to use the [manual upgrade procedure](#manual-zip-upgrade).
 
@@ -224,6 +224,10 @@ Under **Destinations**, add zero or more full local XMLTV filenames. An EPG relo
 Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro Windows\Logs`. Stream buffer temporary files use `SBETemp` under the same Windows data root.
 
 ## Windows artwork
+
+**Remote playback and sleep.** While a recording plays in the authenticated remote web player, TVSP keeps Windows awake and resets the tray's Force Sleep countdown for both Sleep (S3) and Hibernate (S4). This works with buffered playback, including iPhone and iPad, and does not require Power Override. The service requests system availability without keeping the display on. Browsing and downloading do not renew it.
+
+The player reports playback when it starts and about every 15 seconds while the video advances. After 90 seconds without a report from any viewer (pause, end, disconnection or closed page), the request expires and the normal 15-minute Force Sleep countdown can start again. A suspended browser or lost connection can also stop reports. Manual Windows sleep and shutdown remain under user control.
 
 The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
 

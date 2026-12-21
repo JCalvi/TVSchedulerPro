@@ -59,10 +59,16 @@ async function scenario({transport=true,supported=true,denied=false,foreign=fals
     }
     endOfStream(){calls.push('end')}
   }
+  let now=0
+  const pulses=[]
   let timer
   const context={
-    URL:TestURL,Promise,queueMicrotask,AbortController,
+    performance:{now:()=>now},URL:TestURL,Promise,queueMicrotask,AbortController,
     async fetch(url,opts){
+      if(opts.headers?.['X-TVSP-Playback']==='1'){
+        pulses.push({url,opts})
+        return {ok:true}
+      }
       calls.push([url,opts.credentials,opts.redirect])
       opts.signal.addEventListener('abort',()=>calls.push('abort'))
       const chunks=[Buffer.alloc(7),Buffer.alloc(3)]
@@ -76,10 +82,43 @@ async function scenario({transport=true,supported=true,denied=false,foreign=fals
   vm.runInNewContext(script,context)
   await Promise.resolve()
   await Promise.resolve()
-  return {video,status,calls,listeners,windowEvents,error:()=>errorHandler(),timeout:()=>timer?.()}
+  return {video,status,calls,pulses,advance:ms=>now+=ms,listeners,windowEvents,error:()=>errorHandler(),timeout:()=>timer?.()}
 }
 
 ;(async()=>{
+  for(const options of [{},{transport:false},{transport:false,mobile:true}]) {
+    const viewer=await scenario(options)
+    assert.equal(viewer.pulses.length,0)
+    viewer.listeners.get('playing')()
+    assert.equal(viewer.pulses.length,1)
+    const {url,opts}=viewer.pulses[0]
+    assert.equal(new URL(url).searchParams.get('action'),'playing')
+    assert.equal(new URL(url).searchParams.get('id'),'abc')
+    assert.equal(opts.mode,'same-origin')
+    assert.equal(opts.cache,'no-store')
+    const progress=viewer.listeners.get('timeupdate')
+    viewer.video.currentTime=10
+    progress()
+    assert.equal(viewer.pulses.length,1)
+    viewer.advance(15000)
+    progress()
+    viewer.advance(15000)
+    progress() // stalled
+    viewer.video.paused=true
+    viewer.video.currentTime=30
+    progress()
+    assert.equal(viewer.pulses.length,2)
+    viewer.video.paused=false
+    viewer.listeners.get('playing')()
+    viewer.video.ended=true
+    viewer.advance(15000)
+    viewer.video.currentTime=60
+    progress()
+    viewer.video.ended=false
+    viewer.windowEvents.get('pagehide')()
+    progress()
+    assert.equal(viewer.pulses.length,3)
+  }
   const good=await scenario()
   assert.deepEqual(good.calls,['create','attach','load','play'])
   good.listeners.get('playing')()

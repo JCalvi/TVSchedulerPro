@@ -69,6 +69,14 @@ bool legacyRunning(){
     CloseHandle(shared);
     return true;
 }
+bool remotePlaying(){
+    // A service-owned event may deny the interactive user SYNCHRONIZE.
+    // Only a missing marker confirms that playback has finished.
+    HANDLE marker=OpenEventW(SYNCHRONIZE,FALSE,L"Global\\TVSPWindows-RemotePlayback");
+    if(!marker)return GetLastError()!=ERROR_FILE_NOT_FOUND;
+    CloseHandle(marker);
+    return true;
+}
 void dismiss(){
     if(warningWindow)DestroyWindow(warningWindow);
     warningWindow=nullptr;
@@ -115,6 +123,7 @@ bool warn(HWND owner){
 std::wstring sleepText(){
     switch(timer.phase){
         case TrayPower::Offline:return L"Service unavailable";
+        case TrayPower::Playback:return L"Disabled by remote playback";
         case TrayPower::Recording:return L"Disabled by Capture";
         case TrayPower::OtherRecorder:return L"Disabled while V299 is running";
         case TrayPower::WrongPlan:return L"Disabled by Power Plan";
@@ -134,7 +143,8 @@ bool suspendMachine(bool hibernate){
     bool ok=false;
     if(LookupPrivilegeValueW(nullptr,SE_SHUTDOWN_NAME,&request.Privileges[0].Luid) &&
         AdjustTokenPrivileges(token,FALSE,&request,sizeof(previous),&previous,&bytes) && GetLastError()==ERROR_SUCCESS){
-        ok=SetSuspendState(hibernate,FALSE,FALSE)!=FALSE;
+        // Recheck immediately before S3/S4, including after the warning.
+        ok=remotePlaying() || SetSuspendState(hibernate,FALSE,FALSE)!=FALSE;
         AdjustTokenPrivileges(token,FALSE,&previous,0,nullptr,nullptr);
     }
     CloseHandle(token);
@@ -143,7 +153,7 @@ bool suspendMachine(bool hibernate){
 void powerTick(HWND w){
     auto now=GetTickCount64();
     int n=now-refreshed.load()<6000?active.load():-1;
-    auto phase=timer.update(now/1000,mode,n,minutes.load(),mode && tvspPlan(),mode && legacyRunning());
+    auto phase=timer.update(now/1000,mode,n,minutes.load(),mode && tvspPlan(),mode && legacyRunning(),mode && remotePlaying());
     if(phase==TrayPower::Warn){
         if(!warn(w))resetClock();
         return;
@@ -174,6 +184,7 @@ void show(HWND window,bool balloon=false) {
         due<0?L"Running":L"Next recording in "+TrayTime::recording(due);
     bool imminent=n==0 && TrayPower::protectedCapture(n,due);
     if(imminent)status=L"Capture imminent - "+status;
+    if(timer.phase==TrayPower::Playback)status+=L" - Remote playback";
     if(timer.phase==TrayPower::Counting || timer.phase==TrayPower::Warn)status+=L" - "+sleepText();
     if(balloon) {
         auto next=due<0?std::wstring(L"No future schedules"):TrayTime::recording(due);
