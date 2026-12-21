@@ -349,6 +349,22 @@ async function verify(){
       return content.startsWith('url(')?content:image.src
     })))
     assert.equal(new Set(artwork).size,artwork.length,'Settings icons must be distinct, including navigation')
+    const settingStyle=await page.inputValue('nav select')
+    for(const id of ['','blue','dark','modern','modern-blue','modern-dark']){
+      await page.selectOption('nav select',id)
+      const icons=await page.locator('main .grid img[src$=".svg"]').evaluateAll(async images=>Promise.all(images.map(async i=>{
+        const css=getComputedStyle(i).content
+        if(!css.startsWith('url('))return i.src
+        const replacement=new Image()
+        replacement.src=css.slice(5,-2)
+        await replacement.decode()
+        return replacement.src
+      })))
+      assert.equal(icons.length,13)
+      assert.equal(new Set(icons).size,icons.length)
+      for(const src of icons)assert.equal(/\/(classic-[^/]+\.svg|[^/]+\.png)$/.test(src),!id.startsWith('modern'),src)
+    }
+    await page.selectOption('nav select',settingStyle)
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {
