@@ -169,7 +169,7 @@ sealed partial class Classic
                     Icon("?action=run&name="+U(p.Key),"RunTask","Run task",24,p.Key)+
                     Icon("?action=10&name="+U(p.Key),"delete","Delete task",24,p.Key)+"</span>")));
                 if(taskRows=="")taskRows="<tr><td colspan='6' class='emptyState'>No tasks configured</td></tr>";
-                var hookRows=string.Concat(Hooks.Select((h,i)=>Row(H(h.label),TaskSelect(h.key)+(i==0?"":" <small>(See note below)</small>"))));
+                var hookRows=string.Concat(Hooks.Select(h=>Row(H(h.label),TaskSelect(h.key))));
                 return Html(Screen("Tasks",$"""
                     <div class="bar pageHeading"><h1>Tasks</h1>
                     <form class="headingForm" method="post" action="{Sys}"><input type="hidden" name="action" value="09">
@@ -179,13 +179,20 @@ sealed partial class Classic
                     <colgroup><col style="width:88px"><col style="width:190px"><col style="width:88px"><col style="width:75px"><col><col style="width:130px"></colgroup>
                     <thead><tr><th>Enabled</th><th>Name</th><th>AutoRem</th><th>Delay</th><th>Command</th><th>Actions</th></tr></thead>
                     <tbody>{taskRows}</tbody></table></div></section>
-                    <section>{Band("RunTask","Task Options")}<form method="post" action="{Sys}">
+                    <section><div class="bar band">
+                    <h2><img src="/images/RunTask.png" alt="">Task Options</h2>
+                    <button type="button" class="helpIcon" aria-label="Task options help" aria-haspopup="dialog" aria-controls="taskGuide" onclick="document.getElementById('taskGuide').showModal()">
+                      <img src="/images/help.png" alt="" width="24" height="24">
+                    </button></div>
+                    <form method="post" action="{Sys}">
                     <input type="hidden" name="action" value="12"><table class="standardTable taskOptionsTable"><tbody>{hookRows}</tbody></table>
                     <div class="formFooter"><input class="primary" type="submit" value="Update"></div></form></section>
-                    <section><details class="taskHelp"><summary>Task information and important notes</summary><div class="pad">
+                    <dialog id="taskGuide" class="taskHelp" aria-labelledby="taskGuideTitle" style="max-width:min(38rem,80vw)">
+                    <h2 id="taskGuideTitle">Task information and important notes</h2><div class="pad">
                     <p>Tasks can run approved Windows scheduled tasks or approved commands. Set the default task for new schedules and optional hooks before capture, on errors, or after capture.</p>
                     <p>For pre-capture, capture start failed and no-data-flowing tasks, use delay 0, leave When not capturing unchecked, allow at least 20 concurrent tasks, and set the time before the next scheduled action to 0.</p>
-                    </div></details><div class="transferFooter">{Tool(Sys+"?action=18","export","Export")}{Tool(Sys+"?action=25","import","Import")}</div></section>
+                    </div><button type="button" onclick="this.closest('dialog').close()">Close</button></dialog>
+                    <section><div class="transferFooter">{Tool(Sys+"?action=18","export","Export")}{Tool(Sys+"?action=25","import","Import")}</div></section>
                     """));
             case "09":case "10":case "23":
                 return Change(Action=="09"?edit:"?action=08",()=>store.Update(x=>{
