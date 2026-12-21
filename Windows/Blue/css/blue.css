@@ -703,7 +703,7 @@ body:not(.blue):not(.dark) .pageHeading{
 /* Keep form surfaces uniform in the two darker schemes as well. */
 body:is(.blue,.dark) :is(.mailRows,.taskOptionsTable,.themeSettingsTable,.formFields:not(.epgSearchResults))>tbody>tr,
 .networkAccess .netRow{background:var(--paper)}
-body:is(.blue,.dark) img[src="/images/network.svg"]{filter:brightness(0) invert(1)}
+body:is(.blue,.dark) img:is([src="/images/network.svg"],[src="/images/processor.svg"],[src="/images/palette.svg"],[src="/images/cast.svg"]){filter:brightness(0) invert(1)}
 .recordingActions{display:inline-flex;vertical-align:middle;align-items:center;gap:2px}
 .recordingActions :is(a,button){
   display:inline-flex;align-items:center;justify-content:center;

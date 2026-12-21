@@ -334,6 +334,13 @@ async function verify(){
       ['General Options','Email Notifications','Theme & Appearance','Settings Backup','System Info'])
     assert.deepEqual(await cards.last().locator('a.setting').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('action'))),
       ['02','41','19','45',null])
+    for(const [icon,name] of [[cards.last().locator('h2 img'),'processor.svg'],
+      [cards.last().locator('.setting').nth(0).locator('img'),'general.png'],
+      [cards.last().locator('.setting').nth(2).locator('img'),'palette.svg'],
+      [cards.nth(4).locator('.setting[href*="action=playback"] img'),'cast.svg']]){
+      assert.equal(await icon.getAttribute('src'),'/images/'+name)
+      await icon.evaluate(i=>i.decode())
+    }
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {
