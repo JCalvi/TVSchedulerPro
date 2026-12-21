@@ -154,7 +154,7 @@ async function verify(){
     await page.locator('nav a[href*="action=12"]').waitFor()
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'navigate')
     assert.equal(await page.locator('nav>a').count(),7)
-    // All approved artwork is served as a real 128px PNG, with no old SVGs.
+    // Shared templates retain the flat PNG URLs. Both routes must serve the same icon.
     for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
       const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
       assert.equal(response.status(),200,name)
@@ -162,6 +162,16 @@ async function verify(){
       assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name)
       assert.equal(bytes.readUInt32BE(16),128,name)
       assert.equal(bytes.readUInt32BE(20),128,name)
+      const direct=await page.request.get(base+'/images/classic/'+encodeURIComponent(name)+'.png')
+      assert.equal(direct.status(),200,name)
+      assert.ok(bytes.equals(await direct.body()),name)
+    }
+    for(const [oldName,newName] of [['scan.svg','modern/scan.svg'],['classic-scan.svg','classic/scan.svg'],['classic-logos.svg','classic/logos.svg']]){
+      const oldIcon=await page.request.get(base+'/images/'+oldName)
+      const newIcon=await page.request.get(base+'/images/'+newName)
+      assert.equal(oldIcon.status(),200,oldName)
+      assert.equal(newIcon.status(),200,newName)
+      assert.ok((await oldIcon.body()).equals(await newIcon.body()),oldName)
     }
     assert.equal(await page.locator('nav a img').count(),7)
     assert.equal(await page.locator('nav a img[src="/images/watch.png"]').count(),0)
@@ -334,10 +344,10 @@ async function verify(){
       ['General Options','Email Notifications','Theme & Appearance','Settings Backup','System Info'])
     assert.deepEqual(await cards.last().locator('a.setting').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('action'))),
       ['02','41','19','45',null])
-    for(const [icon,name] of [[cards.last().locator('h2 img'),'processor.svg'],
+    for(const [icon,name] of [[cards.last().locator('h2 img'),'modern/processor.svg'],
       [cards.last().locator('.setting').nth(0).locator('img'),'general.png'],
-      [cards.last().locator('.setting').nth(2).locator('img'),'palette.svg'],
-      [cards.nth(4).locator('.setting[href*="action=playback"] img'),'cast.svg']]){
+      [cards.last().locator('.setting').nth(2).locator('img'),'modern/palette.svg'],
+      [cards.nth(4).locator('.setting[href*="action=playback"] img'),'modern/cast.svg']]){
       assert.equal(await icon.getAttribute('src'),'/images/'+name)
       await icon.evaluate(i=>i.decode())
     }
@@ -362,7 +372,7 @@ async function verify(){
       })))
       assert.equal(icons.length,13)
       assert.equal(new Set(icons).size,icons.length)
-      for(const src of icons)assert.equal(/\/(classic-[^/]+\.svg|[^/]+\.png)$/.test(src),!id.startsWith('modern'),src)
+      for(const src of icons)assert.ok(new URL(src).pathname.startsWith(id.startsWith('modern')?'/images/modern/':'/images/classic/'),src)
     }
     await page.selectOption('nav select',settingStyle)
     await capture('System')
@@ -877,7 +887,7 @@ async function verify(){
     }
     await page.click('nav a[href="/settings.html"]')
     const networkIcon=page.locator('.setting[href*="action=network"] img')
-    assert.equal(await networkIcon.getAttribute('src'),'/images/network.svg')
+    assert.equal(await networkIcon.getAttribute('src'),'/images/modern/network.svg')
     await networkIcon.evaluate(i=>i.decode())
     assert.ok(await networkIcon.evaluate(i=>i.naturalWidth>0))
     await page.locator('.setting[href*="action=36"]').filter({hasText:'Watch List'}).click()
@@ -979,7 +989,7 @@ async function verify(){
           const classic=!document.body.classList.contains('modern')
           const artwork=getComputedStyle(b,'::before').backgroundImage
           if((getComputedStyle(b.querySelector('svg')).display==='none')!==classic ||
-             artwork.includes('/images/classic-logos.svg')!==classic)throw new Error('Wrong logo toggle artwork')
+             artwork.includes('/images/classic/logos.svg')!==classic)throw new Error('Wrong logo toggle artwork')
           if(classic){
             const image=new Image()
             image.src=artwork.slice(5,-2)

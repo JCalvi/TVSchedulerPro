@@ -3,7 +3,7 @@
   const body = document.body
   const path = location.pathname
   const action = new URLSearchParams(location.search).get('action')
-  const settingIcon=name=>'/images/'+name+(name.endsWith('.svg')?'':'.png')
+  const settingIcon=name=>name.endsWith('.svg')?'/images/modern/'+name:'/images/'+name+'.png'
   const find = s => document.querySelector(s)
   const login = !find('meta[name=recorder]')
   const popup = window.opener && window.name === 'popup'
@@ -69,13 +69,13 @@
             playback.className='setting'
             playback.setAttribute('aria-label','Remote Playback')
             playback.href='/servlet/SystemDataRes?action=playback'
-            playback.innerHTML='<span class="settingLabel"><img src="/images/cast.svg" alt="">Remote Playback</span>'
+            playback.innerHTML='<span class="settingLabel"><img src="/images/modern/cast.svg" alt="">Remote Playback</span>'
             section.append(playback)
           }
           const network=document.createElement('a')
           network.className='setting'
           network.href='/servlet/SystemDataRes?action=network'
-          network.innerHTML='<span class="settingLabel"><img src="/images/network.svg" alt="">Network Access</span>'
+          network.innerHTML='<span class="settingLabel"><img src="/images/modern/network.svg" alt="">Network Access</span>'
           section.append(network)
         }
       }

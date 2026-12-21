@@ -156,6 +156,8 @@ Recording paths must be existing local folders writable by the service. The defa
 
 Use **?** beside a field to open its help. Keyboard users can press Tab to focus the button, then Enter or Space to open help without submitting the form.
 
+For skin authors, the Windows desktop icons live in `Windows/Blue/images/classic/` and `Windows/Blue/images/modern/`. Each folder serves the light, blue and dark variants of that theme. The Modern stylesheet also contains inline SVGs. The shared logos stay at `/images/logo.png` and `/images/tvsp.svg`. Use the folder paths for new artwork. The Windows server still resolves the original flat icon URLs for shared templates and cached pages.
+
 Settings pairs Devices and Channels with Tasks, EPG Lists with EPG Data Sources, and Files & Paths with System & Preferences. The System & Preferences links are General Options, Email Notifications, Theme & Appearance, Settings Backup and System Info. The processor icon marks System & Preferences, the sliders open General Options and the palette opens Theme & Appearance. Under Files & Paths, Remote Playback uses a TV with a wireless signal in Classic and a cast symbol in Modern. Classic Light, Blue and Dark use shaded icons throughout Settings and on the Show Logos and Hide Logos button. Remote Playback settings are only available on the recorder. The Submit button on that page saves just the FFmpeg path.
 
 In programme details, open Match List Matches and select **Back** to return to the same programme. Your original guide or Now & Next page stays open. On Schedules, expand **Archive and retention** for Schedule Autodelete help at the top right and **View Archive** at the bottom right.

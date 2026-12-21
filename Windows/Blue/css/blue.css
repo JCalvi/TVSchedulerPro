@@ -704,19 +704,19 @@ body:not(.blue):not(.dark) .pageHeading{
 body:is(.blue,.dark) :is(.mailRows,.taskOptionsTable,.themeSettingsTable,.formFields:not(.epgSearchResults))>tbody>tr,
 .networkAccess .netRow{background:var(--paper)}
 /* Keep Classic's shaded artwork separate from the Modern line icons. */
-body:not(.modern) .grid img[src="/images/checklist.svg"]{content:url("/images/RunTask.png")}
-body:not(.modern) .grid img[src="/images/database.svg"]{content:url("/images/source.png")}
-body:not(.modern) .grid img[src="/images/calendar-add.svg"]{content:url("/images/addsch.png")}
-body:not(.modern) .grid img[src="/images/filmstrip.svg"]{content:url("/images/recording-live.png")}
-body:not(.modern) .grid img[src="/images/processor.svg"]{content:url("/images/classic-processor.svg")}
-body:not(.modern) .grid img[src="/images/plug.svg"]{content:url("/images/classic-plug.svg")}
-body:not(.modern) .grid img[src="/images/broadcast.svg"]{content:url("/images/classic-broadcast.svg")}
-body:not(.modern) .grid img[src="/images/feed.svg"]{content:url("/images/classic-feed.svg")}
-body:not(.modern) .grid img[src="/images/chart.svg"]{content:url("/images/classic-chart.svg")}
-body:not(.modern) .grid img[src="/images/scan.svg"]{content:url("/images/classic-scan.svg")}
-body:not(.modern) .grid img[src="/images/palette.svg"]{content:url("/images/classic-palette.svg")}
-body:not(.modern) .grid img[src="/images/cast.svg"]{content:url("/images/classic-cast.svg")}
-body:not(.modern) .grid img[src="/images/network.svg"]{content:url("/images/classic-network.svg")}
+body:not(.modern) .grid img[src="/images/modern/checklist.svg"]{content:url("/images/classic/RunTask.png")}
+body:not(.modern) .grid img[src="/images/modern/database.svg"]{content:url("/images/classic/source.png")}
+body:not(.modern) .grid img[src="/images/modern/calendar-add.svg"]{content:url("/images/classic/addsch.png")}
+body:not(.modern) .grid img[src="/images/modern/filmstrip.svg"]{content:url("/images/classic/recording-live.png")}
+body:not(.modern) .grid img[src="/images/modern/processor.svg"]{content:url("/images/classic/processor.svg")}
+body:not(.modern) .grid img[src="/images/modern/plug.svg"]{content:url("/images/classic/plug.svg")}
+body:not(.modern) .grid img[src="/images/modern/broadcast.svg"]{content:url("/images/classic/broadcast.svg")}
+body:not(.modern) .grid img[src="/images/modern/feed.svg"]{content:url("/images/classic/feed.svg")}
+body:not(.modern) .grid img[src="/images/modern/chart.svg"]{content:url("/images/classic/chart.svg")}
+body:not(.modern) .grid img[src="/images/modern/scan.svg"]{content:url("/images/classic/scan.svg")}
+body:not(.modern) .grid img[src="/images/modern/palette.svg"]{content:url("/images/classic/palette.svg")}
+body:not(.modern) .grid img[src="/images/modern/cast.svg"]{content:url("/images/classic/cast.svg")}
+body:not(.modern) .grid img[src="/images/modern/network.svg"]{content:url("/images/classic/network.svg")}
 body:not(.modern):is(.blue,.dark) .grid .settingLabel img{filter:drop-shadow(0 0 1px #eff8ffcc) drop-shadow(0 1px 1px #102a63)}
 body:not(.modern) .grid .band img{filter:drop-shadow(0 0 1px white) drop-shadow(0 1px 1px #102a63)}
 .recordingActions{display:inline-flex;vertical-align:middle;align-items:center;gap:2px}
@@ -750,7 +750,7 @@ body .scheduleChannel img.channelBadge{width:38px;height:26px;margin-right:6px}
 .channelLogoButton span{display:block}
 .channelLogoButton span::after{content:"Show Logos";visibility:hidden;display:block;height:0;overflow:hidden}
 body:not(.modern) .channelLogoButton svg{display:none}
-body:not(.modern) .channelLogoButton::before{content:"";width:23px;height:23px;flex:none;background:url("/images/classic-logos.svg") center/contain no-repeat}
+body:not(.modern) .channelLogoButton::before{content:"";width:23px;height:23px;flex:none;background:url("/images/classic/logos.svg") center/contain no-repeat}
 .modern .channelLogoButton svg{width:19px;height:19px}
 
 /* Remote playback uses the browser's native media controls in every theme. */
