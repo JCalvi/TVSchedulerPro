@@ -152,6 +152,7 @@ async function verify(){
     await page.locator('#key').fill(key)
     await page.locator('#login input[type=submit]').click()
     await page.locator('nav a[href*="action=12"]').waitFor()
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'navigate')
     assert.equal(await page.locator('nav>a').count(),7)
     // All approved artwork is served as a real 128px PNG, with no old SVGs.
     for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
@@ -1897,11 +1898,17 @@ async function verify(){
       const origin='https://'+localIp+':18443'
       const downloads=[]
       remoteBrowser.on('download',d=>downloads.push(d))
-      await remoteBrowser.goto(origin+recordingsPath)
+      // A fragment-only transition would leave the sign-in document on screen.
+      const destination=origin+recordingsPath+'?from=login%20test'
+      await remoteBrowser.goto(destination+'#recordings')
       await remoteBrowser.fill('#key',key)
       await remoteBrowser.fill('#user','test')
       await remoteBrowser.fill('#password','temporary-test')
       await remoteBrowser.click('#login input[type=submit]')
+      await remoteBrowser.waitForURL(destination)
+      assert.equal(await remoteBrowser.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'navigate')
+      assert.ok((await remoteBrowser.context().cookies(destination)).some(c=>
+        c.name==='tvsp-session'&&c.secure&&c.httpOnly&&c.sameSite==='Strict'))
       const modes=['stream','stream&compatible=1']
       for(const filename of ['Remote playback sample.ts','Remote damaged playback sample.ts']){
         const playableRow=remoteBrowser.locator('.recordingTable tbody tr').filter({hasText:filename})

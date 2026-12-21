@@ -71,7 +71,9 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
             headers['X-TVSP-Password']=encodeURIComponent(document.getElementById('password').value);
           }
           const result=await fetch('/session',{method:'POST',headers});
-          if(result.ok) location.reload();
+          // Firefox can withhold a Strict cookie on reload after a cross-site arrival.
+          // Drop the fragment so this always requests a document, even for an anchored link.
+          if(result.ok) location.replace(location.href.split('#')[0]);
           else document.getElementById('error').textContent='Check your sign-in details.';
         }
         document.getElementById('login').onsubmit=e=>{e.preventDefault();connect(document.getElementById('key').value.trim())};
