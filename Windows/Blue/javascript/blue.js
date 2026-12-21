@@ -55,7 +55,7 @@
       for (const link of list.querySelectorAll('a')) {
         link.className='setting'
         const label=link.textContent.trim()
-        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notification':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme Interface Options':'settings'}
+        const linkIcons={'Select Devices':'system-info','Channel Settings':'epg','Capture Paths and Names':'capture','Manage Captured Files':'ManageFiles','Auto Delete List':'auto-delete','Watch List':'watch','EPG Auto-Add List':'addsch','EPG Match Lists':'log','Run Auto-Add Scan':'reload','Auto-Add Conflicts':'exclaim','ReLoad EPG Data':'reload','EPG Data Source Settings':'source','Channel Mapping':'showchildren','EPG Data Report':'epg','Edit Tasks':'edit','Show Active Tasks':'play','Email Notifications':'email','General Options':'general','System Info':'system-info','Settings and Options Backup':'backup','Settings Backup':'backup','Theme & Appearance':'settings'}
         const icon=linkIcons[label]
         if(label==='EPG Data Source Settings')link.setAttribute('aria-label','EPG Sources')
         const span=document.createElement('span');span.className='settingLabel'
@@ -169,7 +169,7 @@
     if(center){
       const auto=path.endsWith('/EpgAutoAddDataRes'),sys=path.endsWith('/SystemDataRes'),epg=path.endsWith('/EpgDataRes'),channels=path.endsWith('/ChannelDataRes')
       const norm=s=>s.trim().replace(/\s+/g,' ')
-      const routeTitle=sys?({'':'System Info','02':'General Options','playback':'Remote Playback','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme Options','41':'Email Notifications','45':'Settings Backup'}[action||'']):
+      const routeTitle=sys?({'':'System Info','02':'General Options','playback':'Remote Playback','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme & Appearance','41':'Email Notifications','45':'Settings Backup'}[action||'']):
         auto?({'01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options','33':'Edit Watch List','36':'Watch List','25':'Auto-Add Conflicts'}[action||'01']):
         epg?({'02':'EPG Data Report','16':'EPG Sources','22':'Quick Search the EPG'}[action]):channels&&find('table.channelList')?'Channel List':
         path.endsWith('/FileManagementDataRes')?'Recorded Files':null
@@ -294,7 +294,7 @@
       else links[links.length-1].after(slot)
     }
   }
-  const sectionIcons={'Files & Paths':'files','EPG Lists':'auto_add','EPG Data Sources':'source','General Options':'general','Tasks':'RunTask','Devices and Channels':'cardsetup'}
+  const sectionIcons={'Files & Paths':'files','EPG Lists':'auto_add','EPG Data Sources':'source','System & Preferences':'general','Tasks':'RunTask','Devices and Channels':'cardsetup'}
   for(const h of document.querySelectorAll('main .grid .band h2')){
     const key=sectionIcons[h.textContent.trim().replace(/\s+/g,' ')]
     const image=h.querySelector('img')

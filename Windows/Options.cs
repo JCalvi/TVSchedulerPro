@@ -74,8 +74,8 @@ sealed partial class Classic
                 var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(ThemeLabel(p.Value)),
                     Tool(Sys+"?action=37&agent="+U(p.Key),"delete","Remove"))));
                 if(mappings=="")mappings="<tr><td colspan='3' class='emptyState'>No browser theme mappings configured.</td></tr>";
-                return Html(Screen("Theme Options",$"""
-                    <div class="bar pageHeading"><h1>Theme Options</h1>{Tool("/servlet/ApplyTransformRes?xml=null&xsl=kb-root","settings","Show Theme Interface","primary")}</div>
+                return Html(Screen("Theme & Appearance",$"""
+                    <div class="bar pageHeading"><h1>Theme &amp; Appearance</h1>{Tool("/servlet/ApplyTransformRes?xml=null&xsl=kb-root","settings","Show Theme Interface","primary")}</div>
                     <section>{Band("settings","Theme Settings")}
                     <form method="post" action="{Sys}"><input type="hidden" name="action" value="20">
                     <table class="standardTable themeSettingsTable"><tbody>

@@ -327,11 +327,13 @@ async function verify(){
     await page.goto(base+'/settings.html')
     assert.equal(await page.locator('main .grid section').count(),6)
     assert.deepEqual(await page.locator('main .grid section h2').allTextContents(),
-      ['Devices and Channels','Tasks','EPG Lists','EPG Data Sources','Files & Paths','General Options'])
+      ['Devices and Channels','Tasks','EPG Lists','EPG Data Sources','Files & Paths','System & Preferences'])
     const cards=page.locator('main .grid section')
     assert.deepEqual((await cards.nth(4).locator('.setting').allTextContents()).slice(-2),['Remote Playback','Network Access'])
     assert.deepEqual(await cards.last().locator('.setting').allTextContents(),
-      ['Email Notification','General Options','Theme Interface Options','Settings Backup','System Info'])
+      ['General Options','Email Notifications','Theme & Appearance','Settings Backup','System Info'])
+    assert.deepEqual(await cards.last().locator('a.setting').evaluateAll(links=>links.map(a=>new URL(a.href).searchParams.get('action'))),
+      ['02','41','19','45',null])
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {
