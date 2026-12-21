@@ -169,7 +169,7 @@ sealed partial class Classic
             string.Join(" · ",l.Addresses().Select(ip=>running&&!l.Bound.Contains(ip)?H(ip)+" (offline at startup, restart to retry)":$"https://{H(ip)}:{l.Port}/")));
         string pending=saved.Revision()==active.Revision()?"":$"<div class='pad pending'><strong>After restart</strong> {Endpoints(saved)}<br>Restart TV Scheduler Pro Windows in Windows Services when no recordings are running.</div>";
         return Html(Screen("Network Access",$"""
-            <div class="bar pageHeading"><h1>Network Access</h1></div>
+            <div class="bar pageHeading"><h1>Network Access</h1>{HelpButton("recoveryGuide","Manual recovery")}</div>
             <form class="networkAccess" action="?action=network" method="post">
               <input type="hidden" name="networkForm" value="1">
               <input type="hidden" name="revision" value="{H(post?Q("revision"):saved.Revision())}">
@@ -214,10 +214,12 @@ sealed partial class Classic
                   {(S.On("security.captcha")?Challenge("network"):"")}
                   <button type="submit" class="primary">Save Settings</button></div>
               </section>
-              <details class="pad"><summary>Manual recovery</summary>
-                <p>Stop TV Scheduler Pro Windows. Edit %ProgramData%\TV Scheduler Pro Windows\listener.json or replace it with listener.json.bak. To return to local access on port 8420, rename listener.json. Start the service again.</p>
-              </details>
             </form>
+            <dialog id="recoveryGuide" class="infoDialog" aria-labelledby="recoveryTitle">
+                <h2 id="recoveryTitle">Manual recovery</h2>
+                <p>Stop TV Scheduler Pro Windows. Edit %ProgramData%\TV Scheduler Pro Windows\listener.json or replace it with listener.json.bak. To return to local access on port 8420, rename listener.json. Start the service again.</p>
+                <button type="button" onclick="this.closest('dialog').close()">Close</button>
+            </dialog>
             <dialog id="webRulesGuide" aria-labelledby="webRulesTitle" style="max-width:min(32rem,85vw);border:1px solid #8996a8;border-radius:12px;padding:1.25rem;background:Canvas;color:CanvasText">
               <h2 id="webRulesTitle">Web access</h2>
               <p>Enter one IPv4 address, CIDR subnet or wildcard range per line. The most specific match wins. Unmatched devices are blocked.</p>

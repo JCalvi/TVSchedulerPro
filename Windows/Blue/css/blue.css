@@ -444,6 +444,11 @@ main .recordingTable .recordingName{overflow-wrap:anywhere}
 @media(max-width:850px){main .recordingTable{min-width:880px!important}}
 main .recordingTable td:last-child img{width:23px;height:23px;object-fit:contain}
 main .recordingsBack{display:none}
+main .infoDialog{box-sizing:border-box;width:min(40rem,92vw);max-height:82vh;overflow:auto;overflow-wrap:anywhere;white-space:normal;margin:auto;padding:20px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+main #pathGuide{width:min(56rem,92vw)}
+main .infoDialog::backdrop{background:#10234266}
+main .infoDialog>button{float:right}
+main button.programmeInfo{background:none;border:0;box-shadow:none;padding:0;white-space:normal;text-align:left;text-decoration:underline;color:inherit}
 main .taskHelp .pad p+p{margin-top:10px}
 .desktopList .xmlPicker{display:flex;gap:6px;align-items:center;flex-wrap:wrap;width:100%;max-width:100%}
 .desktopList.formPage .formFields .xmlPicker input#fileDIR{flex:1 1 240px;width:auto;min-width:160px;max-width:none}

@@ -296,7 +296,7 @@ sealed partial class Classic
     {
         var (title,body)=key switch
         {
-            "sources"=>("Sources","<p>TVSP reads enabled sources in priority order. Use the arrows to reorder them. Run Now tests a saved source without changing the live guide.</p><p>Edit channel map links file or web channel IDs to EPG names. You can edit a disabled local file. Broadcast uses TVSP mappings automatically. Multiple broadcast rows share a scan.</p><p>Preview import lets you review an old SafeXMLTV configuration before saving.</p>"),
+            "sources"=>("Sources","<p>TVSP reads enabled sources in priority order. Use the arrows to reorder them. Run Now tests a saved source without changing the live guide.</p><p>Edit channel map links file or web channel IDs to EPG names. You can edit a disabled local file. Broadcast uses TVSP mappings automatically. Multiple broadcast rows share a scan.</p><p>Preview import lets you review an old SafeXMLTV configuration before saving.</p><h3>How merge methods work</h3><p><b>SubTitle</b> prefers the longest subtitle, then the longest description.<br><b>Description</b> prefers the longest description.<br><b>Match</b> requires an exclusive match.<br><b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p><p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p>"),
             "updates"=>("Updates","<p>Enter daily time in 24-hour format using the recorder’s local clock. Before loading runs first and TVSP waits up to ten minutes for it.</p><p>After loading starts once the guide and Auto-Add update succeeds. Watching files replaces the daily schedule and skips Before loading. Unchanged files and previews do not trigger After loading.</p>"),
             "processing"=>("Guide processing","<p>Minimum programmes protects against a failed download that still produces valid XML with too few listings. TVSP checks the total valid listings in each download or manual upload before channel mapping. With 10, a feed of nine listings is rejected. A usable cached copy can be used instead. For a small test feed, use 1.</p><p>At least one listing must be current or upcoming. Local paths and fresh automatic broadcast scans use a minimum of one. Cache days limits how long a saved copy can be reused. Zero disables cache reuse.</p><p>Days ahead limits future listings. Days to keep starts at midnight today for 1, yesterday for 2, or now for 0. Import unchanged bypasses merge processing. Automatic pruning of history for inactive lists is currently inactive.</p>"),
             "advanced"=>("Advanced settings","<p>The overlap warning reports conflicting listings. Programme search URL sets the external search address. Global adjustment shifts times in minutes. Leave it at zero unless listings are consistently early or late.</p><p>Match rounding groups starts into time slots on the same channel for comparison. Zero requires identical start times. Duration limits filter short or long listings before merging.</p>"),
@@ -420,12 +420,7 @@ sealed partial class Classic
             <details id="importOptions"><summary>Import configuration</summary>
             <div class="flex"><label>SafeXMLTV Import File <input form="profileImport" name="file" type="file" accept=".xml" required></label>
             <button form="profileImport" type="submit">Preview import</button></div></details>
-            <details><summary>How merge methods work</summary>
-            <p><b>SubTitle</b> prefers the longest subtitle, then the longest description.<br>
-            <b>Description</b> prefers the longest description.<br>
-            <b>Match</b> requires an exclusive match.<br>
-            <b>Empty</b> accepts an exclusive match or an empty timeslot without merging.</p>
-            <p>Titles use Title Case. Times follow the XMLTV timestamps and the recorder’s local time zone. Use Preview merged guide to test your saved settings against loaded sources.</p></details></div></section>
+            </div></section>
             <template id="safeTemplate">{template}</template>
             {ScheduleFields()}
             <section id="safeProcessing">{GuideHelp("processing")}{Band("epg","Guide processing")}

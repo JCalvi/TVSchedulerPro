@@ -87,17 +87,17 @@ sealed partial class Classic
                     </td></tr>
                     </tbody></table><div class="formFooter"><input type="submit" class="primary" value="Apply Settings"></div></form></section>
                     {LogoPicker}
-                    <section class="dataList">{Band("settings","Browser Agent to Theme Mapping")}
+                    <section class="dataList">{Band("settings","Browser Agent to Theme Mapping",HelpButton("mappingGuide","Browser agent mapping help"))}
                     <div class="scroll"><table class="standardTable themeMappingTable"><colgroup><col><col style="width:22%"><col style="width:125px"></colgroup>
                     <thead><tr><th>Agent String</th><th>Theme</th><th>Actions</th></tr></thead><tbody>{mappings}</tbody></table></div>
                     <form class="formFooter themeMappingForm" method="post" action="{Sys}"><input type="hidden" name="action" value="36">
                     <input type="text" name="agent" aria-label="Browser agent" required value="{H(agent)}">
                     <select name="theme" aria-label="Keyboard theme">{themeOptions}</select>
                     <input type="submit" class="primary" value="Add Mapping"></form></section>
-                    <section><details class="taskHelp"><summary>Browser agent mapping help</summary><div class="pad">
+                    <dialog id="mappingGuide" class="infoDialog taskHelp" aria-labelledby="mappingTitle"><h2 id="mappingTitle">Browser agent mapping help</h2><div class="pad">
                     <p>Map a browser user agent to a keyboard theme for phones, portable devices or other browsers. The text field is initially populated with the current browser's user agent.</p>
                     <p>A mapping can use a substring such as Firefox. Matching is case-insensitive, with the longest matching substring taking priority. Select a theme and add the mapping, then use Show Theme Interface to test it.</p>
-                    </div></details></section>
+                    </div><button type="button" onclick="this.closest('dialog').close()">Close</button></dialog>
                     """));
             case "20":case "36":case "37":return Change(Sys+"?action=19",()=>store.Update(x=>{
                 var name=Q("agent").Trim();
@@ -146,7 +146,8 @@ sealed partial class Classic
             bool first=s.On("capture.autoselectmethod");
             var method="<select name='AutoSelectType'>"+Option("0","Most Free Space",!first)+Option("1","First With Enough Space",first)+"</select>";
             var body=$"""
-                <div class="bar pageHeading"><h1>Paths and Names</h1>{Tool(Sys+"?action=31","add","Add Path","primary")}</div>
+                <div class="bar pageHeading"><h1>Paths and Names</h1>
+                <div class="flex">{HelpButton("pathGuide","Path settings and filename codes")}{Tool(Sys+"?action=31","add","Add Path","primary")}</div></div>
                 <section class="dataList">{Band("capture","Capture Paths")}
                 <table><thead><tr><th>Folder</th><th>Available space</th><th>Actions</th></tr></thead>
                 <tbody>{RowsFor(s.Paths,"28")}</tbody></table></section>
@@ -166,8 +167,12 @@ sealed partial class Classic
                 <form class="pad flex" name="newPattern" action="?action=29" method="post">
                 <label for="pattern">Add new pattern</label><input id="pattern" name="pattern" required><input class="primary" type="submit" value="Add">
                 </form></section>
+                <dialog id="pathGuide" class="infoDialog" aria-labelledby="pathTitle">
+                  <h2 id="pathTitle">Path settings and filename codes</h2>
+                  <div class="pad pathHelp">{Raw("templates/CapturePaths")}</div>
+                  <button type="button" onclick="this.closest('dialog').close()">Close</button>
+                </dialog>
                 """;
-            body+="<section><details><summary>Path settings and filename codes</summary><div class='pad pathHelp'>"+Raw("templates/CapturePaths")+"</div></details></section>";
             return Html(Screen("Paths and Names",body));
         }
         if(Action=="31"&&!post) return Html(CaptureBrowser());

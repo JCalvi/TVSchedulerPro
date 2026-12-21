@@ -513,12 +513,22 @@ sealed partial class Classic
             {
                 int page=Math.Clamp(N("page"),0,(entries.Count-1)/100);
                 html.Append("<div class='scroll'><table class='standardTable'><thead><tr><th>Start</th><th>Finish</th><th>Channel</th><th>Programme</th><th>Source</th></tr></thead><tbody>");
+                int programmeIndex=0;
                 foreach(var entry in entries.Skip(page*100).Take(100))
                 {
+                    string infoId=$"programme-{programmeIndex++}";
                     var item=entry.Item;
                     var xml=entry.Xml;
                     string repeat=xml.Element("previously-shown")!=null?" · Repeat":"";
-                    html.Append($"<tr><td>{item.Start.LocalDateTime:dd MMM HH:mm}</td><td>{item.End.LocalDateTime:HH:mm}</td><td>{H(item.Channel)}</td><td><details><summary>{H(xml.Element("title")!.Value)}{repeat}</summary>{H((string?)xml.Element("sub-title")??"")}<p>{H((string?)xml.Element("desc")??"")}</p></details></td><td>{H(entry.Source)}</td></tr>");
+                    string title=H(xml.Element("title")!.Value)+repeat;
+                    html.Append($"""
+                        <tr><td>{item.Start.LocalDateTime:dd MMM HH:mm}</td><td>{item.End.LocalDateTime:HH:mm}</td><td>{H(item.Channel)}</td>
+                        <td><button type="button" class="programmeInfo" popovertarget="{infoId}">{title}</button>
+                        <div popover id="{infoId}" class="infoDialog">
+                          <button type="button" popovertarget="{infoId}" popovertargetaction="hide">Close</button>
+                          <h3>{title}</h3>{H((string?)xml.Element("sub-title")??"")}<p>{H((string?)xml.Element("desc")??"")}</p>
+                        </div></td><td>{H(entry.Source)}</td></tr>
+                        """);
                 }
                 html.Append("</tbody></table></div><div class='pad bar'>");
                 if(page>0)html.Append($"<a href='{FeedRoute}?action=merge&amp;page={page-1}'>Previous</a>");
