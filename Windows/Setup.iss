@@ -165,7 +165,7 @@ function CloseTrayHandle(ProcessHandle: THandle): LongWord;
 function TrayWindowPID(Wnd: HWND; var PID: LongWord): LongWord;
   external 'GetWindowThreadProcessId@user32.dll stdcall';
 
-function IsTrayCommand(Command: String): Boolean;
+function InstalledHelper(Command: String): String;
 var Path, Args: String;
 begin
   Path := ExpandConstant('{app}\{#Exe}');
@@ -174,18 +174,20 @@ begin
     Args := Copy(Command, Length(Path)+3, Length(Command))
   else if CompareText(Copy(Command, 1, Length(Path)), Path) = 0 then
     Args := Copy(Command, Length(Path)+1, Length(Command))
-  else begin Result := False; Exit; end;
-  Result := (Args = ' --tray') or (Args = ' --tray --startup');
+  else begin Result := ''; Exit; end;
+  Result := '';
+  if (Args = ' --tray') or (Args = ' --tray --startup') then Result := 'tray'
+  else if Args = ' --check-updates' then Result := 'updater';
 end;
 
-procedure CloseInstalledTray(Services: Variant; Query: String; PID: LongWord; ForceExit: Boolean);
-var Matches, Item: Variant; Window: HWND; Owner: LongWord; Handle: THandle;
+procedure CloseInstalledHelper(Services: Variant; Query: String; PID: LongWord; ForceExit: Boolean);
+var Matches, Item: Variant; Window: HWND; Owner: LongWord; Handle: THandle; Kind: String;
 begin
   Handle := 0;
   if ForceExit then begin
     Handle := OpenTrayProcess(1, 0, PID); // PROCESS_TERMINATE
     if Handle = 0 then begin
-      Log(Format('Cannot open tray PID %d for shutdown.', [PID]));
+      Log(Format('Cannot open TVSP PID %d for shutdown.', [PID]));
       Exit;
     end;
   end;
@@ -195,20 +197,23 @@ begin
     Matches := Services.ExecQuery(Query + ' AND ProcessId=' + IntToStr(PID) + ' AND CommandLine IS NOT NULL');
     if Matches.Count <> 1 then Exit;
     Item := Matches.ItemIndex(0);
-    if not IsTrayCommand(Item.CommandLine) then Exit;
+    Kind := InstalledHelper(Item.CommandLine);
+    if Kind = '' then Exit;
     if ForceExit then begin
       if EndTrayProcess(Handle, 1) <> 0 then
-        Log(Format('Ended remaining TVSP tray PID %d after grace period.', [PID]))
+        Log(Format('Ended remaining TVSP %s PID %d after grace period.', [Kind, PID]))
       else
-        Log(Format('Failed to end TVSP tray PID %d.', [PID]));
+        Log(Format('Failed to end TVSP %s PID %d.', [Kind, PID]));
     end else begin
-      Window := FindWindowByClassName('TVSPWindowsTray');
+      // Build 246 may have a hidden top-level updater window.
+      if Kind = 'updater' then Window := FindWindowByClassName('TVSPUpdateWindow')
+      else Window := FindWindowByClassName('TVSPWindowsTray');
       Owner := 0;
       if Window <> 0 then TrayWindowPID(Window, Owner);
       if (Owner = PID) and PostMessage(Window, $0010, 0, 0) then
-        Log(Format('Requested TVSP tray shutdown for PID %d.', [PID]))
+        Log(Format('Requested TVSP %s shutdown for PID %d.', [Kind, PID]))
       else
-        Log(Format('No reachable TVSP tray window for PID %d.', [PID]));
+        Log(Format('No reachable TVSP %s window for PID %d.', [Kind, PID]));
     end;
   finally
     if Handle <> 0 then CloseTrayHandle(Handle);
@@ -216,7 +221,7 @@ begin
 end;
 
 // The service must be stopped before entering this function. The executable
-// can also be in use by trays on other desktops or in disconnected sessions.
+// can also be in use by trays or updaters on other desktops or in disconnected sessions.
 function WaitRecorderExit: String;
 var Locator, Services, Processes, Item: Variant; I, J, Count: Integer;
     Path, Query, Remaining: String; PID: LongWord;
@@ -238,7 +243,7 @@ begin
         PID := Item.ProcessId;
         if Remaining <> '' then Remaining := Remaining + ', ';
         Remaining := Remaining + IntToStr(PID);
-        if I <> 120 then CloseInstalledTray(Services, Query, PID, I = 20);
+        if I <> 120 then CloseInstalledHelper(Services, Query, PID, I = 20);
       end;
     end;
     if I < 120 then Sleep(500);

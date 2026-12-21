@@ -73,11 +73,28 @@ Set-Content "$app\win\ffmpeg\x264.tar.gz" 'old source'
 # A silent install skips the post-install tray launch. Start the actual tray
 # so this upgrade exercises the normal WM_CLOSE path, including its exit code.
 $exe = "$app\TVSchedulerPro.exe"
+# Reproduce build 246 by hiding the real updater after its window is ready.
+Add-Type -Namespace TVSPTest -Name Window -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool ShowWindow(System.IntPtr hwnd, int command);
+'@
+$updater = Start-Process -FilePath $exe -ArgumentList '--check-updates' -WindowStyle Hidden -PassThru
 $tray = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
 try {
     Start-Sleep -Seconds 2
     if ($tray.HasExited) { throw 'Installed tray exited before upgrade' }
+    for ($i=0; $i -lt 100 -and !$updater.HasExited; $i++) {
+        $updater.Refresh()
+        if ($updater.MainWindowHandle -ne 0) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if ($updater.HasExited -or $updater.MainWindowTitle -ne 'TV Scheduler Pro - Check for Updates' -or
+        ![TVSPTest.Window]::ShowWindow($updater.MainWindowHandle, 0)) { throw 'Cannot hide installed update window' }
     Invoke-SetupTest $setup 'upgrade'
+    if (!$updater.WaitForExit(5000) -or $updater.ExitCode -ne 0 -or
+        !(Select-String -LiteralPath "$env:RUNNER_TEMP\upgrade.log" -SimpleMatch "Requested TVSP updater shutdown for PID $($updater.Id)." -Quiet)) {
+        throw 'Setup did not close the hidden updater gracefully'
+    }
     if (!$tray.WaitForExit(5000) -or $tray.ExitCode -ne 0) { throw 'Tray did not exit gracefully' }
     if (!(Select-String -LiteralPath "$env:RUNNER_TEMP\upgrade.log" -SimpleMatch "Requested TVSP tray shutdown for PID $($tray.Id)." -Quiet)) {
         throw 'Upgrade did not request shutdown of the installed tray'
@@ -85,6 +102,8 @@ try {
 } finally {
     if (!$tray.HasExited) { $tray.Kill() }
     $tray.Dispose()
+    if (!$updater.HasExited) { $updater.Kill() }
+    $updater.Dispose()
 }
 Confirm-Recorder
 if ((Get-FileHash $config).Hash -ne $original) { throw 'Startup overwrote saved LAN settings' }
@@ -170,7 +189,7 @@ $other = Join-Path $fixture 'TVSchedulerPro.exe'
 @'
 class Fixture {
     static void Main(string[] args) {
-        System.Threading.Thread.Sleep(args[0] == "--tray-extra" ? 22000 : 180000);
+        System.Threading.Thread.Sleep(args[0] == "--tray-extra" || args.Length > 1 && args[0] == "--check-updates" ? 22000 : 180000);
     }
 }
 '@ | Set-Content -LiteralPath "$fixture\Fixture.cs" -Encoding ascii
@@ -179,6 +198,9 @@ if ($LASTEXITCODE) { throw 'Cannot create tray shutdown fixture' }
 Copy-Item -LiteralPath $other -Destination $exe -Force
 $unreachable = Start-Process $exe -ArgumentList '--tray --startup' -PassThru
 $helper = Start-Process $exe -ArgumentList '--tray-extra' -PassThru
+$stuckUpdate = Start-Process $exe -ArgumentList '--check-updates' -PassThru
+$extraArgs = Start-Process $exe -ArgumentList '--check-updates extra' -PassThru
+$otherUpdate = Start-Process $other -ArgumentList '--check-updates' -PassThru
 $unrelated = Start-Process $other -ArgumentList '--tray' -PassThru
 try {
     Invoke-SetupTest $setup 'repair-partial'
@@ -186,11 +208,18 @@ try {
         !(Select-String -LiteralPath "$env:RUNNER_TEMP\repair-partial.log" -SimpleMatch "Ended remaining TVSP tray PID $($unreachable.Id) after grace period." -Quiet)) {
         throw 'Upgrade did not recover from an unreachable startup tray'
     }
+    if (!$stuckUpdate.HasExited -or $stuckUpdate.ExitCode -ne 1 -or
+        !(Select-String -LiteralPath "$env:RUNNER_TEMP\repair-partial.log" -SimpleMatch "Ended remaining TVSP updater PID $($stuckUpdate.Id) after grace period." -Quiet)) {
+        throw 'Setup did not recover from an unreachable updater'
+    }
+    if (!$extraArgs.HasExited -or $extraArgs.ExitCode -ne 0 -or $otherUpdate.HasExited) {
+        throw 'Setup affected an unrelated updater command or installation'
+    }
     if (!$helper.HasExited -or $helper.ExitCode -ne 0 -or $unrelated.HasExited) {
         throw 'Setup affected a non-tray process or another installation'
     }
 } finally {
-    foreach ($child in $unreachable,$helper,$unrelated) {
+    foreach ($child in $unreachable,$helper,$unrelated,$stuckUpdate,$extraArgs,$otherUpdate) {
         if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }
         $child.Dispose()
     }
