@@ -155,7 +155,7 @@ sealed partial class Classic
                 .OrderBy(d=>d.Name,StringComparer.OrdinalIgnoreCase);
             var links=string.Concat(folders.Select(d=>$"<tr><td colspan='{(keyboard?3:5)}'>{FolderLink(d.FullName,d.Name)}</td></tr>"));
             PvrCatalogue.CacheTiming timing=default;
-            var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx,out timing).ToDictionary(e=>e.Path,e=>e.Recording,StringComparer.OrdinalIgnoreCase);
+            var metadata=keyboard?null:PvrCatalogue.WebSnapshot(state,ctx,out timing).ToDictionary(e=>e.Path,StringComparer.OrdinalIgnoreCase);
             var rows=new StringBuilder();
             var files=folder.GetFiles().Where(Visible);
             var ordered=OrderRecordings(files,sort,f=>f.Name,f=>f.LastWriteTimeUtc);
@@ -171,7 +171,12 @@ sealed partial class Classic
                         busy?null:route+"?action=02"+args,play);
                 }
                 if(keyboard)rows.Append($"<tr><td nowrap width='95%' class='separator'>{H(f.Name)}</td><td nowrap class='separator'>{f.Length/1024:N0} KB</td><td nowrap class='separator'>{link}</td></tr>");
-                else rows.Append(RecordingRow(f.Name,f.Length,metadata?.GetValueOrDefault(f.FullName),link));
+                else
+                {
+                    var info=metadata?.GetValueOrDefault(f.FullName);
+                    rows.Append(RecordingRow(f.Name,f.Length,info!=null&&info.Size==f.Length&&info.Modified==f.LastWriteTimeUtc&&
+                        info.Created==f.CreationTimeUtc?info.Recording:null,link));
+                }
             }
             var fileRows=state.Int("filebrowser.dirsattop",1)==1?links+rows:rows.ToString()+links;
             if(keyboard)return Html(Layout(header+PlayScript,fileRows));

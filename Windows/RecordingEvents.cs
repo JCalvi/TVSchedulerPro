@@ -1,6 +1,7 @@
 // A persistent authenticated recording-change stream. No periodic catalogue scan.
 sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostApplicationLifetime lifetime):BackgroundService
 {
+    internal PvrCatalogue.WebIndex Index {get;}=new(store.DataDirectory);
     readonly System.Threading.Channels.Channel<bool> changes=System.Threading.Channels.Channel.CreateBounded<bool>(
         new System.Threading.Channels.BoundedChannelOptions(1){FullMode=System.Threading.Channels.BoundedChannelFullMode.DropOldest,SingleReader=true});
     readonly object gate=new();
@@ -101,6 +102,14 @@ sealed class RecordingEvents(Store store,ILogger<RecordingEvents> log,IHostAppli
                 reset=force||resetMetadata;resetMetadata=false;
             }
             PvrCatalogue.Invalidate(paths,reset);
+            try
+            {
+                var scan=Index.Refresh(store.Current,paths,reset);
+                if(scan.TotalMs>1000)
+                    log.LogInformation("Background recordings refresh took {Elapsed:F1} ms, parsed {Parsed}, reused {Reused}, media opens {Opens}",
+                        scan.TotalMs,scan.Parsed,scan.Reused,scan.OpenChecks);
+            }
+            catch(Exception ex){log.LogWarning(ex,"Unable to refresh the recordings display cache");}
         }
         lock(gate){
             if((flags&Recordings)!=0)recordingVersion++;

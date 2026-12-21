@@ -73,7 +73,7 @@ sealed partial class Classic
             if(Action!="")
             {
                 var id=Q("id");
-                var entry=PvrCatalogue.Snapshot(state).FirstOrDefault(x=>RemoteVisible(x,masks)&&RecordingId(x)==id);
+                var entry=PvrCatalogue.WebRows(state,ctx,out _).FirstOrDefault(x=>RemoteVisible(x,masks)&&RecordingId(x)==id);
                 if(entry==null || RemoteFile(state,entry) is not FileInfo file)return Results.NotFound();
                 if(Action=="playing")
                 {
@@ -125,7 +125,7 @@ sealed partial class Classic
             var sort=RecordingSort(ctx);
             var catalogue=PvrCatalogue.WebSnapshot(state,ctx,out var timing);
             var rows=new StringBuilder();
-            foreach(var item in OrderRecordings(catalogue.Where(e=>RemoteVisible(e,masks)),sort,
+            foreach(var item in OrderRecordings(catalogue.Where(e=>RemoteVisible(e,masks)&&!PvrCatalogue.Writing(state,e.Path)),sort,
                 e=>Path.GetFileName(e.Path),e=>e.Modified))
             {
                 var name=Path.GetFileName(item.Path);
@@ -138,7 +138,7 @@ sealed partial class Classic
                 }
                 rows.Append(RecordingRow(name,item.Size,item.Recording,actions));
             }
-            var result=Html(RecordingScreen(RemoteRoute,sort,rows.ToString(),"No completed recordings available."));
+            var result=Html(RecordingScreen(RemoteRoute,sort,rows.ToString(),timing.Reason=="warming"?"Loading recordings…":"No completed recordings available."));
             PvrCatalogue.WebTiming(ctx,started,timing);
             return result;
         }

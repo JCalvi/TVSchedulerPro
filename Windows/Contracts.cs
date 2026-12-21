@@ -14,6 +14,7 @@ record PickerResponse(bool Available,[property:JsonIgnore(Condition=JsonIgnoreCo
 [JsonSerializable(typeof(PvrChannel[]))]
 [JsonSerializable(typeof(PvrProgramme[]))]
 [JsonSerializable(typeof(PvrTimer[]))]
+[JsonSerializable(typeof(PvrCatalogue.DisplayCache))]
 [JsonSerializable(typeof(PvrRecording[]))]
 [JsonSerializable(typeof(PvrTimerRequest))]
 [JsonSerializable(typeof(State))]

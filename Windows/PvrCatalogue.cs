@@ -21,7 +21,7 @@ static class PvrCatalogue
     static string cacheKey="";
     static bool dirty=true,metadataWasReset;
     // Store only the scalar fields used by the catalogue, not complete XML trees.
-    sealed record SidecarData(long Size,DateTime Modified,DateTime Created,string Root,Dictionary<string,string> Fields);
+    internal sealed record SidecarData(long Size,DateTime Modified,DateTime Created,string Root,Dictionary<string,string> Fields);
     static Dictionary<string,SidecarData> sidecars=new(Names);
     static readonly HashSet<string> MetadataFields=new(StringComparer.Ordinal){
         "ws_fullfilename","filename","epg_title","ws_name","title","showtitle","epg_subtitle","tagline",
@@ -38,8 +38,9 @@ static class PvrCatalogue
         int Directories=0,int Files=0,int OpenChecks=0,int IdentitiesReused=0,string Reason="");
     // Directory and artwork checks are shared only within a single refresh.
     // Never reuse these checks for play/delete or across filesystem events.
-    sealed class ScanIo(Entry[] previous)
+    sealed class ScanIo(Entry[] previous,bool displayOnly=false)
     {
+        internal readonly bool DisplayOnly=displayOnly;
         internal readonly Dictionary<string,Entry> Previous=previous.ToDictionary(e=>e.Path,Names);
         internal readonly Dictionary<string,bool> SafeDirs=new(Names),ArtworkFiles=new(Names);
         internal readonly HashSet<string> Visited=new(Names);
@@ -210,6 +211,8 @@ static class PvrCatalogue
                 !SafeFile(f,io)||f.Length<=0)return false;
             bool recent=f.LastWriteTimeUtc>DateTime.UtcNow.AddSeconds(-10);
             if(recent&&!(managed?[f.FullName]??s.Managed).Any(m=>Names.Equals(m.File,f.FullName)&&m.Size==f.Length&&m.Modified==f.LastWriteTimeUtc))return false;
+            // The web list is a display hint. Never use it as permission to open a file.
+            if(io?.DisplayOnly==true)return true;
             // Only discovery can supply a previously verified entry. A silent external
             // writer may leave a row visible, so actions always check the live file.
             if(!recent&&previous!=null&&previous.Attributes==f.Attributes&&!recheck.Contains(f.FullName))return true;
@@ -315,11 +318,90 @@ static class PvrCatalogue
             return cached;
         }
     }
+    // One writer (RecordingEvents). Requests only read fully materialised arrays.
+    // Persist parsed sidecars, never action tokens, permissions or media paths to serve.
+    internal sealed record DisplayCache(string Configuration,Dictionary<string,SidecarData> Metadata);
+    internal sealed class WebIndex(string directory)
+    {
+        sealed record View(string Key,Entry[] Rows);
+        volatile View? view;
+        Dictionary<string,SidecarData>? metadata;
+        readonly string path=Path.Combine(directory,"recordings-v1.cache");
+        const int Limit=32*1024*1024;
+        internal Entry[]? Read(State state)
+        {
+            var current=view;
+            return current!=null&&current.Key==Configuration(state)?current.Rows:null;
+        }
+        Dictionary<string,SidecarData> Load(string key)
+        {
+            try
+            {
+                using var file=File.OpenRead(path);
+                if(file.Length is >0 and <=Limit)
+                {
+                    var saved=System.Text.Json.JsonSerializer.Deserialize(file,Contracts.For<DisplayCache>());
+                    if(saved!=null && saved.Configuration==key && saved.Metadata!=null &&
+                        saved.Metadata.Values.All(v=>v!=null && v.Fields!=null && v.Fields.Values.All(x=>x!=null)))
+                        return new(saved.Metadata,Names);
+                }
+            }
+            catch(Exception e) when(Recoverable(e)||e is System.Text.Json.JsonException){}
+            return new(Names);
+        }
+        void Save(string key)
+        {
+            var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try
+            {
+                using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {
+                    System.Text.Json.JsonSerializer.Serialize(stream,new DisplayCache(key,metadata!),Contracts.For<DisplayCache>());
+                    if(stream.Length>Limit)return;
+                }
+                File.Move(temp,path,true);
+            }
+            catch(Exception e) when(Recoverable(e)){}
+            finally {try{File.Delete(temp);}catch(Exception e) when(Recoverable(e)){}}
+        }
+        internal CacheTiming Refresh(State state,string[] changes,bool reset)
+        {
+            var started=Stopwatch.GetTimestamp();
+            var key=Configuration(state);
+            var current=view;
+            bool discard=reset||(current!=null&&current.Key!=key);
+            var previous=discard?new Dictionary<string,SidecarData>(Names):metadata??Load(key);
+            int before=previous.Count;
+            foreach(var changed in changes)
+            {
+                previous.Remove(changed);
+                if(!RelevantFile(changed))
+                    foreach(var name in previous.Keys.Where(k=>Under(k,changed)).ToArray())previous.Remove(name);
+            }
+            var scan=new MetadataScan(previous);
+            var io=new ScanIo(discard||current==null?[]:current.Rows,displayOnly:true);
+            var rows=Scan(state,scan,io);
+            metadata=scan.Next;
+            view=new(key,rows);
+            if(discard||scan.Parsed!=0||before!=metadata.Count)Save(key);
+            return new(true,scan.Parsed,scan.Reused,scan.Milliseconds,Stopwatch.GetElapsedTime(started).TotalMilliseconds,0,
+                io.EnumerationMs,io.DirectoryMs,io.EligibilityMs,io.OpenMs,io.ArtworkMs,io.Directories,io.Files,io.OpenChecks,io.IdentitiesReused,"background");
+        }
+    }
+    internal static Entry[] WebRows(State s,HttpContext? ctx,out CacheTiming timing)
+    {
+        var index=ctx?.RequestServices?.GetService<RecordingEvents>()?.Index;
+        if(index==null)return Snapshot(s,out timing);
+        var started=Stopwatch.GetTimestamp();
+        var rows=index.Read(s);
+        timing=new(false,0,0,0,Stopwatch.GetElapsedTime(started).TotalMilliseconds,0,Reason:rows==null?"warming":"hit");
+        return rows??[];
+    }
     internal static Entry[] WebSnapshot(State s,HttpContext? ctx,out CacheTiming timing)
     {
-        var rows=Snapshot(s,out timing);
+        var rows=WebRows(s,ctx,out timing);
         if(ctx!=null)ctx.Response.Headers.Append("Server-Timing",FormattableString.Invariant(
-            $"catalogue;dur={timing.TotalMs:F1};desc=\"{(timing.Refresh?"refresh":"hit")}; parsed {timing.Parsed}, reused {timing.Reused}\", metadata;dur={timing.MetadataMs:F1}, enumeration;dur={timing.EnumerationMs:F1}, directories;dur={timing.DirectoryMs:F1}, eligibility;dur={timing.EligibilityMs:F1}, fileopen;dur={timing.OpenMs:F1}, artwork;dur={timing.ArtworkMs:F1}"));
+            $"catalogue;dur={timing.TotalMs:F1};desc=\"{(timing.Refresh?"refresh":timing.Reason)}; parsed {timing.Parsed}, reused {timing.Reused}\", metadata;dur={timing.MetadataMs:F1}, enumeration;dur={timing.EnumerationMs:F1}, directories;dur={timing.DirectoryMs:F1}, eligibility;dur={timing.EligibilityMs:F1}, fileopen;dur={timing.OpenMs:F1}, artwork;dur={timing.ArtworkMs:F1}"));
         return rows;
     }
     internal const int SlowRecordingsEventId=1101;
@@ -329,7 +411,7 @@ static class PvrCatalogue
         string summary=FormattableString.Invariant($"Slow Recordings page ({route}): total {elapsed:F1} ms");
         if(timing is not {} t)return summary+"; catalogue not used.";
         return summary+FormattableString.Invariant(
-            $"; catalogue {t.TotalMs:F1} ms ({(t.Refresh?"refresh":"hit")}); metadata {t.MetadataMs:F1} ms; cache lock wait {t.WaitMs:F1} ms; outside catalogue {Math.Max(0,elapsed-t.TotalMs):F1} ms; parsed {t.Parsed}, reused {t.Reused}; reason {t.Reason}; enumeration {t.EnumerationMs:F1} ms ({t.Directories} directories, {t.Files} files); directory safety {t.DirectoryMs:F1} ms; eligibility {t.EligibilityMs:F1} ms (including file open {t.OpenMs:F1} ms, {t.OpenChecks} checks); artwork {t.ArtworkMs:F1} ms; file identities reused {t.IdentitiesReused}.");
+            $"; catalogue {t.TotalMs:F1} ms ({(t.Refresh?"refresh":t.Reason)}); metadata {t.MetadataMs:F1} ms; cache lock wait {t.WaitMs:F1} ms; outside catalogue {Math.Max(0,elapsed-t.TotalMs):F1} ms; parsed {t.Parsed}, reused {t.Reused}; reason {t.Reason}; enumeration {t.EnumerationMs:F1} ms ({t.Directories} directories, {t.Files} files); directory safety {t.DirectoryMs:F1} ms; eligibility {t.EligibilityMs:F1} ms (including file open {t.OpenMs:F1} ms, {t.OpenChecks} checks); artwork {t.ArtworkMs:F1} ms; file identities reused {t.IdentitiesReused}.");
     }
     internal static void WebTiming(HttpContext? ctx,long started,CacheTiming? timing=null)
     {

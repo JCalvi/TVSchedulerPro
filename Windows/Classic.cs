@@ -189,7 +189,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     const string ListWatchScript="""
         (() => {
           // EventSource reconnects only when its persistent connection is lost.
-          // No timer requests, background scans or refresh polling.
+          // No timer requests or refresh polling from the browser.
           const stream=new EventSource(tvspWatchUrl);
           let changed=false;
           const refresh=()=>{

@@ -1260,7 +1260,9 @@ async function verify(){
     assert.equal(await page.locator('.recordingDuration').filter({hasText:'1h 0m'}).count(),1)
     const timing=(await page.request.get(page.url())).headers()['server-timing']
     assert.match(timing,/catalogue;dur=/)
-    assert.match(timing,/metadata;dur=/)
+    assert.match(timing,/metadata;dur=0\.0(?:,|$)/)
+    assert.match(timing,/fileopen;dur=0\.0(?:,|$)/)
+    assert.doesNotMatch(timing,/desc="refresh/)
     for(const metric of ['enumeration','directories','eligibility','fileopen','artwork'])assert.ok(timing.includes(metric+';dur='),metric)
     assert.match(timing,/recordings;dur=/)
     const recordLogos=page.locator('#recordingsHeading .channelLogoButton')

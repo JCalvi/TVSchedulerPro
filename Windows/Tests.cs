@@ -2,6 +2,65 @@ using System.Xml.Linq;
 
 static class Tests
 {
+    static void TestWebIndex(State state,Action<bool,string> check)
+    {
+        var root=Directory.CreateTempSubdirectory("tvsp-web-index-");
+        try
+        {
+            var folder=root.CreateSubdirectory("captures").FullName;
+            var sample=(state with {Folder=folder,Jobs=[],Archive=[],Managed=[]}).SetOptions(
+                ("capture.path",folder),("capture_epnfo.path.details","same"),("capture.path.details","same"),("capture_art.path.details","none"));
+            var old=DateTime.UtcNow.AddMinutes(-5);
+            for(int i=0;i<320;i++)
+            {
+                var path=Path.Combine(folder,$"Example{i}.ts");
+                File.WriteAllBytes(path,[1,2,3]);
+                File.SetLastWriteTimeUtc(path,old);
+                if(i==319)continue;
+                File.WriteAllText(path+".xml","<capture><ws_channel>ABC HD</ws_channel></capture>");
+                File.WriteAllText(Path.ChangeExtension(path,".nfo"),"<episodedetails><title>Original</title></episodedetails>");
+            }
+            var index=new PvrCatalogue.WebIndex(root.FullName);
+            check(index.Read(sample)==null,"Web request never initiates a cold scan");
+            var media=Path.Combine(folder,"Example0.ts");
+            using(var writer=File.Open(media,FileMode.Open,FileAccess.Write,FileShare.None))
+            {
+                var work=Task.Run(()=>index.Refresh(sample,[],false));
+                while(!work.IsCompleted)
+                {
+                    check(index.Read(sample) is null or {Length:320},"Reader sees only complete catalogues");
+                    Thread.Sleep(1);
+                }
+                var cold=work.GetAwaiter().GetResult();
+                check(cold.OpenChecks==0&&cold.Parsed==638&&index.Read(sample)?.Length==320,
+                    "Cold web index uses directory metadata without opening recordings");
+                bool refused=false;
+                try{PvrCatalogue.DeleteEntry(sample,index.Read(sample)!.Single(x=>x.Path==media));}
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException){refused=true;}
+                check(refused&&File.Exists(media),"Display data cannot authorise deleting a locked recording");
+            }
+            var restarted=new PvrCatalogue.WebIndex(root.FullName);
+            var warm=restarted.Refresh(sample,[],false);
+            check(warm.Parsed==0&&warm.Reused==638&&warm.OpenChecks==0,"Restart reuses persisted sidecars");
+            check(restarted.Read(sample.SetOptions(("capture.path",root.FullName)))==null,"Changed roots hide previous view");
+            var nfo=Path.ChangeExtension(media,".nfo");
+            var stamp=File.GetLastWriteTimeUtc(nfo);
+            File.WriteAllText(nfo,"<episodedetails><title>Modified</title></episodedetails>");
+            File.SetLastWriteTimeUtc(nfo,stamp);
+            var changed=restarted.Refresh(sample,[nfo],false);
+            check(changed.Parsed==1&&restarted.Read(sample)!.Single(e=>e.Path==media).Recording.Title=="Modified",
+                "Explicit sidecar event invalidates unchanged size and date");
+            File.Delete(media);
+            restarted.Refresh(sample,[media],false);
+            check(restarted.Read(sample)?.Length==319,"Web refresh drops deleted files");
+            File.WriteAllText(Path.Combine(root.FullName,"recordings-v1.cache"),"{broken");
+            var recovered=new PvrCatalogue.WebIndex(root.FullName);
+            check(recovered.Refresh(sample,[],false).Parsed==636&&recovered.Read(sample)?.Length==319,
+                "Damaged cache is disposable and rebuilt from live files");
+            check(recovered.Refresh(sample,[],true).Parsed==636,"Watcher reset discards cached metadata");
+        }
+        finally{root.Delete(true);}
+    }
     static void TestLivePmt(Channel gem,Action<bool,string> check)
     {
         // Same service and PID changes as the Melbourne 9 Gem capture.
@@ -389,6 +448,7 @@ static class Tests
             slowDiagnostic.Contains("artwork 25.0 ms") && slowDiagnostic.Contains("file identities reused 25") &&
             PvrCatalogue.SlowWebDiagnostic("/servlet/FileManagementDataRes",1100,null)!.Contains("catalogue not used"),
             "Recordings diagnostic threshold and timing breakdown");
+        TestWebIndex(state,Check);
         var catalogueRoot=Directory.CreateTempSubdirectory("tvsp-pvr-");
         try
         {
