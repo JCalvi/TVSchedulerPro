@@ -155,7 +155,8 @@ async function verify(){
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'navigate')
     assert.equal(await page.locator('nav>a').count(),7)
     // Shared templates retain the flat PNG URLs. Both routes must serve the same icon.
-    for(const name of ["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]){
+    const pngNames=["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]
+    for(const name of pngNames){
       const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
       assert.equal(response.status(),200,name)
       const bytes=await response.body()
@@ -286,7 +287,27 @@ async function verify(){
     assert.equal(await page.locator('.pageHeading').first().evaluate(e=>getComputedStyle(e).backgroundImage),
       'linear-gradient(105deg, rgb(237, 240, 246), rgb(228, 231, 237))')
     assert.ok(await page.locator('nav a img').evaluateAll(images=>images.length===7 &&
-      images.every(i=>getComputedStyle(i).content.includes('data:image/svg+xml'))))
+      images.every(i=>getComputedStyle(i).content.includes('/images/modern/'))))
+    // Each Classic PNG gets its own Modern target, even when two drawings start out identical.
+    await page.evaluate(async names=>{
+      const fixtures=document.createElement('div')
+      fixtures.hidden=true
+      document.body.append(fixtures)
+      try{
+        await Promise.all(names.map(async name=>{
+          const original=new Image()
+          original.src='/images/'+name+'.png'
+          fixtures.append(original)
+          const url='/images/modern/'+name+'.svg'
+          if(!getComputedStyle(original).content.endsWith(url+'")'))throw Error('Wrong icon for '+name)
+          const replacement=new Image()
+          replacement.src=url
+          await replacement.decode()
+        }))
+      }finally{fixtures.remove()}
+    },pngNames)
+    assert.ok(await page.locator('.wakeTimer b').evaluate(b=>
+      getComputedStyle(b,'::before').backgroundImage.includes('/images/modern/clock.svg')))
     assert.ok(await page.locator('.brand img').evaluate(i=>getComputedStyle(i).content.includes('/images/tvsp.svg')))
     await page.evaluate(async()=>{
       const mark=new Image()
@@ -351,7 +372,7 @@ async function verify(){
       assert.equal(await icon.getAttribute('src'),'/images/'+name)
       await icon.evaluate(i=>i.decode())
     }
-    // Modern themes can replace different PNGs with the same CSS image.
+    // Check the resolved theme artwork, including CSS replacements.
     const settingsImages=page.locator('nav a img, main .grid img')
     const artwork=await settingsImages.evaluateAll(async images=>Promise.all(images.map(async image=>{
       await image.decode()
@@ -364,10 +385,11 @@ async function verify(){
       await page.selectOption('nav select',id)
       const icons=await page.locator('main .grid img[src$=".svg"]').evaluateAll(async images=>Promise.all(images.map(async i=>{
         const css=getComputedStyle(i).content
-        if(!css.startsWith('url('))return i.src
         const replacement=new Image()
-        replacement.src=css.slice(5,-2)
+        replacement.src=css.startsWith('url(')?css.slice(5,-2):i.src
         await replacement.decode()
+        const stem=url=>new URL(url).pathname.split('/').pop().split('.')[0]
+        if(stem(i.src)!==stem(replacement.src))throw Error('Mismatched theme icon for '+i.src)
         return replacement.src
       })))
       assert.equal(icons.length,13)
@@ -987,14 +1009,13 @@ async function verify(){
         assert.equal(await toggle.evaluate(b=>b.classList.contains('primary')),false)
         await toggle.evaluate(async b=>{
           const classic=!document.body.classList.contains('modern')
-          const artwork=getComputedStyle(b,'::before').backgroundImage
-          if((getComputedStyle(b.querySelector('svg')).display==='none')!==classic ||
-             artwork.includes('/images/classic/logos.svg')!==classic)throw new Error('Wrong logo toggle artwork')
-          if(classic){
-            const image=new Image()
-            image.src=artwork.slice(5,-2)
-            await image.decode()
-          }
+          const style=getComputedStyle(b,'::before')
+          const artwork=classic?style.backgroundImage:style.maskImage
+          const theme=classic?'classic':'modern'
+          if(!artwork.includes('/images/'+theme+'/logos.svg'))throw Error('Wrong logo toggle artwork')
+          const image=new Image()
+          image.src=artwork.slice(5,-2)
+          await image.decode()
         })
         assert.ok(await toggle.evaluate(b=>{
           if(b.closest('.guideLogoBar'))

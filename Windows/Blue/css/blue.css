@@ -704,10 +704,10 @@ body:not(.blue):not(.dark) .pageHeading{
 body:is(.blue,.dark) :is(.mailRows,.taskOptionsTable,.themeSettingsTable,.formFields:not(.epgSearchResults))>tbody>tr,
 .networkAccess .netRow{background:var(--paper)}
 /* Keep Classic's shaded artwork separate from the Modern line icons. */
-body:not(.modern) .grid img[src="/images/modern/checklist.svg"]{content:url("/images/classic/RunTask.png")}
-body:not(.modern) .grid img[src="/images/modern/database.svg"]{content:url("/images/classic/source.png")}
-body:not(.modern) .grid img[src="/images/modern/calendar-add.svg"]{content:url("/images/classic/addsch.png")}
-body:not(.modern) .grid img[src="/images/modern/filmstrip.svg"]{content:url("/images/classic/recording-live.png")}
+body:not(.modern) .grid img[src="/images/modern/checklist.svg"]{content:url("/images/classic/checklist.png")}
+body:not(.modern) .grid img[src="/images/modern/database.svg"]{content:url("/images/classic/database.png")}
+body:not(.modern) .grid img[src="/images/modern/calendar-add.svg"]{content:url("/images/classic/calendar-add.png")}
+body:not(.modern) .grid img[src="/images/modern/filmstrip.svg"]{content:url("/images/classic/filmstrip.png")}
 body:not(.modern) .grid img[src="/images/modern/processor.svg"]{content:url("/images/classic/processor.svg")}
 body:not(.modern) .grid img[src="/images/modern/plug.svg"]{content:url("/images/classic/plug.svg")}
 body:not(.modern) .grid img[src="/images/modern/broadcast.svg"]{content:url("/images/classic/broadcast.svg")}
@@ -749,9 +749,8 @@ body .scheduleChannel img.channelBadge{width:38px;height:26px;margin-right:6px}
 .channelLogoButton{gap:7px;white-space:nowrap;flex:none}
 .channelLogoButton span{display:block}
 .channelLogoButton span::after{content:"Show Logos";visibility:hidden;display:block;height:0;overflow:hidden}
-body:not(.modern) .channelLogoButton svg{display:none}
 body:not(.modern) .channelLogoButton::before{content:"";width:23px;height:23px;flex:none;background:url("/images/classic/logos.svg") center/contain no-repeat}
-.modern .channelLogoButton svg{width:19px;height:19px}
+.modern .channelLogoButton::before{content:"";width:19px;height:19px;flex:none;background:currentColor;mask:url("/images/modern/logos.svg") center/contain no-repeat}
 
 /* Remote playback uses the browser's native media controls in every theme. */
 .remotePlayback{max-width:1200px;margin:0 auto}
