@@ -74,9 +74,15 @@ sealed partial class Classic
 static class Mail
 {
     internal static string ServerVersion => typeof(Mail).Assembly.GetName().Version!.ToString(3);
-    internal static string Subject(string key)=>key=="serverstarted"
-        ? $"TV Scheduler Pro Windows {ServerVersion} - Server Started on {Environment.MachineName}"
-        : "TV Scheduler Pro - "+key;
+    internal static string Subject(string key)=>key switch
+    {
+        "serverstarted" => $"TV Scheduler Pro Windows {ServerVersion} - Server Started on {Environment.MachineName}",
+        "capfinished" => "TV Scheduler Pro - Capture Finished",
+        _ => "TV Scheduler Pro - "+key
+    };
+
+    internal static string CaptureFinishedBody(string title,string filename)=>
+        $"Title:  {title}\r\nFilename: {filename}";
 
     internal static string StartupReport(State state,DateTimeOffset started)
     {

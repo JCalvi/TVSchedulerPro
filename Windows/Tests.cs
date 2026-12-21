@@ -485,6 +485,10 @@ static class Tests
         Check(!Listings.ImportDue(dueSlot,dueSlot,dueSlot,dueSlot.AddMinutes(5)) &&
             Listings.ImportDue(dueSlot.AddMinutes(5),dueSlot,dueSlot,dueSlot.AddMinutes(5)),"EPG retry delay");
         var imports=state.SetOptions(("guide.enabled","1"),("guide.source.schedule","1:08:30"),("schedule.wake.system","60"));
+        const string finishedPath=@"D:\Documents\Videos\Recordings\Captures\(2026-12-20 18-05) Grand Designs.ts";
+        Check(Mail.Subject("capfinished")=="TV Scheduler Pro - Capture Finished" &&
+            Mail.CaptureFinishedBody("Grand Designs",finishedPath)=="Title:  Grand Designs\r\nFilename: "+finishedPath,
+            "capture finished email subject and separate title and filename lines");
         var startupEmail=Mail.StartupReport(imports,morning);
         Check(Mail.Subject("serverstarted").Contains("TV Scheduler Pro Windows "+Mail.ServerVersion) &&
             Mail.Subject("serverstarted").Contains(Environment.MachineName) &&
