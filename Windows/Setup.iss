@@ -154,35 +154,112 @@ begin
   end;
 end;
 
-// Wait for the actual installed process to exit, not just the SCM state.
-function WaitRecorderExit: Boolean;
-var Locator, Services, Processes: Variant; I: Integer; Path: String;
+// Keep the process handle across the identity check and termination. A PID
+// alone is not safe to use after waiting for the tray to exit.
+function OpenTrayProcess(Access: LongWord; Inherit: LongWord; PID: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function EndTrayProcess(ProcessHandle: THandle; ExitCode: LongWord): LongWord;
+  external 'TerminateProcess@kernel32.dll stdcall';
+function CloseTrayHandle(ProcessHandle: THandle): LongWord;
+  external 'CloseHandle@kernel32.dll stdcall';
+function TrayWindowPID(Wnd: HWND; var PID: LongWord): LongWord;
+  external 'GetWindowThreadProcessId@user32.dll stdcall';
+
+function IsTrayCommand(Command: String): Boolean;
+var Path, Args: String;
 begin
-  Result := False;
   Path := ExpandConstant('{app}\{#Exe}');
-  StringChangeEx(Path, '\', '\\', True);
-  Locator := CreateOleObject('WbemScripting.SWbemLocator');
-  Services := Locator.ConnectServer('.', 'root\CIMV2');
-  for I := 1 to 120 do begin
-    Processes := Services.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE ExecutablePath="' + Path + '"');
-    if Processes.Count = 0 then begin Result := True; Exit; end;
-    Sleep(500);
-  end;
-  Log('Timed out waiting for installed TVSP processes to exit.');
+  Command := Trim(Command);
+  if CompareText(Copy(Command, 1, Length(Path)+2), '"' + Path + '"') = 0 then
+    Args := Copy(Command, Length(Path)+3, Length(Command))
+  else if CompareText(Copy(Command, 1, Length(Path)), Path) = 0 then
+    Args := Copy(Command, Length(Path)+1, Length(Command))
+  else begin Result := False; Exit; end;
+  Result := (Args = ' --tray') or (Args = ' --tray --startup');
 end;
 
-function StopRecorder: Boolean;
-var Window: HWND;
+procedure CloseInstalledTray(Services: Variant; Query: String; PID: LongWord; ForceExit: Boolean);
+var Matches, Item: Variant; Window: HWND; Owner: LongWord; Handle: THandle;
 begin
-  Result := False;
-  if HasService and not IsOurs then Exit;
-  Window := FindWindowByClassName('TVSPWindowsTray');
-  if Window <> 0 then begin
-    PostMessage(Window, $0010, 0, 0);
+  Handle := 0;
+  if ForceExit then begin
+    Handle := OpenTrayProcess(1, 0, PID); // PROCESS_TERMINATE
+    if Handle = 0 then begin
+      Log(Format('Cannot open tray PID %d for shutdown.', [PID]));
+      Exit;
+    end;
+  end;
+  try
+    // Recheck the full installed path and exact supported arguments. Never
+    // terminate the service, a shortcut helper or a different installation.
+    Matches := Services.ExecQuery(Query + ' AND ProcessId=' + IntToStr(PID) + ' AND CommandLine IS NOT NULL');
+    if Matches.Count <> 1 then Exit;
+    Item := Matches.ItemIndex(0);
+    if not IsTrayCommand(Item.CommandLine) then Exit;
+    if ForceExit then begin
+      if EndTrayProcess(Handle, 1) <> 0 then
+        Log(Format('Ended remaining TVSP tray PID %d after grace period.', [PID]))
+      else
+        Log(Format('Failed to end TVSP tray PID %d.', [PID]));
+    end else begin
+      Window := FindWindowByClassName('TVSPWindowsTray');
+      Owner := 0;
+      if Window <> 0 then TrayWindowPID(Window, Owner);
+      if (Owner = PID) and PostMessage(Window, $0010, 0, 0) then
+        Log(Format('Requested TVSP tray shutdown for PID %d.', [PID]))
+      else
+        Log(Format('No reachable TVSP tray window for PID %d.', [PID]));
+    end;
+  finally
+    if Handle <> 0 then CloseTrayHandle(Handle);
+  end;
+end;
+
+// The service must be stopped before entering this function. The executable
+// can also be in use by trays on other desktops or in disconnected sessions.
+function WaitRecorderExit: String;
+var Locator, Services, Processes, Item: Variant; I, J, Count: Integer;
+    Path, Query, Remaining: String; PID: LongWord;
+begin
+  Result := '';
+  Path := ExpandConstant('{app}\{#Exe}');
+  StringChangeEx(Path, '\', '\\', True);
+  Query := 'SELECT ProcessId, CommandLine FROM Win32_Process WHERE ExecutablePath="' + Path + '"';
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Services := Locator.ConnectServer('.', 'root\CIMV2');
+  for I := 0 to 120 do begin
+    Processes := Services.ExecQuery(Query);
+    Count := Processes.Count;
+    if Count = 0 then Exit;
+    if (I = 0) or (I = 4) or (I = 20) or (I = 120) then begin
+      Remaining := '';
+      for J := 0 to Count-1 do begin
+        Item := Processes.ItemIndex(J);
+        PID := Item.ProcessId;
+        if Remaining <> '' then Remaining := Remaining + ', ';
+        Remaining := Remaining + IntToStr(PID);
+        if I <> 120 then CloseInstalledTray(Services, Query, PID, I = 20);
+      end;
+    end;
+    if I < 120 then Sleep(500);
+  end;
+  Result := 'TVSchedulerPro.exe is still running (PID ' + Remaining +
+    '). Close the listed TVSP processes and retry setup.';
+  Log(Result);
+end;
+
+function StopRecorder: String;
+begin
+  if HasService and not IsOurs then begin
+    Result := 'TVSPWindows belongs to another installation. Check the installation folder.';
+    Exit;
   end;
   if HasService then begin
-    Stopped := Control('stop TVSPWindows');
-    if not WaitState('Stopped') then Exit;
+    if Control('stop TVSPWindows') then Stopped := True;
+    if not WaitState('Stopped') then begin
+      Result := 'The TVSPWindows recorder service did not stop. Check Windows Services and retry setup.';
+      Exit;
+    end;
   end;
   Result := WaitRecorderExit;
 end;
@@ -231,7 +308,7 @@ begin
       Result := 'Could not secure the service data folder.'; Exit;
     end;
   end;
-  if not StopRecorder then Result := 'Cannot stop TVSPWindows or its tray. Close any remaining TVSP windows and retry setup.';
+  Result := StopRecorder;
 end;
 
 procedure CurStepChanged(Step: TSetupStep);
@@ -277,10 +354,11 @@ begin
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
-var Code: Integer;
+var Code: Integer; Problem: String;
 begin
   if Step <> usUninstall then Exit;
-  if not StopRecorder then RaiseException('Cannot stop TVSPWindows.');
+  Problem := StopRecorder;
+  if Problem <> '' then RaiseException(Problem);
   if not Exec(ExpandConstant('{app}\{#Exe}'), '--remove-firewall', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
     Log('Unable to remove managed TVSP firewall rule. Check Windows Firewall.');
   if HasService and not Control('delete TVSPWindows') then RaiseException('Cannot remove TVSPWindows.');

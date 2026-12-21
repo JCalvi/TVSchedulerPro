@@ -70,7 +70,22 @@ $original=(Get-FileHash $config).Hash
 New-Item -ItemType Directory "$app\win\ffmpeg" | Out-Null
 Set-Content "$app\win\ffmpeg\ffmpeg.exe" 'old helper'
 Set-Content "$app\win\ffmpeg\x264.tar.gz" 'old source'
-Invoke-SetupTest $setup 'upgrade'
+# A silent install skips the post-install tray launch. Start the actual tray
+# so this upgrade exercises the normal WM_CLOSE path, including its exit code.
+$exe = "$app\TVSchedulerPro.exe"
+$tray = Start-Process -FilePath $exe -ArgumentList '--tray' -PassThru
+try {
+    Start-Sleep -Seconds 2
+    if ($tray.HasExited) { throw 'Installed tray exited before upgrade' }
+    Invoke-SetupTest $setup 'upgrade'
+    if (!$tray.WaitForExit(5000) -or $tray.ExitCode -ne 0) { throw 'Tray did not exit gracefully' }
+    if (!(Select-String -LiteralPath "$env:RUNNER_TEMP\upgrade.log" -SimpleMatch "Requested TVSP tray shutdown for PID $($tray.Id)." -Quiet)) {
+        throw 'Upgrade did not request shutdown of the installed tray'
+    }
+} finally {
+    if (!$tray.HasExited) { $tray.Kill() }
+    $tray.Dispose()
+}
 Confirm-Recorder
 if ((Get-FileHash $config).Hash -ne $original) { throw 'Startup overwrote saved LAN settings' }
 if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains 18443) { throw 'Unexpected LAN listener' }
@@ -142,7 +157,44 @@ Write-Host 'Both helpers activated bundled filters without registration'
 $path=(Resolve-Path 'dist\win\TSMemoryShare.ax').Path
 if ((Start-Process regsvr32.exe -ArgumentList ('/s "'+$path+'"') -Wait -PassThru).ExitCode) { throw 'Cannot stage partial registration' }
 Remove-Item -LiteralPath ('HKLM:\SOFTWARE\Classes\CLSID\'+$filters['TSMemoryShare.ax'][0]+'\InprocServer32') -Recurse
-Invoke-SetupTest $setup 'repair-partial'
+# Simulate an unreachable tray without hanging a real desktop. On this
+# disposable runner only, substitute a windowless sleeper until setup copies
+# the real binary back. Leave a lookalike outside the install directory.
+$recorder = Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'").ProcessId
+Stop-Service TVSPWindows
+if (!$recorder.WaitForExit(15000)) { throw 'Service process still running before fixture setup' }
+$recorder.Dispose()
+$fixture = Join-Path $env:RUNNER_TEMP 'tray-fixture'
+New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+$other = Join-Path $fixture 'TVSchedulerPro.exe'
+@'
+class Fixture {
+    static void Main(string[] args) {
+        System.Threading.Thread.Sleep(args[0] == "--tray-extra" ? 22000 : 180000);
+    }
+}
+'@ | Set-Content -LiteralPath "$fixture\Fixture.cs" -Encoding ascii
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$other" "$fixture\Fixture.cs"
+if ($LASTEXITCODE) { throw 'Cannot create tray shutdown fixture' }
+Copy-Item -LiteralPath $other -Destination $exe -Force
+$unreachable = Start-Process $exe -ArgumentList '--tray --startup' -PassThru
+$helper = Start-Process $exe -ArgumentList '--tray-extra' -PassThru
+$unrelated = Start-Process $other -ArgumentList '--tray' -PassThru
+try {
+    Invoke-SetupTest $setup 'repair-partial'
+    if (!$unreachable.HasExited -or $unreachable.ExitCode -ne 1 -or
+        !(Select-String -LiteralPath "$env:RUNNER_TEMP\repair-partial.log" -SimpleMatch "Ended remaining TVSP tray PID $($unreachable.Id) after grace period." -Quiet)) {
+        throw 'Upgrade did not recover from an unreachable startup tray'
+    }
+    if (!$helper.HasExited -or $helper.ExitCode -ne 0 -or $unrelated.HasExited) {
+        throw 'Setup affected a non-tray process or another installation'
+    }
+} finally {
+    foreach ($child in $unreachable,$helper,$unrelated) {
+        if (!$child.HasExited) { $child.Kill(); $child.WaitForExit() }
+        $child.Dispose()
+    }
+}
 Confirm-Recorder
 Check-Filters "$app\win"
 Confirm-PrivateFilters

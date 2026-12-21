@@ -14,11 +14,15 @@ The installer is published by John Calvi and is currently not Authenticode-signe
 
 [Download the latest installer](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) and run **TVSchedulerPro-Setup-x64.exe** as an administrator outside recording hours. It installs to `C:\Program Files\TVSP Windows`, starts the automatic **TVSPWindows** service and offers to launch the tray at sign-in. No PowerShell script is required. Back up the application and ProgramData before upgrading. Exit the former PowerShell tray and remove any shortcut you made for it. Setup can upgrade an existing service in this same folder.
 
+During **Preparing to Install**, Setup stops the recorder service and asks the installed tray to close. It retries after about two seconds. If a tray remains after about ten seconds, Setup can end it, including a tray in a disconnected Windows session. This applies only to the installed executable launched with `--tray` or `--tray --startup`. Close open TVSP pickers and finish playback before upgrading. The sign-in preference is preserved.
+
+If the service fails to stop, check **TVSPWindows** in Windows Services. If Setup lists remaining process IDs, check those IDs in Task Manager → Details and close the corresponding TVSP windows before retrying. Setup waits for all processes using the installed executable to exit before replacing files. After cancelling, verify the service is running before the next recording.
+
 Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Access Key** if prompted. The local URL defaults to [port 8420](http://localhost:8420/). Stop the old V299 service before installing because it uses the same port. Both `127.0.0.1` and `[::1]` also work. Explicit LocalPort settings are preserved. Update existing Kodi clients and XMLTV scripts to the active port. Open **Settings → Network Access** on the recorder to change ports or [configure HTTPS access and client subnets](V299.md#optional-lan-access). Setup reuses existing x64 filter registrations. Avoid concurrent use of the same tuner, recording path or automated tasks. Use Windows Installed Apps for removal. Setup keeps `%ProgramData%\TV Scheduler Pro Windows`, the access key and recordings. It removes only filter registrations pointing at its own files.
 
 ## Remove an installer-based installation
 
-Wait until recordings finish and exit the tray. In Windows **Settings → Apps → Installed apps** (Apps & features on Windows 10), choose **TV Scheduler Pro Windows → Uninstall**. Setup stops and removes its service and unregisters filters belonging to that installation. It retains the recorder profile in `%ProgramData%\TV Scheduler Pro Windows` and recordings. Keep these for reinstallation or remove them separately after checking backups.
+Wait until recordings finish. Uninstall uses the same tray shutdown checks as an upgrade. In Windows **Settings → Apps → Installed apps** (Apps & features on Windows 10), choose **TV Scheduler Pro Windows → Uninstall**. Setup stops and removes its service and unregisters filters belonging to that installation. It retains the recorder profile in `%ProgramData%\TV Scheduler Pro Windows` and recordings. Keep these for reinstallation or remove them separately after checking backups.
 
 ## Windows capture filters
 
