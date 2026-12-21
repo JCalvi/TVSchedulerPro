@@ -24,7 +24,7 @@ Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Acce
 
 ## Tray menu and updates
 
-Right-click the Windows tray icon and choose **Check for Updates…**. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
+Right-click the Windows tray icon and choose **Check for Updates…**. Selecting it again brings the existing update window back, including when minimised. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
 
 Choose **Download and Install** to download the x64 installer. TVSP checks the recorder before offering installation and again before opening Setup. It blocks installation if the recorder cannot be reached, a capture is starting or running, or the next recording is due within ten minutes. Finish playback and complete Setup promptly between recordings. Windows may ask for administrator approval or display a SmartScreen warning. Setup runs interactively and retains the recorder profile. ZIP installations can continue to use the [manual upgrade procedure](#manual-zip-upgrade).
 

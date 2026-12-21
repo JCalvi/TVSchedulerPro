@@ -79,6 +79,24 @@ if (!$HelpersOnly) {
     Write-Host "Packaged ACMA version: $((Select-String -Path dist/Classic/stationdata.list -Pattern '^acma\.published=').Line)"
     & .\dist\TVSchedulerPro.exe --self-test
     Check-Build
+    # Match the tray's SW_HIDE startup hint. MainWindowHandle excludes hidden windows.
+    $panel = Start-Process -FilePath (Resolve-Path .\dist\TVSchedulerPro.exe).Path -ArgumentList '--test-update-window' -WindowStyle Hidden -PassThru
+    try {
+        for ($i=0; $i -lt 100 -and !$panel.HasExited; $i++) {
+            $panel.Refresh()
+            if ($panel.MainWindowHandle -ne 0 -and $panel.MainWindowTitle -eq 'TV Scheduler Pro - Check for Updates') { break }
+            Start-Sleep -Milliseconds 100
+        }
+        if ($panel.HasExited -or $panel.MainWindowHandle -eq 0 -or $panel.MainWindowTitle -ne 'TV Scheduler Pro - Check for Updates') {
+            throw 'Update window was not visible after hidden startup'
+        }
+        if (!$panel.CloseMainWindow() -or !$panel.WaitForExit(5000) -or $panel.ExitCode -ne 0) {
+            throw 'Update window did not close cleanly'
+        }
+    } finally {
+        if (!$panel.HasExited) { $panel.Kill() }
+        $panel.Dispose()
+    }
     & .\dist\TVSchedulerPro.exe --helper-test
     Check-Build
 }

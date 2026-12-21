@@ -126,6 +126,9 @@ static class TrayUpdate
     [DllImport("NativeServices",CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern int UpdatePanel(string? summary,string? notes,int offer);
 
+    // Exercise the real window and message loop without contacting GitHub.
+    public static void TestWindow() => Show("Testing update window", "Offline visibility check");
+
     static bool Show(string summary,string notes,bool offer=false)
     {
         int choice=UpdatePanel(summary,notes,offer?1:0);

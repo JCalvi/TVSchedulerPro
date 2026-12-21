@@ -242,6 +242,11 @@ void command(HWND w,UINT id) {
             break;
         }
         case 10:{
+            if(HWND existing=FindWindowW(L"TVSPUpdateWindow",L"TV Scheduler Pro - Check for Updates")){
+                ShowWindowAsync(existing,SW_RESTORE);
+                SetForegroundWindow(existing);
+                break;
+            }
             wchar_t exe[32768];
             GetModuleFileNameW(nullptr,exe,32768);
             if(reinterpret_cast<INT_PTR>(ShellExecuteW(w,L"open",exe,L"--check-updates",nullptr,SW_HIDE))<=32)
@@ -447,7 +452,10 @@ bool createUpdateWindow(){
        !control(L"EDIT",L"",11,16,64,490,202,WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_TABSTOP) ||
        !control(L"BUTTON",L"Download and Install",IDOK,236,282,166,32,WS_TABSTOP|WS_DISABLED) ||
        !control(L"BUTTON",L"Close",IDCANCEL,412,282,94,32,WS_TABSTOP))return false;
+    // ShellExecute hides the console. Windows can apply that startup hint
+    // to the first ShowWindow call as well, even after FreeConsole.
     ShowWindow(updateWindow,SW_SHOWNORMAL);
+    if(!IsWindowVisible(updateWindow))ShowWindow(updateWindow,SW_SHOW);
     SetForegroundWindow(updateWindow);
     SetFocus(GetDlgItem(updateWindow,IDCANCEL));
     return true;
