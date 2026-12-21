@@ -159,7 +159,13 @@ async function verify(){
       const dir=path.resolve('Windows/dist/Classic/images',theme)
       const seen=new Map()
       for(const file of fs.readdirSync(dir).filter(f=>/\.(svg|png)$/i.test(f))){
-        const data=fs.readFileSync(path.join(dir,file),'base64')
+        const bytes=fs.readFileSync(path.join(dir,file))
+        if(theme==='modern' && file.endsWith('.svg')){
+          const paints=[...bytes.toString().matchAll(/\b(?:stroke|fill)=["']([^"']+)["']/g)]
+            .map(match=>match[1]).filter(value=>value!=='none')
+          assert.ok(paints.length && paints.every(value=>value==='#223349'),'Unexpected Modern icon colour in '+file)
+        }
+        const data=bytes.toString('base64')
         assert.ok(!seen.has(data),theme+' duplicates: '+file+' and '+seen.get(data))
         seen.set(data,file)
       }
@@ -399,7 +405,13 @@ async function verify(){
     for(const id of ['','blue','dark','modern','modern-blue','modern-dark']){
       await page.selectOption('nav select',id)
       const icons=await page.locator('main .grid img[src$=".svg"]').evaluateAll(async images=>Promise.all(images.map(async i=>{
-        const css=getComputedStyle(i).content
+        const style=getComputedStyle(i)
+        if(document.body.classList.contains('modern')){
+          const dark=document.body.classList.contains('dark')
+          if(dark ? !style.filter.includes('invert(1)') : style.filter!=='none')
+            throw Error('Unexpected Modern Settings filter for '+i.src+': '+style.filter)
+        }
+        const css=style.content
         const replacement=new Image()
         replacement.src=css.startsWith('url(')?css.slice(5,-2):i.src
         await replacement.decode()

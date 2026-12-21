@@ -115,7 +115,6 @@ body.modern img[src="/images/export.png"]{content:url("/images/modern/export.svg
 body.modern img[src="/images/import.png"]{content:url("/images/modern/import.svg")}
 body.modern img[src="/images/back.png"]{content:url("/images/modern/back.svg")}
 
-body.modern :where(.grid) img[src$=".svg"]{filter:brightness(.43) saturate(.6)}
 body.modern img[src="/images/watch.png"]{content:url("/images/modern/watch.svg")}
 
 /* Both low-light palettes share the Modern layout and monochrome artwork. */
