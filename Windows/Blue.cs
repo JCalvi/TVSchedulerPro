@@ -18,8 +18,8 @@ sealed partial class Classic
         $"<!doctype html><html><head><title>{H(title)}</title><script src='/javascript/main.js'></script>{ActionScript}{scripts}</head><body><main>{body}</main></body></html>";
     static string Tool(string url,string image,string label,string style="")=>
         $"<a class='tool {style}' href='{H(url)}'><img alt='' src='/images/{image}.png'>{H(label)}</a>";
-    static string HelpButton(string id,string label)=>$"""
-        <button type="button" class="helpIcon" aria-label="{H(label)}" title="{H(label)}" aria-haspopup="dialog"
+    static string HelpButton(string id,string label,string? buttonId=null)=>$"""
+        <button type="button" class="helpIcon"{(buttonId==null?"":$" id=\"{H(buttonId)}\"")} aria-label="{H(label)}" title="{H(label)}" aria-haspopup="dialog"
             aria-controls="{H(id)}" onclick="document.getElementById(this.getAttribute('aria-controls')).showModal()">
           <img src="/images/help.png" alt="" width="24" height="24">
         </button>

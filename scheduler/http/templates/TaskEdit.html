@@ -29,17 +29,17 @@
       <table border='0' width="100%">
       <tr><td nowrap align="right"><label><input type='checkbox' name='enabled' $enabled> Enabled</label><br>Approved command or Windows task under \TVSP</td><td width="100%"><input style="width:100%" maxlength="200" type="text" name="command" value="$taskCommand"></td>
 
-      <tr><td nowrap align="right">Delay</td><td width="100%"><input style="width:30px" type="text" name="delay" max-char="3" value="$taskDelayFor"> seconds before running task</td>
+      <tr><td nowrap align="right">Delay</td><td width="100%"><input style="width:8ch" type="text" name="delay" max-char="3" value="$taskDelayFor"> seconds before running task</td>
 
       <tr><td nowrap align="right">When not capturing</td><td width="100%"><input style="" type="checkbox" name="whenNotCapturing" value="true" $whenNotCapturing> <font size="-1">(task will wait for current schedules to finish before running)</font></td>
 
-      <tr><td nowrap align="right">Maximum</td><td width="100%"><input style="width:30px" type="text" name="concurrentTasks" max-char="3" value="$concurrentTasks"> concurrent tasks</td>
+      <tr><td nowrap align="right">Maximum</td><td width="100%"><input style="width:8ch" type="text" name="concurrentTasks" max-char="3" value="$concurrentTasks"> concurrent tasks</td>
 
-      <tr><td nowrap align="right">Dont run within</td><td width="100%"><input style="width:30px" type="text" name="timeToNextSchedule" max-char="3" value="$timeToNextSchedule"> minutes of a scheduled action</td>
+      <tr><td nowrap align="right">Dont run within</td><td width="100%"><input style="width:8ch" type="text" name="timeToNextSchedule" max-char="3" value="$timeToNextSchedule"> minutes of a scheduled action</td>
 
       <tr><td nowrap align="right">Auto-Remove</td><td width="100%"><input style="" type="checkbox" name="autoRemove" value="true" $autoRemove> <font size="-1">(Remove from active task list when finished)</font></td>
 
-      <tr><td></td><td><br><br>$challenge$<input value="Update Task" type="submit"></td></tr>
+      <tr><td colspan="2" align="right">$challenge$<input value="Update Task" type="submit"></td></tr>
 
       </table>
 

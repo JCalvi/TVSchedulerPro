@@ -151,7 +151,14 @@ sealed partial class Classic
             }
             var general=ui.GeneralPage();
             if(general.Contains("ffmpegPath"))throw new Exception("Unexpected playback settings");
-            Check(general,"name='action' value='03'");
+            Check(general,"name='action' value='03'","class='helpIcon' aria-label='Help for ");
+            foreach(var (template,count) in new[]{("itemdetails",1),("epg-matchListEdit",4),("epg-matchListEditText",1)})
+            {
+                var markup=ui.Template(template);
+                if(markup.Split("<button type=\"button\" class=\"helpIcon\" aria-label=\"").Length!=count+1 ||
+                   markup.Split("showHelp('").Length!=count+1)
+                    throw new Exception("Unexpected help controls in "+template);
+            }
             Check(ui.PlaybackPage(),"name='action' value='playback'","ffmpegPath","browseFFmpeg","checkFFmpeg","ffmpegStatus");
             ui.remoteWeb=true;
             if(ui.GeneralPage().Contains("ffmpegPath") ||

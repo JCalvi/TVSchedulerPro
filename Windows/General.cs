@@ -96,7 +96,8 @@ sealed partial class Classic
                     }
                     </script>
                     """;
-                var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?$"<img src='/images/help.png' width='24' height='24' style='cursor:pointer' onclick=\"showHelp('{key}')\" alt='Help'>":"";
+                var help=File.Exists(Path.Combine(Root,"docs","popup",key+".html"))?
+                    $"<button type='button' class='helpIcon' aria-label='Help for {H(item.Label)}' onclick=\"showHelp('{key}')\"><img src='/images/help.png' alt='' width='24' height='24'></button>":"";
                 var label=item.Toggle?$"<label for='{id}'>{item.Label}</label>":item.Label;
                 html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
@@ -151,10 +152,7 @@ sealed partial class Classic
           </script>
         </td>
         <td>
-          <button type="button" id="ffmpegHelp" aria-label="FFmpeg help" aria-haspopup="dialog"
-              style="border:0;background:transparent;padding:4px" onclick="document.getElementById('ffmpegGuide').showModal()">
-            <img src="/images/help.png" alt="" width="24" height="24">
-          </button>
+          {{HelpButton("ffmpegGuide","FFmpeg help","ffmpegHelp")}}
           <dialog id="ffmpegGuide" aria-labelledby="ffmpegGuideTitle" style="max-width:min(28rem,80vw)">
             <strong id="ffmpegGuideTitle">FFmpeg executable</strong>
             <p>Leave blank for automatic detection. For OneDrive or a user folder, keep the TVSP tray app running in that account. Submit to save.</p>

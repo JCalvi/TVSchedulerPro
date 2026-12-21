@@ -24,8 +24,8 @@
             <td align="left" nowrap bgcolor="#A3BCFF"><strong>Channel</strong></td>
             <td align="left" nowrap bgcolor="#A3BCFF"><strong>Item Type</strong></td>
             <td align="left" nowrap>
-            <strong>Capture Type</strong>
-            <img style='cursor:hand;cursor:pointer;' border=0 src='/images/help.png' alt='help' align='absmiddle' onClick="showHelp('CaptureTypes');" width='24' height='24'>
+            <div class="captureHeading"><strong>Capture Type</strong>
+            <button type="button" class="helpIcon" aria-label="Capture type help" onclick="showHelp('CaptureTypes')"><img src="/images/help.png" alt="" width="24" height="24"></button></div>
             
             </td>
           </tr>
@@ -73,8 +73,14 @@
           <tr> 
             <td colspan="5" valign="top" nowrap>$CapturePaths</td>
           </tr>          
+          <tr><td colspan="5" class="scheduleFooter">
+            $repeatOptions
+            <div class="scheduleActions">
+              <input type="submit" name="Submit2" value="Submit">
+              $instantAction
+            </div>
+          </td></tr>
         </table>
-        <input type="submit" name="Submit2" value="Submit">
         <input name="action" type="hidden" id="action" value="03">
          </td>
     </tr>

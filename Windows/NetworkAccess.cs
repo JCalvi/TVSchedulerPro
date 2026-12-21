@@ -207,7 +207,7 @@ sealed partial class Classic
                     <textarea id="webRules" name="webRules" rows="4" required spellcheck="false" placeholder="192.168.* = RRR # Local network&#10;192.168.1.* = WWW">{H(SelectedValue("webRules",string.Join("\n",saved.WebRules??[])))}</textarea>
                     <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
                       <small><strong>Schedules / Recordings / Settings</strong><br>W = write · R = read · L = list · - = blocked</small>
-                      <button type="button" id="webRulesHelp" aria-label="Web access help" aria-haspopup="dialog" style="border:0;background:transparent;padding:4px;flex:none" onclick="document.getElementById('webRulesGuide').showModal()"><img src="/images/help.png" alt="" width="24" height="24"></button>
+                      {HelpButton("webRulesGuide","Web access help","webRulesHelp")}
                     </div></div>
                 </fieldset>
                 <div class="formFooter"><span>Changes take effect after a service restart.</span>

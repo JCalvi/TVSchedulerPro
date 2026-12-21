@@ -227,6 +227,10 @@ async function verify(){
     await page.locator('input[name=type][value="2"]').check()
     await page.fill('input[name=occurrences]','3')
     assert.equal(await page.getByRole('button',{name:'Record now'}).count(),1)
+    assert.ok(await page.locator('.scheduleActions').evaluate(row=>{
+      const [submit,now]=Array.from(row.children,b=>b.getBoundingClientRect())
+      return submit.width===now.width && submit.height===now.height && now.right===row.getBoundingClientRect().right
+    }))
     await Promise.all([page.waitForNavigation(),page.locator('input[name=Submit2]').click()])
     const fixed=(await readJson('state')).jobs.filter(j=>j.show.title==='Fixed weekly test')
     assert.equal(fixed.length,3)
@@ -816,7 +820,7 @@ async function verify(){
       assert.equal(await page.locator('#clients').count(),0)
       await page.fill('#webRules','192.168.0.0/16 = RRR\n192.168.1.* = WWW')
       assert.equal(await page.locator('#webRules').locator('..').locator(':scope > *').count(),3)
-      await page.click('#webRulesHelp')
+      await page.locator('#webRulesHelp.helpIcon[aria-controls="webRulesGuide"]').press('Enter')
       assert.match(await page.innerText('#webRulesGuide'),/most specific match wins/)
       assert.match(await page.innerText('#webRulesGuide'),/# Work Laptop/)
       await page.click('#webRulesGuide button')
@@ -871,6 +875,10 @@ async function verify(){
     }
     assert.ok(await rightAligned(page.locator('form.testEmail')))
     assert.ok(await page.getByRole('button',{name:'Send Test Email'}).isVisible())
+    assert.ok(await page.locator('.mailPanel .formFooter > .primary').evaluateAll(buttons=>{
+      const [apply,test]=buttons.map(b=>b.getBoundingClientRect())
+      return apply.width===test.width && apply.height===test.height && apply.right===test.right
+    }))
     assert.equal(await page.locator('form.testEmail').getAttribute('method'),'post')
     await page.goto(sys+'02')
     const artPathBox=await page.locator('input[name="capture_art.path.details"]').boundingBox()
@@ -891,7 +899,7 @@ async function verify(){
     await cleanupBox.click()
     for(const [key,phrase] of [['capture_art.path.details','View detailed report'],['capture.cleanup.metadata','at least 24 hours']]){
       const row=page.locator('tr').filter({has:page.locator('input[name="'+key+'"]')}).last()
-      const [popup]=await Promise.all([page.waitForEvent('popup'),row.locator('[onclick*="showHelp"]').first().click()])
+      const [popup]=await Promise.all([page.waitForEvent('popup'),row.locator('button.helpIcon[type="button"]').press('Enter')])
       await popup.locator('body.helpPage').waitFor()
       assert.ok((await popup.innerText('body')).includes(phrase))
       await popup.close()
@@ -1119,7 +1127,7 @@ async function verify(){
       assert.match(await helperStatus.locator('small').innerText(),/^Detected FFmpeg /)
       const ffmpegGuide=page.locator('#ffmpegGuide')
       assert.ok(await ffmpegGuide.isHidden())
-      await page.click('#ffmpegHelp')
+      await page.locator('#ffmpegHelp.helpIcon[aria-controls="ffmpegGuide"]').press('Space')
       assert.match(await ffmpegGuide.innerText(),/Leave blank for automatic detection.*OneDrive.*tray app/)
       await ffmpegGuide.getByRole('button',{name:'Close'}).click()
       assert.ok(await ffmpegGuide.isHidden())
@@ -1185,6 +1193,8 @@ async function verify(){
     await page.fill('input[name=name]','Preview task')
     await submit('input[value="Add Task"]')
     await page.fill('input[name=command]','PreviewJob')
+    assert.ok(await page.locator('input[value="Update Task"]').evaluate(b=>
+      Math.abs(b.getBoundingClientRect().right-document.querySelector('input[name=command]').getBoundingClientRect().right)<2))
     await submit('input[value="Update Task"]')
     assert.match(await page.innerText('body'),/PreviewJob/)
     fs.writeFileSync(path.join(data,'commands.json'),JSON.stringify({PreviewJob:{File:path.join(process.env.SystemRoot,'System32','hostname.exe'),Arguments:[]}}))
@@ -1563,7 +1573,9 @@ async function verify(){
     await page.goto(auto)
     assert.equal(await page.locator('.legacyBar button.helpIcon + a.primary').innerText(),'Add New')
     await page.mouse.move(0,0)
-    assert.equal(await page.locator('.legacyBar button.helpIcon').evaluate(b=>getComputedStyle(b).backgroundColor),'rgba(0, 0, 0, 0)')
+    const autoHelp=page.locator('.legacyBar button.helpIcon')
+    await autoHelp.hover()
+    assert.deepEqual(await autoHelp.evaluate(b=>[getComputedStyle(b).backgroundColor,getComputedStyle(b).boxShadow]),['rgba(0, 0, 0, 0)','none'])
     await page.click('a[href*="action=03&index=0"]')
     const additional=page.locator('.matchChoices input[type=checkbox][value="Another show"]')
     assert.equal(await additional.isChecked(),false)

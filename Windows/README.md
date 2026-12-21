@@ -154,6 +154,8 @@ Recording paths must be existing local folders writable by the service. The defa
 
 ## General Options
 
+Use **?** beside a field to open its help. Keyboard users can press Tab to focus the button, then Enter or Space to open help without submitting the form.
+
 Settings pairs Devices and Channels with Tasks, EPG Lists with EPG Data Sources, and Files & Paths with General Options. System Info is the last General Options link. Remote Playback is only available on the recorder. Its Submit button saves just the FFmpeg path.
 
 In programme details, open Match List Matches and select **Back** to return to the same programme. Your original guide or Now & Next page stays open. On Schedules, expand **Archive and retention** for Schedule Autodelete help at the top right and **View Archive** at the bottom right.

@@ -717,9 +717,8 @@ body:is(.blue,.dark) img[src="/images/network.svg"]{filter:brightness(0) invert(
 .certInfo{border-top:1px solid var(--line);overflow-wrap:anywhere}
 .certInfo code{font-size:13px}
 
-body button.helpIcon{display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:32px;height:32px;min-height:32px;min-width:32px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:inherit}
+body button.helpIcon{display:inline-grid;place-items:center;vertical-align:middle;flex:none;width:32px;height:32px;min-height:32px;min-width:32px;padding:0;margin:0;border:0;border-radius:50%;background:transparent!important;box-shadow:none!important;color:inherit}
 body button.helpIcon img[src="/images/help.png"]{display:block;width:24px;height:24px;object-fit:contain}
-body button.helpIcon:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
 body button.helpIcon:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 
 /* Optional channel artwork. Keep labels and Calvi's fixed column widths intact. */
@@ -748,3 +747,10 @@ body .scheduleChannel img.channelBadge{width:38px;height:26px;margin-right:6px}
 .archiveRetention summary{padding-inline-end:60px}
 .archiveRetention > button.helpIcon{position:absolute;inset-block-start:8px;inset-inline-end:16px}
 body a.archiveEnd{margin-inline-start:auto}
+
+.captureHeading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.legacy td.scheduleFooter{text-align:right;padding-inline:0}
+.scheduleFooter input[name=occurrences]{width:13ch}
+.scheduleActions{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.legacy .scheduleActions :is(input[type=submit],button){width:9em;height:2.6em;padding:0 8px;margin:0;border-radius:7px}
+.mailPanel .formFooter > .primary{width:10.5em;min-height:2.6em;max-width:100%;padding-inline:8px}

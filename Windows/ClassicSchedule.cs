@@ -133,16 +133,15 @@ sealed partial class Classic
         if(job!=null) fieldsHtml+=$"<input type='hidden' name='id' value='{job.Id}'>";
         var paths=PathChoices(job?.PathIndex??-1);
         var modes=Radio("captype",-1,"AutoSelect",(job?.Mode??-1)==-1)+string.Concat(Modes.Select((m,i)=>Radio("captype",i,m,job?.Mode==i)));
-        var html=Template("itemdetails",("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
+        return Template("itemdetails",
+            ("repeatOptions",job==null?"<label>Occurrences (daily/weekly only) <input name='occurrences' type='number' min='1' max='365' placeholder='Unlimited'></label>":""),
+            ("instantAction",job==null?"<button type='submit' name='recordNow' value='1'>Record now</button>":""),
+            ("hour",start.ToString("HH")),("min",start.ToString("mm")),("fields",fieldsHtml),
             ("duration",job==null?S.Int("schedule.duration",1):Minutes(job.End-job.Start)),("name",H(job?.Show.Title)),
             ("channels",string.Concat(S.Channels.Keys.Order().Select(c=>Radio("channel",c,c,c==job?.Show.Channel)))),
             ("item_type",string.Concat(Kinds.Select((k,i)=>Radio("type",i,k,(job?.Repeat??0)==i)))),
             ("item_captype",modes),("keepfor",job?.KeepDays>0?job.KeepDays:S.KeepDefault),("adtrue",Checked(job?.KeepDays>0)),("tasks",TaskChoices(job?.TaskName??"")),
             ("pattern",PatternChoices(job?.Pattern??"default")),("CapturePaths",paths));
-        if(job!=null)return html;
-        return html.Replace("<input type=\"submit\" name=\"Submit2\" value=\"Submit\">",
-            "<label>Occurrences (daily/weekly only) <input name='occurrences' type='number' min='1' max='365' placeholder='Unlimited'></label><br>"+
-            "<input type='submit' name='Submit2' value='Submit'> <button type='submit' name='recordNow' value='1'>Record now</button>");
     }
     void Save()
     {
