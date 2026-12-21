@@ -58,11 +58,34 @@ jobs:
         id: scan
         shell: pwsh
         run: |
-          Update-MpSignature
-          $status = Get-MpComputerStatus
-          $status | Format-List AMEngineVersion,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
-          if (!$status.AntivirusEnabled) { throw 'Defender unavailable' }
+          $ErrorActionPreference = 'Stop'
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          # The hosted runner can lose the Defender PowerShell RPC connection
+          # during an engine refresh. Retry via Microsoft's direct update source.
+          $ready = $false
+          foreach ($method in 'MMPC','Configured','MMPC') {
+            try {
+              if ($method -eq 'MMPC') {
+                & $scanner -SignatureUpdate -MMPC
+                if ($LASTEXITCODE -ne 0) { throw "MpCmdRun returned $LASTEXITCODE" }
+              } else {
+                Update-MpSignature -ErrorAction Stop
+              }
+              $status = Get-MpComputerStatus -ErrorAction Stop
+              $status | Format-List AMEngineVersion,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+              if (!$status.AMServiceEnabled -or !$status.AntivirusEnabled) { throw 'Defender unavailable' }
+              if (!$status.AntivirusSignatureVersion -or !$status.AntivirusSignatureLastUpdated -or
+                  $status.DefenderSignaturesOutOfDate) { throw 'Missing or outdated Defender signatures' }
+              $age = [DateTime]::UtcNow - $status.AntivirusSignatureLastUpdated.ToUniversalTime()
+              if ($age.TotalHours -lt 0 -or $age.TotalHours -gt 24) { throw "Invalid signature age: $age" }
+              $ready = $true
+              break
+            } catch {
+              Write-Warning "Defender update via $method failed: $($_.Exception.Message)"
+              Start-Sleep -Seconds 10
+            }
+          }
+          if (!$ready) { throw 'Could not confirm a successful Defender update with recent signatures' }
           $packages = @{ setup='TVSchedulerPro-Setup-x64.exe'; archive='TVSchedulerPro-win-x64.zip' }
           foreach ($key in $packages.Keys) {
             $file = Get-Item -LiteralPath $packages[$key]
