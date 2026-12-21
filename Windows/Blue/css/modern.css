@@ -67,51 +67,51 @@ body.modern .diskSpace progress::-moz-progress-bar{background:#407ee5;border-rad
   body.modern nav>a img{margin-right:4px;width:16px;height:16px}
 }
 
-/* Match the Classic filename stem for each independently skinnable icon. Preserve the original image elements, titles and actions. */
+/* Group actions that use identical artwork. Preserve the original image elements, titles and actions. */
 body.modern{--clock-icon:url("/images/modern/clock.svg")}
 body.modern img[src="/images/logo.png"]{content:url("/images/tvsp.svg")}
 body.modern img[src="/images/home.png"]{content:url("/images/modern/home.svg")}
+body.modern img[src="/images/next-schedule.png"],
+body.modern img[src="/images/addsch.png"],
 body.modern img[src="/images/schedule.png"]{content:url("/images/modern/schedule.svg")}
-body.modern img[src="/images/next-schedule.png"]{content:url("/images/modern/next-schedule.svg")}
-body.modern img[src="/images/addsch.png"]{content:url("/images/modern/addsch.svg")}
+body.modern img[src="/images/recording-live.png"],
 body.modern img[src="/images/now_next.png"]{content:url("/images/modern/now_next.svg")}
-body.modern img[src="/images/recording-live.png"]{content:url("/images/modern/recording-live.svg")}
 body.modern img[src="/images/epg.png"]{content:url("/images/modern/epg.svg")}
 body.modern img[src="/images/search.png"]{content:url("/images/modern/search.svg")}
+body.modern img[src="/images/capture.png"],
+body.modern img[src="/images/multipath.png"],
 body.modern img[src="/images/disk.png"]{content:url("/images/modern/disk.svg")}
-body.modern img[src="/images/capture.png"]{content:url("/images/modern/capture.svg")}
-body.modern img[src="/images/multipath.png"]{content:url("/images/modern/multipath.svg")}
 body.modern img[src="/images/ManageFiles.png"]{content:url("/images/modern/ManageFiles.svg")}
+body.modern img[src="/images/RunTask.png"],
 body.modern img[src="/images/settings.png"]{content:url("/images/modern/settings.svg")}
-body.modern img[src="/images/RunTask.png"]{content:url("/images/modern/RunTask.svg")}
 body.modern img[src="/images/general.png"]{content:url("/images/modern/general.svg")}
+body.modern img[src="/images/auto-delete.png"],
 body.modern img[src="/images/delete.png"]{content:url("/images/modern/delete.svg")}
-body.modern img[src="/images/auto-delete.png"]{content:url("/images/modern/auto-delete.svg")}
 body.modern img[src="/images/edit.png"]{content:url("/images/modern/edit.svg")}
+body.modern img[src="/images/pattern.png"],
 body.modern img[src="/images/log.png"]{content:url("/images/modern/log.svg")}
-body.modern img[src="/images/pattern.png"]{content:url("/images/modern/pattern.svg")}
 body.modern img[src="/images/+5.png"]{content:url("/images/modern/+5.svg")}
 body.modern img[src="/images/skip.png"]{content:url("/images/modern/skip.svg")}
+body.modern img[src="/images/stopitem.png"],
 body.modern img[src="/images/stop.png"]{content:url("/images/modern/stop.svg")}
-body.modern img[src="/images/stopitem.png"]{content:url("/images/modern/stopitem.svg")}
 body.modern img[src="/images/play.png"]{content:url("/images/modern/play.svg")}
+body.modern img[src="/images/auto_add.png"],
 body.modern img[src="/images/add.png"]{content:url("/images/modern/add.svg")}
-body.modern img[src="/images/auto_add.png"]{content:url("/images/modern/auto_add.svg")}
 body.modern img[src="/images/up01.png"]{content:url("/images/modern/up01.svg")}
 body.modern img[src="/images/down01.png"]{content:url("/images/modern/down01.svg")}
 body.modern img[src="/images/email.png"]{content:url("/images/modern/email.svg")}
 body.modern img[src="/images/help.png"]{content:url("/images/modern/help.svg")}
+body.modern img[src="/images/system-info.png"],
 body.modern img[src="/images/info.png"]{content:url("/images/modern/info.svg")}
-body.modern img[src="/images/system-info.png"]{content:url("/images/modern/system-info.svg")}
 body.modern img[src="/images/reload.png"]{content:url("/images/modern/reload.svg")}
+body.modern img[src="/images/source.png"],
 body.modern img[src="/images/files.png"]{content:url("/images/modern/files.svg")}
-body.modern img[src="/images/source.png"]{content:url("/images/modern/source.svg")}
 body.modern img[src="/images/tick.png"]{content:url("/images/modern/tick.svg")}
 body.modern img[src="/images/exclaim.png"]{content:url("/images/modern/exclaim.svg")}
 body.modern img[src="/images/cardsetup.png"]{content:url("/images/modern/cardsetup.svg")}
 body.modern img[src="/images/showchildren.png"]{content:url("/images/modern/showchildren.svg")}
+body.modern img[src="/images/backup.png"],
 body.modern img[src="/images/export.png"]{content:url("/images/modern/export.svg")}
-body.modern img[src="/images/backup.png"]{content:url("/images/modern/backup.svg")}
 body.modern img[src="/images/import.png"]{content:url("/images/modern/import.svg")}
 body.modern img[src="/images/back.png"]{content:url("/images/modern/back.svg")}
 

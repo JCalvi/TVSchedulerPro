@@ -154,6 +154,16 @@ async function verify(){
     await page.locator('nav a[href*="action=12"]').waitFor()
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('navigation')[0].type),'navigate')
     assert.equal(await page.locator('nav>a').count(),7)
+    // Check the packaged skins independently so new aliases do not ship extra copies.
+    for(const theme of ['classic','modern']){
+      const dir=path.resolve('Windows/dist/Classic/images',theme)
+      const seen=new Map()
+      for(const file of fs.readdirSync(dir).filter(f=>/\.(svg|png)$/i.test(f))){
+        const data=fs.readFileSync(path.join(dir,file),'base64')
+        assert.ok(!seen.has(data),theme+' duplicates: '+file+' and '+seen.get(data))
+        seen.set(data,file)
+      }
+    }
     // Shared templates retain the flat PNG URLs. Both routes must serve the same icon.
     const pngNames=["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]
     for(const name of pngNames){
@@ -288,8 +298,13 @@ async function verify(){
       'linear-gradient(105deg, rgb(237, 240, 246), rgb(228, 231, 237))')
     assert.ok(await page.locator('nav a img').evaluateAll(images=>images.length===7 &&
       images.every(i=>getComputedStyle(i).content.includes('/images/modern/'))))
-    // Each Classic PNG gets its own Modern target, even when two drawings start out identical.
+    // All 45 actions still resolve, including the ones sharing Modern artwork.
     await page.evaluate(async names=>{
+      const shared={
+        'next-schedule':'schedule',addsch:'schedule','recording-live':'now_next',
+        capture:'disk',multipath:'disk',RunTask:'settings','auto-delete':'delete',
+        pattern:'log',stopitem:'stop',auto_add:'add','system-info':'info',source:'files',backup:'export'
+      }
       const fixtures=document.createElement('div')
       fixtures.hidden=true
       document.body.append(fixtures)
@@ -298,7 +313,7 @@ async function verify(){
           const original=new Image()
           original.src='/images/'+name+'.png'
           fixtures.append(original)
-          const url='/images/modern/'+name+'.svg'
+          const url='/images/modern/'+(shared[name]??name)+'.svg'
           if(!getComputedStyle(original).content.endsWith(url+'")'))throw Error('Wrong icon for '+name)
           const replacement=new Image()
           replacement.src=url
@@ -389,7 +404,10 @@ async function verify(){
         replacement.src=css.startsWith('url(')?css.slice(5,-2):i.src
         await replacement.decode()
         const stem=url=>new URL(url).pathname.split('/').pop().split('.')[0]
-        if(stem(i.src)!==stem(replacement.src))throw Error('Mismatched theme icon for '+i.src)
+        const classic={checklist:'RunTask',database:'source','calendar-add':'addsch',filmstrip:'recording-live'}
+        const name=stem(i.src)
+        const expected=document.body.classList.contains('modern')?name:(classic[name]??name)
+        if(expected!==stem(replacement.src))throw Error('Mismatched theme icon for '+i.src)
         return replacement.src
       })))
       assert.equal(icons.length,13)

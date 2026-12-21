@@ -704,10 +704,10 @@ body:not(.blue):not(.dark) .pageHeading{
 body:is(.blue,.dark) :is(.mailRows,.taskOptionsTable,.themeSettingsTable,.formFields:not(.epgSearchResults))>tbody>tr,
 .networkAccess .netRow{background:var(--paper)}
 /* Keep Classic's shaded artwork separate from the Modern line icons. */
-body:not(.modern) .grid img[src="/images/modern/checklist.svg"]{content:url("/images/classic/checklist.png")}
-body:not(.modern) .grid img[src="/images/modern/database.svg"]{content:url("/images/classic/database.png")}
-body:not(.modern) .grid img[src="/images/modern/calendar-add.svg"]{content:url("/images/classic/calendar-add.png")}
-body:not(.modern) .grid img[src="/images/modern/filmstrip.svg"]{content:url("/images/classic/filmstrip.png")}
+body:not(.modern) .grid img[src="/images/modern/checklist.svg"]{content:url("/images/classic/RunTask.png")}
+body:not(.modern) .grid img[src="/images/modern/database.svg"]{content:url("/images/classic/source.png")}
+body:not(.modern) .grid img[src="/images/modern/calendar-add.svg"]{content:url("/images/classic/addsch.png")}
+body:not(.modern) .grid img[src="/images/modern/filmstrip.svg"]{content:url("/images/classic/recording-live.png")}
 body:not(.modern) .grid img[src="/images/modern/processor.svg"]{content:url("/images/classic/processor.svg")}
 body:not(.modern) .grid img[src="/images/modern/plug.svg"]{content:url("/images/classic/plug.svg")}
 body:not(.modern) .grid img[src="/images/modern/broadcast.svg"]{content:url("/images/classic/broadcast.svg")}
