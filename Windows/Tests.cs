@@ -100,7 +100,7 @@ static class Tests
         byte[] package=[1,2,3];
         var packageHash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(package));
         var sourceSha=new string('a',40);
-        var releaseJson=$"""
+        var releaseJson=$$"""
             {"tag_name":"v1.0.245","target_commitish":"{{sourceSha}}","draft":false,"prerelease":false,"body":"Notes",
              "assets":[{"name":"{{updateName}}","size":3,"digest":"sha256:{{packageHash}}"},{"name":"SHA256SUMS.txt","size":188}]}
             """;
