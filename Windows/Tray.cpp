@@ -13,6 +13,7 @@
 #include "TrayPower.h"
 #include "TrayTime.h"
 #include "TrayIcons.h"
+#include "TrayDisplay.h"
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
 #pragma comment(lib,"gdi32.lib")
@@ -77,12 +78,18 @@ bool remotePlaying(){
     CloseHandle(marker);
     return true;
 }
+TrayDisplay::Dialog warningLayout;
 void dismiss(){
     if(warningWindow)DestroyWindow(warningWindow);
     warningWindow=nullptr;
+    warningLayout.clear();
 }
 void resetClock(){timer.reset();dismiss();}
 LRESULT CALLBACK prompt(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_DPICHANGED){
+        warningLayout.warning(w,HIWORD(wp),reinterpret_cast<const RECT*>(lp));
+        return 0;
+    }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDYES)){
         resetClock();return 0;
     }
@@ -106,13 +113,14 @@ bool warn(HWND owner){
         warningWindow=CreateWindowExW(WS_EX_TOPMOST|WS_EX_CONTROLPARENT,wc.lpszClassName,title,
             WS_CAPTION|WS_SYSMENU|WS_POPUP,x,y,490,155,owner,nullptr,instance,nullptr);
         if(!warningWindow)return false;
-        auto control=[&](LPCWSTR cls,LPCWSTR text,int id,int left,int top,int width,DWORD flags){
-            return CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,left,top,width,32,
+        auto control=[&](LPCWSTR cls,LPCWSTR text,int id,DWORD flags){
+            return CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,0,0,0,0,
                 warningWindow,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),instance,nullptr);
         };
-        if(!control(L"STATIC",L"",10,8,16,450,SS_CENTER) ||
-           !control(L"BUTTON",L"Yes, keep working",IDYES,40,55,180,WS_TABSTOP|BS_DEFPUSHBUTTON) ||
-           !control(L"BUTTON",L"No",IDNO,260,55,150,WS_TABSTOP))return false;
+        if(!control(L"STATIC",L"",10,SS_CENTER) ||
+           !control(L"BUTTON",L"Yes, keep working",IDYES,WS_TABSTOP|BS_DEFPUSHBUTTON) ||
+           !control(L"BUTTON",L"No",IDNO,WS_TABSTOP))return false;
+        warningLayout.warning(warningWindow,GetDpiForWindow(warningWindow));
         ShowWindow(warningWindow,SW_SHOW);
         SetForegroundWindow(warningWindow);
         SetFocus(GetDlgItem(warningWindow,IDYES));
@@ -289,6 +297,8 @@ void menu(HWND w){
     AppendMenuW(root,MF_STRING,8,L"Close Tray Icon");
     if(click==1||click==2)SetMenuDefaultItem(root,click,FALSE);
     POINT p; GetCursorPos(&p);
+    // Keep the popup owner on the taskbar monitor.
+    SetWindowPos(w,nullptr,p.x,p.y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
     SetForegroundWindow(w);
     UINT id=TrackPopupMenu(root,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,w,nullptr);
     DestroyMenu(root);
@@ -358,6 +368,7 @@ extern "C" void SetTrayStatus(int p,int n,int due,int failed){
     port=p;minutes=due;failures=failed;active=n;refreshed=GetTickCount64();
 }
 extern "C" int RunTray(){
+    TrayDisplay::enable();
     FreeConsole();
     wchar_t file[32768];
     GetModuleFileNameW(nullptr,file,32768);
@@ -425,9 +436,14 @@ extern "C" int TrayShortcut(int p,int config){
 // The update helper has its own message loop. Never block tray status, power
 // handling or the recorder while contacting GitHub or waiting for consent.
 namespace {
+TrayDisplay::Dialog updateLayout;
 HWND updateWindow=nullptr;
 int updateChoice=0;
 LRESULT CALLBACK updateProcedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_DPICHANGED){
+        updateLayout.update(w,HIWORD(wp),reinterpret_cast<const RECT*>(lp));
+        return 0;
+    }
     if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){
         updateChoice=-1;
         return 0;
@@ -439,6 +455,7 @@ LRESULT CALLBACK updateProcedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     return DefWindowProcW(w,msg,wp,lp);
 }
 bool createUpdateWindow(){
+    TrayDisplay::enable();
     FreeConsole();
     WNDCLASSW wc={};
     wc.lpfnWndProc=updateProcedure;
@@ -453,16 +470,16 @@ bool createUpdateWindow(){
         WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,(area.left+area.right-540)/2,(area.top+area.bottom-370)/2,
         540,370,nullptr,nullptr,wc.hInstance,nullptr);
     if(!updateWindow)return false;
-    auto control=[&](LPCWSTR cls,LPCWSTR text,int id,int x,int y,int width,int height,DWORD flags){
-        auto child=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,x,y,width,height,updateWindow,
+    auto control=[&](LPCWSTR cls,LPCWSTR text,int id,DWORD flags){
+        auto child=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,0,0,0,0,updateWindow,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),wc.hInstance,nullptr);
-        if(child)SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
         return child!=nullptr;
     };
-    if(!control(L"STATIC",L"",10,16,16,490,46,SS_NOPREFIX) ||
-       !control(L"EDIT",L"",11,16,64,490,202,WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_TABSTOP) ||
-       !control(L"BUTTON",L"Download and Install",IDOK,236,282,166,32,WS_TABSTOP|WS_DISABLED) ||
-       !control(L"BUTTON",L"Close",IDCANCEL,412,282,94,32,WS_TABSTOP))return false;
+    if(!control(L"STATIC",L"",10,SS_NOPREFIX) ||
+       !control(L"EDIT",L"",11,WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_TABSTOP) ||
+       !control(L"BUTTON",L"Download and Install",IDOK,WS_TABSTOP|WS_DISABLED) ||
+       !control(L"BUTTON",L"Close",IDCANCEL,WS_TABSTOP))return false;
+    updateLayout.update(updateWindow,GetDpiForWindow(updateWindow));
     // ShellExecute hides the console. Windows can apply that startup hint
     // to the first ShowWindow call as well, even after FreeConsole.
     ShowWindow(updateWindow,SW_SHOWNORMAL);

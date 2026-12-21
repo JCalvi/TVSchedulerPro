@@ -229,7 +229,7 @@ Native tuner logs and crash dumps are stored in `%ProgramData%\TV Scheduler Pro 
 
 The player reports playback when it starts and about every 15 seconds while the video advances. After 90 seconds without a report from any viewer (pause, end, disconnection or closed page), the request expires and the normal 15-minute Force Sleep countdown can start again. A suspended browser or lost connection can also stop reports. Manual Windows sleep and shutdown remain under user control.
 
-The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
+The tray uses blue and orange for idle, a cross for stopped, red for capture, amber for an imminent recording and blue for a sleep countdown. Numbers indicate recording count or minutes. Each tray ICO contains 16, 20, 24, 32, 40, 48 and 64 px frames. Explorer's taskbar DPI determines the requested size. The tray menu, sleep warning and update checker use per-monitor scaling. Moving the update window to another display resizes its text and controls using that display’s DPI. Application and setup icons also include 256 px. Modern and Estuary use the SVG directly.
 
 Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the checked-in artwork including the 1024 px PNG. The Classic artwork and keyboard assets remain part of the Windows project. The former Java application and standalone tray are not built or required.
 
