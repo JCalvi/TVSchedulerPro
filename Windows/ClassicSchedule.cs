@@ -89,12 +89,13 @@ sealed partial class Classic
             <option value="1">1 minute</option><option value="60">1 hour</option><option value="1440" selected>1 Day</option>
             <option value="7200">5 Days</option><option value="20160">14 Days</option></select>
             with status of <select name="status"><option value="-1">All</option><option value="3" selected>Finished</option>
-            <option value="5">Error</option><option value="1">Skipped</option></select><button>Submit</button></form>
+            <option value="5">Error</option><option value="1">Skipped</option></select><button>Submit</button>
+            <button type="button" class="helpIcon archiveEnd" aria-label="Help for automatic deletion" onclick="showHelp('sch.autodel')"><img src="/images/help.png" alt="" width="24" height="24"></button></form>
             <form class="pad flex" method="post" action="{Sch}"><input type="hidden" name="action" value="14">
             Auto <select name="deleteaction">{Option("0","Archive",!state.DeleteHistory)}{Option("1","Delete",state.DeleteHistory)}</select>
             schedules <input type="number" min="0" max="999" name="deleteafter" value="{state.HistoryHours}"> hours after finishing
-            <button>Update</button><button type="button" class="helpIcon" aria-label="Help for automatic deletion" onclick="showHelp('sch.autodel')"><img src="/images/help.png" alt="" width="24" height="24"></button>
-            <a class="tool primary" href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
+            <button>Update</button>
+            <a class="tool primary archiveEnd" href="/servlet/ArchiveDataRes?action=showArchive">View Archive</a></form>
             </details></section>
             """;
         return Screen("Current Schedules",body+(ReadOnlyWeb?"":archive),ScheduleSizing);

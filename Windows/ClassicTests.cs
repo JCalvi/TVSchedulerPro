@@ -150,7 +150,9 @@ sealed partial class Classic
                     throw new Exception("Unexpected security fields in "+name);
             }
             var general=ui.GeneralPage();
-            Check(general,"Remote Playback","ffmpegPath","browseFFmpeg","checkFFmpeg","ffmpegStatus");
+            if(general.Contains("ffmpegPath"))throw new Exception("Unexpected playback settings");
+            Check(general,"name='action' value='03'");
+            Check(ui.PlaybackPage(),"name='action' value='playback'","ffmpegPath","browseFFmpeg","checkFFmpeg","ffmpegStatus");
             ui.remoteWeb=true;
             if(ui.GeneralPage().Contains("ffmpegPath") ||
                 Listener.AllowsWeb(WebLevel.Full,"/ffmpeg-version","POST") ||

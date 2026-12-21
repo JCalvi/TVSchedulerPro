@@ -101,11 +101,11 @@ sealed partial class Classic
                 html.Append($"<tr><td align='left'>{label}</td><td>{input}</td><td>{help}</td></tr>");
             }
         }
-        if(!remoteWeb)html.Append(PlaybackOptions(s.FFmpegPath));
-        return Template("serverproperties",("properties",html));
+        return Template("serverproperties",("saveAction","03"),("properties",html));
     }
+    string PlaybackPage()=>Template("serverproperties",("saveAction","playback"),
+        ("properties",PlaybackOptions(S.FFmpegPath)));
     static string PlaybackOptions(string? path)=>$$"""
-        <tr><td colspan="3"><span class="areaTitle">Remote Playback</span></td></tr>
         <tr><td align="left"><label for="ffmpegPath">FFmpeg executable</label></td>
         <td>
           <div class="flex">
@@ -172,7 +172,7 @@ sealed partial class Classic
     void VerifyChallenge(string route)
     {
         var form=(route,Action) switch {
-            (FeedRoute,_)=>"safexmltv",(Sys,"network")=>"network",(Sys,"03")=>"serverproperties",(Sys,"39")=>"settings-data",(Sys,"legacyImport")=>"legacyImport",(Sys,"23")=>"TaskEdit",
+            (FeedRoute,_)=>"safexmltv",(Sys,"network")=>"network",(Sys,"03" or "playback")=>"serverproperties",(Sys,"39")=>"settings-data",(Sys,"legacyImport")=>"legacyImport",(Sys,"23")=>"TaskEdit",
             (Epg,"17")=>"epg-sourceSettings",(Chan,"import")=>"ImportForm",_=>""
         };
         if(form=="") return;
@@ -180,7 +180,7 @@ sealed partial class Classic
         if(parts.Length!=4||parts[0]!="form"||parts[1]!=form||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-long.Parse(parts[2]) is <0 or >900||parts[3]!=Q("answer").Trim())
             throw new InvalidDataException("Incorrect or expired security check. Reload the form.");
     }
-    void SaveGeneral(string? helper=null)=>store.Update(s=>{
+    void SaveGeneral()=>store.Update(s=>{
         var settings=new List<(string,string)>();
         foreach(var item in General.SelectMany(g=>g.rows))
         {
@@ -205,7 +205,6 @@ sealed partial class Classic
         if(s.Get("schedule.padding.version")!="2" && next.Int("schedule.buffer.end.epg")==0 &&
            next.Int("schedule.buffer.end")==s.Int("schedule.buffer.end",10) && s.Int("schedule.buffer.end.epg",10)!=next.Int("schedule.buffer.end"))
             next=next.SetOptions(("schedule.padding.version","1"),("schedule.buffer.end.epg",s.Int("schedule.buffer.end.epg",10).ToString()));
-        if(helper!=null)next=next with {FFmpegPath=helper};
         if(next.On("security.authentication")&&(next.Get("security.username")==""||next.Get("security.password")==""))
             throw new InvalidDataException("Enter a username and password before enabling authentication.");
         return next;

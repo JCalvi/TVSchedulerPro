@@ -56,18 +56,19 @@ sealed partial class Classic
             case "02":return Html(GeneralPage());
             case "03":
                 if(!post)return Results.StatusCode(405);
-                string? helper=null;
-                if(fields.ContainsKey("ffmpegPath"))
+                if(fields.ContainsKey("ffmpegPath"))return Results.StatusCode(403);
+                return Change(Sys+"?action=02",SaveGeneral);
+            case "playback":
+                if(remoteWeb)return Results.StatusCode(403);
+                if(!post)return Html(PlaybackPage());
+                if(!fields.ContainsKey("ffmpegPath"))return Results.BadRequest();
+                var helper=Q("ffmpegPath").Trim();
+                if(helper!="" && helper!=s.FFmpegPath)
                 {
-                    if(remoteWeb)return Results.StatusCode(403);
-                    helper=Q("ffmpegPath").Trim();
-                    if(helper!="" && helper!=s.FFmpegPath)
-                    {
-                        var check=await PlaybackHelper.Check(helper,CancellationToken.None);
-                        if(!check.Valid)throw new InvalidDataException(check.Message);
-                    }
+                    var check=await PlaybackHelper.Check(helper,CancellationToken.None);
+                    if(!check.Valid)throw new InvalidDataException(check.Message);
                 }
-                return Change(Sys+"?action=02",()=>SaveGeneral(helper));
+                return Change(Sys+"?action=playback",()=>store.Update(current=>current with {FFmpegPath=helper}));
             case "19":
                 var themeOptions=string.Concat(Themes.Select(id=>Option(id,ThemeLabel(id),id==s.Get("path.theme","calvi"))));
                 var mappings=string.Concat(s.Agents.Select(p=>Row(H(p.Key),H(ThemeLabel(p.Value)),

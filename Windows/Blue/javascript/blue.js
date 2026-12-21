@@ -62,7 +62,15 @@
         if(icon){const image=document.createElement('img');image.alt='';image.src='/images/'+icon+'.png';span.append(image)}
         span.append(label==='EPG Data Source Settings'?'EPG Sources':label==='Settings and Options Backup'?'Settings Backup':label);link.replaceChildren(span)
         section.append(link)
-        if(admin && label==='General Options'){
+        if(label==='Auto Delete List'){
+          if(!remote){
+            const playback=document.createElement('a')
+            playback.className='setting'
+            playback.setAttribute('aria-label','Remote Playback')
+            playback.href='/servlet/SystemDataRes?action=playback'
+            playback.innerHTML='<span class="settingLabel"><img src="/images/play.png" alt="">Remote Playback</span>'
+            section.append(playback)
+          }
           const network=document.createElement('a')
           network.className='setting'
           network.href='/servlet/SystemDataRes?action=network'
@@ -161,7 +169,7 @@
     if(center){
       const auto=path.endsWith('/EpgAutoAddDataRes'),sys=path.endsWith('/SystemDataRes'),epg=path.endsWith('/EpgDataRes'),channels=path.endsWith('/ChannelDataRes')
       const norm=s=>s.trim().replace(/\s+/g,' ')
-      const routeTitle=sys?({'':'System Info','02':'General Options','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme Options','41':'Email Notifications','45':'Settings Backup'}[action||'']):
+      const routeTitle=sys?({'':'System Info','02':'General Options','playback':'Remote Playback','04':'Device Selection','06':'Auto Delete List','08':'Tasks','19':'Theme Options','41':'Email Notifications','45':'Settings Backup'}[action||'']):
         auto?({'01':'Current Auto-Add List','03':'Auto-Add Options','14':'Auto-Add Options','33':'Edit Watch List','36':'Watch List','25':'Auto-Add Conflicts'}[action||'01']):
         epg?({'02':'EPG Data Report','16':'EPG Sources','22':'Quick Search the EPG'}[action]):channels&&find('table.channelList')?'Channel List':
         path.endsWith('/FileManagementDataRes')?'Recorded Files':null
@@ -173,6 +181,17 @@
         const tools=document.createElement('div');tools.className='flex'
         for(const a of Array.from(center.querySelectorAll('a'))){
           if(!/^(Add New|Help|Auto-Scan|Add Custom|Re-Scan A\/V PID.s)$/i.test(norm(a.textContent)))continue
+          if(auto && (!action || action==='01') && norm(a.textContent)==='Help'){
+            const help=document.createElement('button')
+            help.type='button'
+            help.className='helpIcon'
+            help.setAttribute('aria-label','Auto-Add help')
+            help.innerHTML='<img src="/images/help.png" alt="" width="24" height="24">'
+            help.onclick=()=>window.showHelp('AutoAddSystem')
+            tools.prepend(help)
+            a.remove()
+            continue
+          }
           a.className='tool'+(/Add/.test(a.textContent)?' primary':'')
           const img=a.querySelector('img')
           if(img){
@@ -192,7 +211,7 @@
           const first=table?.rows[0]
           if(first&&first.querySelector('table')&&!first.querySelector('input,select,form'))first.remove()
         }
-        const isForm=sys&&['02','41','45','19','08'].includes(action)||epg&&['16','22'].includes(action)||auto&&['03','14'].includes(action)
+        const isForm=sys&&['02','playback','41','45','19','08'].includes(action)||epg&&['16','22'].includes(action)||auto&&['03','14'].includes(action)
         if(isForm)center.classList.add('formPage')
         if(sys&&action==='08')center.classList.add('taskPage')
         if(epg&&action==='16')center.classList.add('sourcePage')
@@ -275,7 +294,7 @@
       else links[links.length-1].after(slot)
     }
   }
-  const sectionIcons={'Files & Paths':'files','EPG Options':'auto_add','EPG Data Source Options':'source','General Options':'general','Tasks':'RunTask','Devices and Channels':'cardsetup'}
+  const sectionIcons={'Files & Paths':'files','EPG Lists':'auto_add','EPG Data Sources':'source','General Options':'general','Tasks':'RunTask','Devices and Channels':'cardsetup'}
   for(const h of document.querySelectorAll('main .grid .band h2')){
     const key=sectionIcons[h.textContent.trim().replace(/\s+/g,' ')]
     const image=h.querySelector('img')

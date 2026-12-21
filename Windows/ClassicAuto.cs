@@ -122,7 +122,7 @@ sealed partial class Classic
             case "25":return Html(Template("epg-conflicts",("title","Auto-Add Conflicts"),("list","<table>"+string.Concat(state.ScanConflicts.Select(p=>Row(H(p.Title),H(p.Channel),H(p.Start.LocalDateTime),"Not enough tuners",H(string.Join(", ",state.Jobs.Where(j=>j.Pending&&j.Start<p.End&&p.Start<j.End).Select(j=>j.Show.Title))))))+Rows(state.Jobs.Where(j=>j.Status=="Conflict"),true)+"</table>")));
             case "37":
                 var item=Current();
-                return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("programDetails",H(item.Title)),
+                return Html(Template("epg-watchlist-matches",("title","Match List Matches"),("backUrl",H(Details(item))),("programDetails",H(item.Title)),
                     ("list",string.Concat(names.Where(n=>state.MatchesShow(n,item)).Select(n=>Row(H(n)))))));
             case "26":if(Q("format")!="json")return DownloadRules(state,true);return Results.File(Contracts.Bytes(rules),"application/json","AutoAdd.json");
             case "18":if(Q("format")!="json")return DownloadRules(state,false);return Results.File(Contracts.Bytes(new MatchBackup(names,state.Criteria)),"application/json","Matches.json");

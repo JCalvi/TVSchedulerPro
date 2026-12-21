@@ -208,6 +208,11 @@ async function verify(){
     await page.locator('input[name=Submit2]').click()
     await page.getByText('Evening programme',{exact:true}).waitFor()
     assert.equal(await page.locator('a.tool.primary[href="/servlet/ArchiveDataRes?action=showArchive"]').textContent(),'View Archive')
+    const retention=page.locator('details:has(.archiveEnd)')
+    assert.equal(await retention.locator('form').first().locator('button.helpIcon').count(),1)
+    assert.equal(await retention.locator('form').last().locator('a.archiveEnd').count(),1)
+    const historyHelp=await page.request.get(base+'/docs/popup/sch.autodel.html')
+    assert.match(await historyHelp.text(),/<b>Schedule Autodelete<\/b>/)
     await capture('Schedules')
     // Bounded weekly scheduling in the replacement Classic form.
     await page.getByText('Add New',{exact:true}).click()
@@ -313,6 +318,11 @@ async function verify(){
     await capture('Guide')
     await page.goto(base+'/settings.html')
     assert.equal(await page.locator('main .grid section').count(),6)
+    assert.deepEqual(await page.locator('main .grid section h2').allTextContents(),
+      ['Devices and Channels','Tasks','EPG Lists','EPG Data Sources','Files & Paths','General Options'])
+    const cards=page.locator('main .grid section')
+    assert.deepEqual((await cards.nth(4).locator('.setting').allTextContents()).slice(-2),['Remote Playback','Network Access'])
+    assert.equal(await cards.last().locator('.setting').last().textContent(),'System Info')
     await capture('System')
     // SafeXMLTV is deliberately isolated from live listings and the recorder state.
     {
@@ -1093,6 +1103,10 @@ async function verify(){
       assert.ok(await page.locator('a[href*="action=28"] img[src="/images/up01.png"]').count())
       await capture('CapturePaths')
       await page.goto(sys+'02')
+      assert.equal(await page.locator('#ffmpegPath').count(),0)
+      await page.goto(base+'/settings.html')
+      await page.getByRole('link',{name:'Remote Playback',exact:true}).click()
+      assert.equal(await page.locator('h1').innerText(),'Remote Playback')
       const helperPath=page.locator('#ffmpegPath')
       const helperStatus=page.locator('#ffmpegStatus')
       const waitVersion=()=>helperStatus.filter({hasText:/Detected FFmpeg \S+/}).waitFor({timeout:10000})
@@ -1125,7 +1139,7 @@ async function verify(){
       await helperPath.fill('not-ffmpeg.exe')
       await submit('input[type=submit]')
       assert.match(await page.innerText('body'),/full local path/)
-      await page.goto(sys+'02')
+      await page.goto(sys+'playback')
       await waitVersion()
       assert.equal(await helperPath.inputValue(),process.env.TVSP_FFMPEG)
       await helperPath.fill('')
@@ -1542,6 +1556,7 @@ async function verify(){
     await page.fill('input[name=name]','Another show')
     await submit('.matchAdd button[type=submit]')
     await page.goto(auto)
+    assert.equal(await page.locator('.legacyBar button.helpIcon + a.primary').innerText(),'Add New')
     await page.click('a[href*="action=03&index=0"]')
     const additional=page.locator('.matchChoices input[type=checkbox][value="Another show"]')
     assert.equal(await additional.isChecked(),false)
@@ -1617,6 +1632,11 @@ async function verify(){
       page.evaluate(url=>{window.open(url,'popup','width=500,height=450')},epg+'06&id='+(start+7200000)+'&channel=ABC%20TV')])
     popup.setDefaultTimeout(10000)
     const info=popup.locator('body.programmeDetails > table')
+    const programmeUrl=popup.url()
+    await popup.locator('a[href*="action=37&"]').click()
+    await popup.getByRole('link',{name:'Back',exact:true}).click()
+    await info.waitFor()
+    assert.equal(popup.url(),programmeUrl)
     await info.hover()
     assert.ok(await info.evaluate(e=>[e,...e.querySelectorAll('td')].every(cell=>getComputedStyle(cell).backgroundColor==='rgb(255, 255, 255)')))
     popup.once('dialog',d=>d.accept())
@@ -1735,8 +1755,8 @@ async function verify(){
     await page.fill('#password','temporary-test')
     await page.click('#login input[type=submit]')
     const numbers=(await page.innerText('#check')).match(/\d+/g).map(Number)
-    // Exercise all four template challenges only after the disposable service owns its data directory.
-    for(const [url,action] of [[sys+'02','03'],[sys+'45','39'],[sys+'22&name=Preview%20task','23'],
+    // Exercise template challenges only after the disposable service owns its data directory.
+    for(const [url,action] of [[sys+'02','03'],[sys+'playback','playback'],[sys+'45','39'],[sys+'22&name=Preview%20task','23'],
                                [base+'/servlet/ChannelDataRes?action=12','import']]){
       const fields=await page.evaluate(async ({url,action})=>{
         const response=await fetch(url)
@@ -1995,6 +2015,7 @@ async function verify(){
     }
     const adminSettings=await remotePage('/settings.html')
     assert.equal(adminSettings.status,200)
+    for(const method of ['GET','POST'])assert.equal((await remotePage('/servlet/SystemDataRes?action=playback',method)).status,403)
     assert.equal((await remotePage('/ffmpeg-file','POST')).status,403)
     assert.equal((await remotePage('/ffmpeg-version','POST')).status,403)
     assert.doesNotMatch((await remotePage('/servlet/SystemDataRes?action=02')).html,/ffmpegPath|browseFFmpeg/)

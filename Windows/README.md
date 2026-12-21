@@ -18,7 +18,7 @@ During **Preparing to Install**, Setup stops the recorder service and asks the i
 
 If the service fails to stop, check **TVSPWindows** in Windows Services. If Setup lists remaining process IDs, check those IDs in Task Manager → Details and close the corresponding TVSP windows before retrying. Setup waits for all processes using the installed executable to exit before replacing files. After cancelling, verify the service is running before the next recording.
 
-Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Access Key** if prompted. The local URL defaults to [port 8420](http://localhost:8420/). Stop the old V299 service before installing because it uses the same port. Both `127.0.0.1` and `[::1]` also work. Explicit LocalPort settings are preserved. Update existing Kodi clients and XMLTV scripts to the active port. Open **Settings → Network Access** on the recorder to change ports or [configure HTTPS access and client subnets](V299.md#optional-lan-access). Setup reuses existing x64 filter registrations. Avoid concurrent use of the same tuner, recording path or automated tasks. Use Windows Installed Apps for removal. Setup keeps `%ProgramData%\TV Scheduler Pro Windows`, the access key and recordings. It removes only filter registrations pointing at its own files.
+Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Access Key** if prompted. The local URL defaults to [port 8420](http://localhost:8420/). Stop the old V299 service before installing because it uses the same port. Both `127.0.0.1` and `[::1]` also work. Explicit LocalPort settings are preserved. Update existing Kodi clients and XMLTV scripts to the active port. Open **Settings → Files & Paths → Network Access** on the recorder to change ports or [configure HTTPS access and client subnets](V299.md#optional-lan-access). Setup reuses existing x64 filter registrations. Avoid concurrent use of the same tuner, recording path or automated tasks. Use Windows Installed Apps for removal. Setup keeps `%ProgramData%\TV Scheduler Pro Windows`, the access key and recordings. It removes only filter registrations pointing at its own files.
 
 **Firefox sign-in.** After you select **Connect**, TVSP opens the requested page again and keeps its query parameters. This fixes a login loop where Firefox could omit the session cookie on a reload. On older builds, if the access key form reappears after a successful sign-in, press **Ctrl+L** then **Enter** to open the address again.
 
@@ -73,7 +73,7 @@ Choose **Classic Light**, **Classic Blue**, **Classic Dark**, **Modern Light**, 
 
 ## Windows Firewall
 
-On the recorder, open **Settings → Network Access**, enable HTTPS, select the recorder addresses and optionally tick **Automatically manage Windows Firewall rule**. Leave the client subnet blank for Windows local subnets or enter a single IPv4 network such as `192.168.1.0/24`. Save and restart **TVSPWindows** between recordings. Check the startup result on the same page.
+On the recorder, open **Settings → Files & Paths → Network Access**, enable HTTPS, select the recorder addresses and optionally tick **Automatically manage Windows Firewall rule**. Leave the client subnet blank for Windows local subnets or enter a single IPv4 network such as `192.168.1.0/24`. Save and restart **TVSPWindows** between recordings. Check the startup result on the same page.
 
 The rule covers inbound TCP for TVSchedulerPro.exe on the selected HTTPS addresses and port, on the Private profile only. Existing and new installations default to manual management. Review any separate rules as they can still grant access. The access key and [Web access permissions](V299.md#web-access-groups) remain required.
 
@@ -83,7 +83,7 @@ On iPad and iPhone, assisted **Play** starts in compatibility mode. The recorder
 
 Install Windows x64 FFmpeg with AAC and libx264 support on the recorder for assisted browser playback. FFmpeg is separate from TV Scheduler Pro. For shared builds, keep the supplied DLLs with the executable. Release and nightly version strings are supported.
 
-1. On the recorder, open **Settings → General Options → Remote Playback** using localhost.
+1. On the recorder, open **Settings → Files & Paths → Remote Playback** using localhost.
 2. Select **Browse** to choose `ffmpeg.exe` using the Windows tray app, or paste its full path. The recorder checks the version when the page opens and after browsing. Use **Check version** after typing a path.
 3. Submit the form. A changed path must return a valid `ffmpeg -version` banner within five seconds. A failed check keeps the previous setting. The version check does not test individual encoders.
 4. To restore automatic detection, clear the field and submit. A saved path takes priority over `TVSP_FFMPEG`, followed by `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe` when neither is set.
@@ -153,6 +153,10 @@ With **Capture Finished** notifications enabled, successful recordings send an e
 Recording paths must be existing local folders writable by the service. The default recordings directory is created on first use. File patterns support the tokens on the Capture Paths page, subfolders, V299 title punctuation and the buffered local start time. A duplicate gets -1, -2 and so on before the extension. Only files recorded with Auto Deletable enabled are eligible for automatic cleanup. Delete To Free Space can remove eligible files before expiry. Choose Keep in the auto-delete list to protect a file. The classic file view also supports confirmed deletion and enabled tasks on existing media files in configured capture folders. Newly discovered files are excluded from automated cleanup. Active recordings have playback only.
 
 ## General Options
+
+Settings pairs Devices and Channels with Tasks, EPG Lists with EPG Data Sources, and Files & Paths with General Options. System Info is the last General Options link. Remote Playback is only available on the recorder. Its Submit button saves just the FFmpeg path.
+
+In programme details, open Match List Matches and select **Back** to return to the same programme. Your original guide or Now & Next page stays open. On Schedules, expand **Archive and retention** for Schedule Autodelete help at the top right and **View Archive** at the bottom right.
 
 System → General Options groups the original capture, schedule, guide, file browser, server and security preferences. A job can override the channel capture type. Choose AutoSelect for both to use the global default. Failed starts retry after the selected timeout while the recording window remains open. Metadata paths accept `none`, `same` or a local directory. Existing metadata files are preserved. For an episode NFO beside each recording set **Capture Episode NFO Details Path** to `same`. TV show metadata is one `tvshow.nfo` per output directory, so only enable it for folders that hold a single series. An [optional example](examples/tvshow.nfo) is provided for manual Kodi library setup; the recorder generates metadata itself. Artwork references point to local files. Use **Refresh NFO artwork** to update existing episode references.
 
