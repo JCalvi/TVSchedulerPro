@@ -12,6 +12,7 @@ Treat the profile, backups and logs as private. They can identify programmes, fi
 
 | Feature | What is shared and with whom |
 | --- | --- |
+| Tray update check | Only when requested, the tray contacts GitHub for the latest public release and changelog. Download and Install retrieves the installer, checksums and attestation from GitHub and its download hosts. Sigstore retrieves public trust metadata for verification. These services see the requesting IP, requested URLs and HTTP headers. Recordings, access keys and schedule details stay local. |
 | Station list | The build retrieves public transmitter data from the [Australian Communications and Media Authority](https://www.acma.gov.au/list-transmitters-licence-broadcast). An online station update from the recorder also contacts ACMA. The web server can see the requesting IP address and request headers. [ACMA privacy policy](https://www.acma.gov.au/privacy-policy). |
 | Programme guides | Remote XMLTV sources receive requests to the configured URL, including any configured authentication. Scheduled updates can run unattended. Use a local guide file to avoid remote downloads by TVSP. |
 | Email | Configured mail servers and recipients receive enabled notifications and reports, which can include programme, scheduling or error information. |

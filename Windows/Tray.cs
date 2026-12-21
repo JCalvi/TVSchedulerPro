@@ -47,7 +47,7 @@ static class Tray
         }
     }
 
-    static async Task<byte[]> ReadStatus(CancellationToken stop)
+    internal static async Task<byte[]> ReadStatus(CancellationToken stop)
     {
         using var client=new NamedPipeClientStream(".",StatusPipe,PipeDirection.In,PipeOptions.Asynchronous,TokenImpersonationLevel.Anonymous);
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop);

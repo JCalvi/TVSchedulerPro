@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using System.Xml;
 
 #if NATIVE_PREVIEW
+if(args is ["--check-updates"]) { TrayUpdate.Run(); return; }
 if(args is ["--remove-firewall"]) { Environment.ExitCode=RecorderFirewall.Apply(null)?0:1; return; }
 if(args is ["--authorise-launch"]) { Environment.ExitCode=QuickLaunch.Authorise(); return; }
 if(args is ["--kb" or "--main"]) { Environment.ExitCode=await QuickLaunch.Open(args[0]=="--kb"); return; }

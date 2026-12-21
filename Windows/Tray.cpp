@@ -9,11 +9,13 @@
 #include <strsafe.h>
 #include <string>
 #include <atomic>
+#include "TrayMenu.h"
 #include "TrayPower.h"
 #include "TrayTime.h"
 #include "TrayIcons.h"
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
+#pragma comment(lib,"gdi32.lib")
 #pragma comment(lib,"advapi32.lib")
 #pragma comment(lib,"powrprof.lib")
 
@@ -216,6 +218,11 @@ void show(HWND window,bool balloon=false) {
     }
 }
 void command(HWND w,UINT id) {
+    if(id>20 && TrayMenu::valid(id-20)){
+        click=id-20;
+        save(L"Default",click);
+        return;
+    }
     switch(id) {
         case 1:show(w,true);break;
         case 2:open(L"/");break;
@@ -234,7 +241,13 @@ void command(HWND w,UINT id) {
             ShellExecuteW(w,L"runas",exe,L"--copy-key",nullptr,SW_HIDE);
             break;
         }
-        case 11:case 12:case 13:click=id-10;save(L"Default",click);break;
+        case 10:{
+            wchar_t exe[32768];
+            GetModuleFileNameW(nullptr,exe,32768);
+            if(reinterpret_cast<INT_PTR>(ShellExecuteW(w,L"open",exe,L"--check-updates",nullptr,SW_HIDE))<=32)
+                MessageBoxW(w,L"Could not start the update check.",title,MB_ICONERROR);
+            break;
+        }
         case 14:twice=!twice;save(L"DoubleClick",twice);break;
         case 15:keepAwake=!keepAwake;save(L"Override",keepAwake);show(w);break;
         case 16:case 17:
@@ -248,10 +261,7 @@ void menu(HWND w){
     HMENU root=CreatePopupMenu(),defaults=CreatePopupMenu(),power=CreatePopupMenu();
     AppendMenuW(root,MF_STRING|MF_GRAYED,0,title);
     AppendMenuW(root,MF_SEPARATOR,0,nullptr);
-    const wchar_t* labels[]={L"Show Status",L"Open Main Page",L"Open EPG Page",L"Schedules",L"Keyboard Interface",L"System Settings",L"Services"};
-    for(int i=0;i<7;i++)AppendMenuW(root,MF_STRING,i+1,labels[i]);
-    AppendMenuW(root,MF_STRING,9,L"Copy Access Key...");
-    for(DWORD i=1;i<=3;i++)AppendMenuW(defaults,MF_STRING|(click==i?MF_CHECKED:0),10+i,labels[i-1]);
+    TrayMenu::actions(root,defaults,click);
     AppendMenuW(defaults,MF_SEPARATOR,0,nullptr);
     AppendMenuW(defaults,MF_STRING|(twice?MF_CHECKED:0),14,L"Double Click");
     AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(defaults),L"Default Action");
@@ -261,7 +271,7 @@ void menu(HWND w){
     AppendMenuW(root,MF_POPUP,reinterpret_cast<UINT_PTR>(power),L"Force Sleep");
     AppendMenuW(root,MF_SEPARATOR,0,nullptr);
     AppendMenuW(root,MF_STRING,8,L"Close Tray Icon");
-    SetMenuDefaultItem(root,click,FALSE);
+    if(click==1||click==2)SetMenuDefaultItem(root,click,FALSE);
     POINT p; GetCursorPos(&p);
     SetForegroundWindow(w);
     UINT id=TrackPopupMenu(root,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,w,nullptr);
@@ -341,7 +351,7 @@ extern "C" int RunTray(){
     mode=read(L"ForceSleep",0);
     if(mode!=3 && mode!=4)mode=0;
     click=read(L"Default",1);
-    if(click<1||click>3)click=1;
+    if(!TrayMenu::valid(click))click=1;
     twice=read(L"DoubleClick",0);
     keepAwake=read(L"Override",1)!=0;
     WNDCLASSW wc={};
@@ -394,4 +404,70 @@ extern "C" int TrayShortcut(int p,int config){
     port=p;
     open(config?L"/config.html":L"/");
     return 0;
+}
+
+// The update helper has its own message loop. Never block tray status, power
+// handling or the recorder while contacting GitHub or waiting for consent.
+namespace {
+HWND updateWindow=nullptr;
+int updateChoice=0;
+LRESULT CALLBACK updateProcedure(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)){
+        updateChoice=-1;
+        return 0;
+    }
+    if(msg==WM_COMMAND && LOWORD(wp)==IDOK && IsWindowEnabled(GetDlgItem(w,IDOK))){
+        updateChoice=1;
+        return 0;
+    }
+    return DefWindowProcW(w,msg,wp,lp);
+}
+bool createUpdateWindow(){
+    FreeConsole();
+    WNDCLASSW wc={};
+    wc.lpfnWndProc=updateProcedure;
+    wc.hInstance=GetModuleHandleW(nullptr);
+    wc.lpszClassName=L"TVSPUpdateWindow";
+    wc.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);
+    wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    if(!RegisterClassW(&wc))return false;
+    RECT area{};
+    SystemParametersInfoW(SPI_GETWORKAREA,0,&area,0);
+    updateWindow=CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"TV Scheduler Pro - Check for Updates",
+        WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,(area.left+area.right-540)/2,(area.top+area.bottom-370)/2,
+        540,370,nullptr,nullptr,wc.hInstance,nullptr);
+    if(!updateWindow)return false;
+    auto control=[&](LPCWSTR cls,LPCWSTR text,int id,int x,int y,int width,int height,DWORD flags){
+        auto child=CreateWindowW(cls,text,WS_CHILD|WS_VISIBLE|flags,x,y,width,height,updateWindow,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),wc.hInstance,nullptr);
+        if(child)SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+        return child!=nullptr;
+    };
+    if(!control(L"STATIC",L"",10,16,16,490,46,SS_NOPREFIX) ||
+       !control(L"EDIT",L"",11,16,64,490,202,WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_TABSTOP) ||
+       !control(L"BUTTON",L"Download and Install",IDOK,236,282,166,32,WS_TABSTOP|WS_DISABLED) ||
+       !control(L"BUTTON",L"Close",IDCANCEL,412,282,94,32,WS_TABSTOP))return false;
+    ShowWindow(updateWindow,SW_SHOWNORMAL);
+    SetForegroundWindow(updateWindow);
+    SetFocus(GetDlgItem(updateWindow,IDCANCEL));
+    return true;
+}
+}
+extern "C" int UpdatePanel(LPCWSTR summary,LPCWSTR notes,int offer){
+    if(!updateWindow && !createUpdateWindow())return -1;
+    if(summary){
+        updateChoice=0;
+        SetDlgItemTextW(updateWindow,10,summary);
+        SetDlgItemTextW(updateWindow,11,notes);
+        EnableWindow(GetDlgItem(updateWindow,IDOK),offer!=0);
+    }
+    MsgWaitForMultipleObjects(0,nullptr,FALSE,100,QS_ALLINPUT);
+    MSG msg;
+    while(PeekMessageW(&msg,nullptr,0,0,PM_REMOVE)){
+        if(msg.message==WM_QUIT)return -1;
+        if(IsDialogMessageW(updateWindow,&msg))continue;
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return updateChoice;
 }

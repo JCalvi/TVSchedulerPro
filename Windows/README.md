@@ -22,6 +22,16 @@ Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Acce
 
 **Firefox sign-in.** After you select **Connect**, TVSP opens the requested page again and keeps its query parameters. This fixes a login loop where Firefox could omit the session cookie on a reload. On older builds, if the access key form reappears after a successful sign-in, press **Ctrl+L** then **Enter** to open the address again.
 
+## Tray menu and updates
+
+Right-click the Windows tray icon and choose **Check for Updates…**. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
+
+Choose **Download and Install** to download the x64 installer. TVSP checks the recorder before offering installation and again before opening Setup. It blocks installation if the recorder cannot be reached, a capture is starting or running, or the next recording is due within ten minutes. Finish playback and complete Setup promptly between recordings. Windows may ask for administrator approval or display a SmartScreen warning. Setup runs interactively and retains the recorder profile. ZIP installations can continue to use the [manual upgrade procedure](#manual-zip-upgrade).
+
+The updater checks the file size, GitHub asset digest and SHA256SUMS.txt. It uses Sigstore to verify the signed installer digest and the GitHub Actions identity for this repository's Windows workflow on main at the release commit. It rechecks the staged file and Windows version resource before launching Setup. A failed check stops installation. No GitHub login or separate command-line tools are required. If GitHub rate limits the request or verification fails, try again later or use the [release page](https://github.com/JCalvi/TVSchedulerPro/releases/latest).
+
+Use **Default Action** to choose Show Status, Open Main Page, Open EPG Page, Schedules or System Settings. **Double Click** controls whether the chosen action needs one or two clicks. Existing EPG preferences are retained. Keyboard Interface and Services remain on the main menu.
+
 ## Remove an installer-based installation
 
 Wait until recordings finish. Uninstall uses the same tray shutdown checks as an upgrade. In Windows **Settings → Apps → Installed apps** (Apps & features on Windows 10), choose **TV Scheduler Pro Windows → Uninstall**. Setup stops and removes its service and unregisters filters belonging to that installation. It retains the recorder profile in `%ProgramData%\TV Scheduler Pro Windows` and recordings. Keep these for reinstallation or remove them separately after checking backups.

@@ -94,8 +94,46 @@ static class Tests
             "advertised service wins even when another PMT matches both old PIDs first");
     }
 
+    static void TestTrayUpdate(Action<bool,string> Check)
+    {
+        const string updateName="TVSchedulerPro-Setup-x64.exe";
+        byte[] package=[1,2,3];
+        var packageHash=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(package));
+        var sourceSha=new string('a',40);
+        var releaseJson=$"""
+            {"tag_name":"v1.0.245","target_commitish":"{{sourceSha}}","draft":false,"prerelease":false,"body":"Notes",
+             "assets":[{"name":"{{updateName}}","size":3,"digest":"sha256:{{packageHash}}"},{"name":"SHA256SUMS.txt","size":188}]}
+            """;
+        static TrayUpdate.Release ReadRelease(string json)
+        {
+            using var doc=System.Text.Json.JsonDocument.Parse(json);
+            return TrayUpdate.Parse(doc.RootElement);
+        }
+        var update=ReadRelease(releaseJson);
+        var manifest=packageHash+"  "+updateName+"\r\n";
+        Check(update.Version>new Version(1,0,99) && update.Version==new Version(1,0,245) &&
+            update.Notes=="Notes" && TrayUpdate.Checksum(update,package,manifest).Length==32,"stable tray release and SHA-256");
+        foreach(var invalid in new[]{releaseJson.Replace("false","true"),releaseJson.Replace("v1.0.245","v1.0.245/other"),
+            releaseJson.Replace(sourceSha,"main"),releaseJson.Replace("size\":3","size\":90000000")})
+        {
+            try { ReadRelease(invalid);throw new Exception("Invalid release accepted"); }
+            catch(InvalidDataException) { }
+        }
+        foreach(var bad in new[]{manifest+manifest,manifest.Replace(updateName,"other.exe"),manifest.Replace(packageHash,new string('0',64))})
+        {
+            try { TrayUpdate.Checksum(update,package,bad);throw new Exception("Invalid manifest accepted"); }
+            catch(InvalidDataException) { }
+        }
+        try { TrayUpdate.Checksum(update,[3,2,1],manifest);throw new Exception("Changed installer accepted"); }
+        catch(InvalidDataException) { }
+        Check(TrayUpdate.BlockReason(1,-1)!=null && TrayUpdate.BlockReason(0,10)!=null &&
+            TrayUpdate.BlockReason(-1,-1)!=null && TrayUpdate.BlockReason(0,-1)==null &&
+            TrayUpdate.BlockReason(0,11)==null,"tray upgrade recording guard");
+    }
+
     public static void Run()
     {
+        TestTrayUpdate(Check);
         static void Check(bool pass,string name)
         {
             if(!pass) throw new Exception("Failed: "+name);

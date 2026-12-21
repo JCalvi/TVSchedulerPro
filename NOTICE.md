@@ -22,6 +22,52 @@ See the repository README for prerequisites. Run `Windows\build.ps1` to build th
 - Remote browser playback includes the [mpegts.js 1.8.2](https://github.com/xqq/mpegts.js) distribution (Apache-2.0, copyright magicxqq; based on flv.js), including es6-promise and events (MIT). TVSP modifies its TS demultiplexer to select recorded services, recover packet alignment using per-stream continuity, recognise DVB AC-3 audio and reassemble split MP2 frames. The reproducible patch is in `Windows/checks/patch-mpegts.cjs`. The exact package, integrity hash, source link and full licence texts are bundled under `Classic/javascript/vendor/` (repository `Windows/Blue/javascript/vendor/`).
 - The [Kodi PVR client](https://github.com/JCalvi/pvr.tvschedulerpro) is distributed separately. See its repository for its own notices and dependencies.
 
+## Tray update verification
+
+[Sigstore and Tuf for .NET](https://github.com/mitchdenny/sigstore-dotnet) 1.2.0
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Mitch Denny
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+[BouncyCastle.Cryptography](https://github.com/bcgit/bc-csharp) 2.7.0
+
+MIT License (https://opensource.org/licenses/MIT)
+
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sub license, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the Software.
+
+**THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
+
 ## .NET runtime licence
 
 The MIT License (MIT)
