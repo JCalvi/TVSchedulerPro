@@ -1577,7 +1577,8 @@ async function verify(){
     await keyboardTheme.selectOption('calvi')
     await submit('input[type=submit]')
     assert.equal(await keyboardTheme.inputValue(),'calvi')
-    await page.fill('input[name=agent]','Windows')
+    // Exercise mapping creation without pinning the Edge test session to Classic.
+    await page.fill('input[name=agent]','TVSP-Test-Agent')
     await submit('form:has(input[name=agent]) input[type=submit]')
     await page.getByText('Remove',{exact:true}).first().waitFor()
     await capture('Themes')
