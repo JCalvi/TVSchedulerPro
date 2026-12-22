@@ -272,7 +272,7 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
                 "/servlet/ChannelLogo" when !post=>ChannelLogo(ctx),
                 "/servlet/EstuaryLogo" when !post=>ChannelLogo(ctx),
                 "/servlet/ApplyTransformRes"=>Html(Keyboard()),
-                KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!),
+                KGuide or KSchedule or KSearch or KAuto or KFiles or KInfo=>await KeyboardPage(req.Path.Value!,ctx),
                 "/servlet/ContinuityImageDataRes"=>ContinuityImage(),
                 "/servlet/SignalStatisticsImageDataRes"=>SignalImage(),
                 Sch=>Schedule(),

@@ -78,12 +78,12 @@ sealed partial class Classic
     IResult Buttons(string title,string back,params (string label,string url)[] items)=>Html(KView("kb-buttons",
         new XElement("buttons",A("title",title),A("back",back),items.Select(p=>KButton(p.label,p.url)))));
     IResult ConfirmKey(string title,string back,string url)=>Buttons(title,back,("Cancel",back),("Confirm","post:"+url));
-    async Task<IResult> KeyboardPage(string route)
+    async Task<IResult> KeyboardPage(string route,HttpContext ctx)
     {
         if(route==KSchedule) return KeySchedules();
         if(route==KAuto) return KeyRules();
         if(route==KSearch) return KeySearch();
-        if(route==KFiles) return KeyFiles();
+        if(route==KFiles) return KeyFiles(ctx);
         if(route==KInfo)
         {
             XElement Info(string name,object value,string units="")=>new("info",A("name",name),A("value",value),A("units",units));
@@ -101,18 +101,23 @@ sealed partial class Classic
         }
         return KeyGuide();
     }
-    IResult KeyFiles()
+    IResult KeyFiles(HttpContext ctx)
     {
         if(Action is "folder" or "empty" or "deleteFolder") return FolderMenu();
-        var masks=RecordingMasks(S);
-        var files=PvrCatalogue.Snapshot(S).Where(e=>masks.Contains(Path.GetExtension(e.Path))).OrderByDescending(e=>e.Modified).ToList();
-        var managed=S.Managed.Select(f=>f.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var chosen=files.FirstOrDefault(f=>f.Path.Equals(Q("file"),StringComparison.OrdinalIgnoreCase));
+        var state=S;
+        if(Action is not ("info" or "task" or "01"))return KeyRecordingList(ctx,state);
+
+        // A display row never authorises an operation. Keep the strict catalogue for actions.
+        var masks=RecordingMasks(state);
+        var path=Q("file");
+        var chosen=PvrCatalogue.Snapshot(state).FirstOrDefault(f=>
+            f.Path.Equals(path,StringComparison.OrdinalIgnoreCase)&&masks.Contains(Path.GetExtension(f.Path)));
+        bool managed=state.Managed.Any(f=>string.Equals(f.File,path,StringComparison.OrdinalIgnoreCase));
         if(Action=="info")
         {
             if(chosen==null) return Go(KFiles);
             var options=new List<(string,string)>{("Back",KFiles)};
-            if(managed.Contains(chosen.Path)) foreach(var t in S.Tasks.Where(t=>t.Value.Enabled))
+            if(managed) foreach(var t in S.Tasks.Where(t=>t.Value.Enabled))
                 options.Add(("Run "+t.Key,KFiles+"?action=task&task="+U(t.Key)+"&file="+U(chosen.Path)));
             options.Add(("Delete recording",KFiles+"?action=01&file="+U(chosen.Path)+"&revision="+chosen.Recording.Revision));
             return Buttons($"{chosen.Path} — {chosen.Size/1048576:N0} MB — {chosen.Modified.ToLocalTime():g}",KFiles,options.ToArray());
@@ -120,7 +125,7 @@ sealed partial class Classic
         if(Action=="task")
         {
             if(!post)return ConfirmKey("Run "+Q("task")+"?",KFiles,KFiles+"?action=task&task="+U(Q("task"))+"&file="+U(Q("file")));
-            if(chosen==null||!managed.Contains(chosen.Path)||S.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)
+            if(chosen==null||!managed||S.Tasks.GetValueOrDefault(Q("task"))?.Enabled!=true)
                 throw new InvalidDataException("Recording or task unavailable.");
             _=TaskQueue.Start(store,Q("task"),chosen.Path);
             return Go(KFiles);
@@ -134,13 +139,42 @@ sealed partial class Classic
             PvrCatalogue.DeleteFile(store,chosen.Path,chosen.Recording.Revision);
             return Go(KFiles);
         }
-        var folders=files.Where(f=>managed.Contains(f.Path)).Select(f=>Path.GetDirectoryName(f.Path)!).Distinct().Order()
-            .Select(dir=>new XElement("file",new XElement("name",dir),new XElement("size"),new XElement("action",KFiles+"?action=folder&dir="+U(dir))));
-        var rows=files.Select(f=>new XElement("file",new XElement("name",Path.GetFileName(f.Path)),new XElement("size",A("units","MB"),f.Size/1048576),new XElement("action",KFiles+"?action=info&file="+U(f.Path))));
-        var all=(S.Int("filebrowser.dirsattop",1)==1?folders.Concat(rows):rows.Concat(folders)).ToList();
-        int start=Offset(all.Count);
-        return Html(KView("kb-showfiles",new XElement("files",A("back",KHome),A("path","Recordings"),A("start",start),A("show",PageSize),
-            A("end",Math.Min(all.Count,start+PageSize)),A("total",all.Count),all.Skip(start).Take(PageSize))));
+        return Go(KFiles);
+    }
+    IResult KeyRecordingList(HttpContext ctx,State state)
+    {
+        long started=System.Diagnostics.Stopwatch.GetTimestamp();
+        var entries=PvrCatalogue.WebSnapshot(state,ctx,out var timing);
+        try
+        {
+            // The existing recordings event stream refreshes this page when the first index is ready.
+            if(timing.Reason=="warming")return Buttons("Loading recordings…",KHome,("Back",KHome),("Refresh",KFiles));
+            var masks=RecordingMasks(state);
+            var files=entries.Where(f=>masks.Contains(Path.GetExtension(f.Path))).OrderByDescending(f=>f.Modified).ToArray();
+            var managed=state.Managed.Select(f=>f.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var folders=files.Where(f=>managed.Contains(f.Path)).Select(f=>Path.GetDirectoryName(f.Path)!).Distinct().Order().ToArray();
+            int count=files.Length+folders.Length;
+            int start=Offset(count),end=Math.Min(count,start+PageSize);
+            bool foldersFirst=state.Int("filebrowser.dirsattop",1)==1;
+            var page=new XElement("files",A("back",KHome),A("path","Recordings"),A("start",start),A("show",PageSize),
+                A("end",end),A("total",count));
+            for(int i=start;i<end;i++)
+            {
+                if(foldersFirst?i<folders.Length:i>=files.Length)
+                {
+                    var dir=folders[foldersFirst?i:i-files.Length];
+                    page.Add(new XElement("file",new XElement("name",dir),new XElement("size"),new XElement("action",KFiles+"?action=folder&dir="+U(dir))));
+                }
+                else
+                {
+                    var file=files[foldersFirst?i-folders.Length:i];
+                    page.Add(new XElement("file",new XElement("name",Path.GetFileName(file.Path)),new XElement("size",A("units","MB"),file.Size/1048576),
+                        new XElement("action",KFiles+"?action=info&file="+U(file.Path))));
+                }
+            }
+            return Html(KView("kb-showfiles",page));
+        }
+        finally { PvrCatalogue.WebTiming(ctx,started,timing); }
     }
     IResult KeySchedules()
     {

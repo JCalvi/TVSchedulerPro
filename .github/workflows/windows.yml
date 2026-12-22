@@ -1,7 +1,7 @@
 name: Windows recorder
 on:
   push:
-    branches: [main, native-windows, fast-live-preview, safexmltv-stage1]
+    branches: [main, native-windows, fast-live-preview, safexmltv-stage1, 'checks/windows-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +53,16 @@ jobs:
       - name: Compare folder and single-file packaging
         if: contains(github.event.head_commit.message, '[compare-packages]')
         run: ./Windows/checks/compare.ps1
+
+  check-scan:
+    if: startsWith(github.ref, 'refs/heads/checks/windows-')
+    needs: build
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/defender.yml
+    with:
+      run_id: ${{ format('{0}', github.run_id) }}
 
   attest:
     if: github.ref == 'refs/heads/main'

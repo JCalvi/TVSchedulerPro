@@ -1451,6 +1451,8 @@ async function verify(){
     // Leave Recordings before the API fixture triggers catalogue events.
     // Its live refresh can otherwise interrupt navigation to keyboard settings.
     await page.goto(sys+'19')
+    // The keyboard catalogue intentionally omits files still within the writer grace period.
+    fs.utimesSync(recent,1000000100,1000000100)
     const kodiDelete=path.join(selected,'Kodi deletion test.ts')
     fs.writeFileSync(kodiDelete,'disposable')
     fs.utimesSync(kodiDelete,1000000000,1000000000)
@@ -1527,6 +1529,20 @@ async function verify(){
       return page.evaluate(()=>window.testPayload)
     }
     const testKeyboardForms=async theme=>{
+      const recordings=base+'/servlet/KBFileManagerRes?start=0&show=60'
+      const response=await page.goto(recordings)
+      const metrics=response.headers()['server-timing']
+      assert.match(metrics,/catalogue;dur=[0-9.]+;desc="hit/)
+      for(const metric of ['metadata','fileopen','enumeration','artwork'])
+        assert.ok(metrics.includes(metric+';dur=0.0'),metrics)
+      assert.match(metrics,/recordings;dur=/)
+      assert.equal(await page.locator('link[href="/css/estuary.css"]').count(),theme==='Estuary'?1:0)
+      await page.getByText(path.basename(recent),{exact:true}).waitFor()
+      assert.equal(await page.getByText(path.basename(prior),{exact:true}).count(),0)
+      const firstPage=await page.request.get(base+'/servlet/KBFileManagerRes?show=1')
+      assert.equal(((await firstPage.text()).match(/action=(?:info|folder)&amp;/g)||[]).length,1)
+      console.log(theme+' keyboard Recordings '+metrics)
+
       const press=key=>page.keyboard.press(key)
       for(const search of [true,false]){
         await page.goto(base+'/servlet/'+(search?'KBEpgItemsRes?action=03':'KBScheduleDataRes?action=02'))

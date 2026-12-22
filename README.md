@@ -10,7 +10,7 @@ The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectSho
 
 [Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Licence and third-party notices](NOTICE.md)
 
-New Windows releases include GitHub build attestations for the installer and ZIP. The release workflow verifies both files against the tested commit on `main` and the hashes scanned by Defender. The release tag identifies the matching source code. These packages still lack a Windows Authenticode publisher signature.
+New Windows releases include GitHub build attestations for the installer and ZIP. The release workflow verifies both files against the tested commit on `main` and the hashes scanned by Defender. Defender scans the installer and ZIP, then each file extracted from the ZIP individually. Each release includes `DefenderScan.jsonl` with the file path, SHA-256, UTC scan time, result, engine and security intelligence version per line. Missing results, skipped scans, changed definitions or changed hashes block publication. These file scans cannot predict every detection during execution. Branches under `checks/windows-*` run the same scans after Windows tests without publishing a release. The release tag identifies the matching source code. These packages still lack a Windows Authenticode publisher signature.
 
 Test a recording on your hardware before relying on unattended operation.
 
