@@ -6,10 +6,6 @@
       <head>
       <title>Timer Control</title>
       <link rel="stylesheet" type="text/css" href="/themes/calvi/css/kb.css"/>
-      <script>
-        var back = "<xsl:value-of select="//@back" />";
-      </script>      
-      <script src="/themes/calvi/javascript/kbbuttons.js"></script>
       
       </head>
       <body onload="Initialize();">

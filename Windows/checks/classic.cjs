@@ -1516,7 +1516,63 @@ async function verify(){
     await page.keyboard.press('ArrowDown')
     await Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
     await page.locator('.epgTable').first().waitFor()
+    // Inspect the real form payload without saving a schedule or changing a rule.
+    const keyboardPayload=async()=>{
+      await page.evaluate(()=>{
+        document.forms.namedItem('data').submit=function(){
+          window.testPayload=Object.fromEntries(new FormData(this))
+        }
+      })
+      await page.keyboard.press('Enter')
+      return page.evaluate(()=>window.testPayload)
+    }
+    const testKeyboardForms=async theme=>{
+      const press=key=>page.keyboard.press(key)
+      for(const search of [true,false]){
+        await page.goto(base+'/servlet/'+(search?'KBEpgItemsRes?action=03':'KBScheduleDataRes?action=02'))
+        assert.equal(await page.locator('link[href="/css/estuary.css"]').count(),theme==='Estuary'?1:0)
+        await press(search?'ArrowDown':'ArrowUp')
+        assert.equal(await page.locator('#name.FormInputSelected').count(),1)
+        const original=await page.textContent('#name')
+        await press('Enter')
+        await press('Enter')
+        assert.equal(await page.textContent('#keyboardtext'),'1')
+        await press('Escape')
+        assert.equal(await page.textContent('#name'),original)
+        await press('Enter')
+        await press('Enter')
+        for(let row=0;row<4;row++)await press('ArrowDown')
+        await press('ArrowRight')
+        await press('Enter')
+        assert.equal(await page.textContent('#name'),'1')
+        assert.equal(await page.locator((search?'#type':'#name')+'.FormInputSelected').count(),1)
+        if(search){
+          await press('ArrowRight')
+          const result=await keyboardPayload()
+          assert.equal(result.name,'1')
+          assert.equal(result.type,'Title')
+          assert.equal(result.chan,'Any')
+        }else{
+          for(let i=0;i<7;i++)await press('ArrowDown')
+          await press('ArrowRight')
+          const result=await keyboardPayload()
+          assert.equal(result.name,'1')
+          assert.equal(result.autoDel,'1')
+          assert.equal(result.captype,'-1')
+          assert.equal(result.capPath,'-1')
+        }
+      }
+      await page.goto(base+'/servlet/KBEpgDataRes?action=03')
+      assert.equal((await page.innerText('#item_0.ActiveButton')).trim(),'Cancel')
+      await press('ArrowDown')
+      assert.match(await page.getAttribute('#item_1.ActiveButton','value'),/^post:/)
+      await press('ArrowUp')
+      await enter()
+      assert.equal(new URL(page.url()).searchParams.get('xml'),'sys-settings')
+      console.log(theme+' keyboard editing, form submission and confirmation navigation passed')
+    }
     await capture('EstuaryGuide')
+    await testKeyboardForms('Estuary')
     await page.goto(sys+'19')
     await keyboardTheme.selectOption('calvi')
     await submit('input[type=submit]')
@@ -1599,6 +1655,7 @@ async function verify(){
     await page.keyboard.press('Enter')
     await page.locator('[value*="KBScheduleDataRes"][value*="filter=1"]').first().waitFor()
     await capture('KeyboardSchedules')
+    await testKeyboardForms('Classic')
     const destinations=['KBEpgDataRes','KBScheduleDataRes','KBEpgItemsRes','KBScheduleDataRes','KBAutoAddRes','KBFileManagerRes','ApplyTransformRes']
     for(const [i,destination] of destinations.entries()){
       console.log('Testing keyboard menu',i,destination)
@@ -1675,6 +1732,22 @@ async function verify(){
     const remove='a[href*="action=delete&index="]'
     const title='Test & delete'
     await seed('rules',JSON.stringify({channel:'ABC TV',title,before:5,after:10}))
+    for(const theme of ['estuary','calvi']){
+      await page.goto(sys+'19')
+      await keyboardTheme.selectOption(theme)
+      await submit('input[type=submit]')
+      await page.goto(kb+'AutoAddRes?action=05&index=0')
+      assert.equal(await page.locator('link[href="/css/estuary.css"]').count(),theme==='estuary'?1:0)
+      await page.keyboard.press('ArrowRight')
+      for(let i=0;i<3;i++)await page.keyboard.press('ArrowDown')
+      const before=await page.textContent('#autoDel')
+      await page.keyboard.press('ArrowRight')
+      const rule=await keyboardPayload()
+      assert.equal(rule.startbuffer,'6')
+      assert.equal(rule.autoDel,before==='True'?'False':'True')
+      assert.equal(rule.index,'0')
+      console.log(theme+' keyboard auto-add form passed')
+    }
     // Create the match list through the UI before choosing it on the rule.
     await page.goto(base+'/servlet/EpgAutoAddDataRes?action=05')
     await page.fill('input[name=name]','Another show')

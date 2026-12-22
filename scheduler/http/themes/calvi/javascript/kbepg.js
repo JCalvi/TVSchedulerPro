@@ -4,21 +4,9 @@ var col = 0;
 var lastCellLeft = 0;
 var lastCellRight = 0;
 
-function addEvent(objObject, strEventName, fnHandler)
-{
-   if (objObject.addEventListener) // DOM-compliant way to add an event listener
-   {
-      objObject.addEventListener(strEventName, fnHandler, false);
-   }
-   else if (objObject.attachEvent) // IE/windows way to add an event listener
-   {
-      objObject.attachEvent("on" + strEventName, fnHandler);
-   }
-}
-
 function Initialize()
 {
-   addEvent(document, "keydown", onKeyDownEvent);
+   document.addEventListener("keydown", onKeyDownEvent);
 
 	getRowCookie();
 	getStartingPoint();
@@ -412,35 +400,4 @@ function getRowCookie()
 function setRowCookie()
 {
    setCookie("EPGrowCookie", row, 1);
-}
-
-function setCookie(cookieName, cookieValue, nDays)
-{
-   var today = new Date();
-   var expire = new Date();
-
-   if (nDays==null || nDays==0)
-      nDays=1;
-
-   expire.setTime(today.getTime() + 3600000*24*nDays);
-
-   document.cookie = cookieName+"=" + escape(cookieValue) + ";expires="+expire.toGMTString();
-
-}
-
-function readCookie(cookieName)
-{
-   var theCookie=""+document.cookie;
-   var ind=theCookie.indexOf(cookieName);
-
-   if (ind==-1 || cookieName=="")
-      return "";
-
-   var ind1=theCookie.indexOf(';',ind);
-
-   if (ind1==-1)
-      ind1=theCookie.length;
-
-   return unescape(theCookie.substring(ind+cookieName.length+1,ind1));
-
 }

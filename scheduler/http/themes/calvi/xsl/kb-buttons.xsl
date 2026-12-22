@@ -5,11 +5,6 @@
       <head>
         <title>Timer Control</title>
         <link rel="stylesheet" type="text/css" href="/themes/calvi/css/kb.css"/>
-        <script>
-          var back = "<xsl:value-of select="//@back" />";
-        </script>
-        <script src="/themes/calvi/javascript/kbbuttons.js"></script>
-        <script src="/javascript/jumpBack.js"></script>
       </head>
 
       <body onLoad="Initialize();">
@@ -19,25 +14,12 @@
           <xsl:if test="string-length(//@title) > 0">
              <div class="PageTitle"><xsl:value-of select="//@title" /></div>
           </xsl:if>
-          <table class='KBButtonListTable' id="itemtable" multiarrow="true">
+          <table class='KBButtonListTable' id="itemtable">
             <xsl:apply-templates select="//button" mode="cell" />      
           </table>
         </td></tr> 
       </table>
         
-      <div id="confirm" style="position:absolute; left:0; top:0; visibility: hidden; ">
-        <table border="0" cellspacing="15" bgcolor="#386EB8">
-          <tr>
-            <td colspan="2" class="questionText">
-            <div id="confirmText">Please Confirm The Action!</div>
-            </td>
-          </tr>
-          <tr>
-            <td id="item2_0" value="yes" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">Yes</td>
-            <td id="item2_1" value="no" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">No</td>
-          </tr>
-        </table>
-      </div>
 
       </body>
       </html>
@@ -48,7 +30,6 @@
         <td activeClass="ActiveButton" defaultClass="Button" class="Button">
           <xsl:attribute name="value"><xsl:value-of select="url" /></xsl:attribute>  
           <xsl:attribute name="id">item_<xsl:value-of select="position()-1" /></xsl:attribute>
-          <xsl:attribute name="confirm"><xsl:value-of select="confirm" /></xsl:attribute>
           <xsl:attribute name="width">500</xsl:attribute>
           <span class="solidText">
             <xsl:value-of select="@name"/>

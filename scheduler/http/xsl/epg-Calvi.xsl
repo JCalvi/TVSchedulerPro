@@ -154,6 +154,7 @@ td.epgProgram, td.epgChannel, span.programTitle, span.programDesc {
 
 
 			<title>WS EPG - (<xsl:value-of select="//@date" />/<xsl:value-of select="//@month" />/<xsl:value-of select="//@year" />)</title>
+			<script src="/javascript/guide-cookies.js"></script>
 			<script src="/javascript/refresh.js"></script>
 			<script>
 			
@@ -260,42 +261,6 @@ td.epgProgram, td.epgChannel, span.programTitle, span.programDesc {
                   }
                }
 
-               function scrollToNow()
-               {
-                  var now = new Date();
-                  document.getElementById("time" + now.getHours()).scrollIntoView();
-               }
-               
-               function setCookie(cookieName, cookieValue, nDays)
-               {
-                  var today = new Date();
-                  var expire = new Date();
-                  
-                  if (nDays==null || nDays==0)
-                     nDays=1;
-                  
-                  expire.setTime(today.getTime() + 3600000*24*nDays);
-                  
-                  document.cookie = cookieName+"=" + escape(cookieValue) + ";expires="+expire.toGMTString();
-                  
-               }
-               
-               function readCookie(cookieName)
-               {
-                  var theCookie=""+document.cookie;
-                  var ind=theCookie.indexOf(cookieName);
-                  
-                  if (ind==-1 || cookieName=="")
-                     return ""; 
-                     
-                  var ind1=theCookie.indexOf(';',ind);
-                  
-                  if (ind1==-1)
-                     ind1=theCookie.length; 
-                     
-                  return unescape(theCookie.substring(ind+cookieName.length+1,ind1));
-               }               
-					
 				</script>
 			</head>
 			<body scroll="no" onResize="positionSchedules();" onLoad="positionSchedules();loadScrollPosition();" onUnload="saveScrollPosition();">

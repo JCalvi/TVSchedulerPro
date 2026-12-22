@@ -12,8 +12,8 @@
       var month = <xsl:value-of select="//@month" />;
       var year = <xsl:value-of select="//@year" />;
       var day = <xsl:value-of select="//@date" />;
-      var name = "<xsl:value-of select="//name" />";
     </script>
+    <script src="/themes/calvi/javascript/kbshared.js"></script>
     <script src="/themes/calvi/javascript/kbform.js"></script>
     <script src="/javascript/jumpBack.js"></script>
   </head>

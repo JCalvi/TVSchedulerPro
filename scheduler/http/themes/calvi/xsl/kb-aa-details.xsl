@@ -12,6 +12,7 @@
           var show =    "<xsl:value-of select="//show" />";
           var referrer = "<xsl:value-of select="//referrer" />";
         </script>
+        <script src="/themes/calvi/javascript/kbshared.js"></script>
         <script src="/themes/calvi/javascript/kbaaform.js"></script>
       </head>
       <body onload="Initialize();">

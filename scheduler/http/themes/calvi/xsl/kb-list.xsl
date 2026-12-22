@@ -6,7 +6,6 @@
   <head>
     <title>List Selection</title>
     <link rel="stylesheet" type="text/css" href="/themes/calvi/css/kb.css" />
-    <script src="/themes/calvi/javascript/kbbuttons.js"></script>
   </head>
   
   <body onload="Initialize();">
@@ -81,20 +80,6 @@
     </xsl:if>          
   </table>
     
-  <div id="confirm" style="position:absolute; left:0; top:0; visibility: hidden;">
-    <table border="0" cellspacing="15" bgcolor="#386EB8">
-      <tr>
-        <td colspan="2" class="questionText">
-          <div id="confirmText">Please Confirm The Action!</div>
-        </td>
-      </tr>
-      <tr>
-        <td id="item2_0" value="yes" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">Yes</td>
-        <td id="item2_1" value="no" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">No</td>
-      </tr>
-    </table>
-  </div>        
-    
   </body>
   </html>     
      
@@ -110,7 +95,6 @@
              <xsl:attribute name="id">item_<xsl:value-of select="position() - number($start)" /></xsl:attribute>
              <xsl:attribute name="contextline">Item <xsl:value-of select="position()" /> of <xsl:value-of select="count(//button)" /></xsl:attribute>
              <xsl:attribute name="value"><xsl:value-of select="url" /></xsl:attribute>
-             <xsl:attribute name="confirm"><xsl:value-of select="confirm" /></xsl:attribute>
              <xsl:value-of select="@name" />
            </td>
          </tr>    

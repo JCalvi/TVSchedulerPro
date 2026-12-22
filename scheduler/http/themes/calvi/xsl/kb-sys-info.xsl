@@ -7,21 +7,9 @@
     <title>Timer Control</title>
     <link rel="stylesheet" type="text/css" href="/themes/calvi/css/kb.css"/>
     <script>
-      function addEvent(objObject, strEventName, fnHandler)
-      {
-        if (objObject.addEventListener) // DOM-compliant way to add an event listener
-        {
-           objObject.addEventListener(strEventName, fnHandler, false);
-        }
-        else if (objObject.attachEvent) // IE/windows way to add an event listener
-        {
-           objObject.attachEvent("on" + strEventName, fnHandler);
-        }
-      }
-      
       function Initialize()
       {
-        addEvent(document, "keydown", onKeyDownEvent);
+        document.addEventListener("keydown", onKeyDownEvent);
         window.focus();
       }
       
@@ -61,4 +49,3 @@
 	</xsl:template>
    
 </xsl:stylesheet>
-

@@ -10,6 +10,7 @@
            var start = "<xsl:value-of select="//start" />";
            var show = "<xsl:value-of select="//show" />";
           </script>
+          <script src="/themes/calvi/javascript/kbshared.js"></script>
           <script src="/themes/calvi/javascript/kbsearchepg.js"></script>
         </head>
         

@@ -6,11 +6,6 @@
   <head>
     <title>Timer Control</title>
     <link rel="stylesheet" type="text/css" href="/themes/calvi/css/kb.css"/>
-    <script>
-      var back = "<xsl:value-of select="//@back" />";
-    </script>
-    <script src="/themes/calvi/javascript/kbbuttons.js"></script>
-    <script src="/javascript/jumpBack.js"></script>
   </head>
   <body onLoad="Initialize();">
 
@@ -71,26 +66,23 @@
          </xsl:choose>
         </table>
 
-        <table width="95%" border="0" cellspacing="5" id="itemtable" multiarrow="true">
+        <table width="95%" border="0" cellspacing="5" id="itemtable">
         <tr>
           <td activeClass="ActiveButton" defaultClass="Button" class="Button">
             <xsl:attribute name="value"><xsl:value-of select="/programme/@returnUrl" /></xsl:attribute>
             <xsl:attribute name="id">item_<xsl:value-of select="0" /></xsl:attribute>
-            <xsl:attribute name="confirm">false</xsl:attribute>
             <xsl:attribute name="width">33%</xsl:attribute>
             <xsl:value-of select="/programme/@returnLabel" />
           </td>
           <td activeClass="ActiveButton" defaultClass="Button" class="Button">
             <xsl:attribute name="value"><xsl:value-of select="//addURL" /></xsl:attribute>
             <xsl:attribute name="id">item_<xsl:value-of select="1" /></xsl:attribute>
-            <xsl:attribute name="confirm">false</xsl:attribute>
             <xsl:attribute name="width">33%</xsl:attribute>
             Schedule
           </td>
           <td activeClass="ActiveButton" defaultClass="Button" class="Button">
             <xsl:attribute name="value"><xsl:value-of select="//autoAddURL" /></xsl:attribute>
             <xsl:attribute name="id">item_<xsl:value-of select="2" /></xsl:attribute>
-            <xsl:attribute name="confirm">true</xsl:attribute>
             <xsl:attribute name="width">33%</xsl:attribute>
             Auto-Add
           </td>
@@ -99,19 +91,6 @@
     </td></tr>
   </table>
 
-  <div id="confirm" style="position:absolute; left:0; top:0; visibility: hidden; ">
-    <table border="0" cellspacing="15" bgcolor="#386EB8">
-      <tr>
-        <td colspan="2" class="questionText">
-        <div id="confirmText">Please Confirm The Action!</div>
-        </td>
-      </tr>
-      <tr>
-        <td id="item2_0" value="yes" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">Yes</td>
-        <td id="item2_1" value="no" activeClass="ActiveButton" defaultClass="Button" class="Button" width="200px">No</td>
-      </tr>
-    </table>
-  </div>
 
   </body>
   </html>

@@ -15,7 +15,7 @@ sealed partial class Classic
         var theme=KeyboardTheme();
         var key="../themes/calvi/xsl/"+sheet;
         var html=Transform(KSheets.GetOrAdd(key,k=>new(()=>Sheet(k))),doc);
-        // Several original list templates omit the confirmation table assumed by kbbuttons.js.
+        // Both themes use the same navigation and server-generated confirmation menus.
         if(sheet is "kb-buttons" or "kb-schedules" or "kb-list" or "kb-aa-list" or "kb-showfiles" or "kb-showproginfo")
         {
             if(doc.Attribute("back") is XAttribute b) back=b.Value;
@@ -74,7 +74,7 @@ sealed partial class Classic
       });
       select(0);if(window!==window.top)window.focus();
     """;
-    static XElement KButton(string label,string url)=>new("button",A("name",label),new XElement("url",url),new XElement("confirm","false"));
+    static XElement KButton(string label,string url)=>new("button",A("name",label),new XElement("url",url));
     IResult Buttons(string title,string back,params (string label,string url)[] items)=>Html(KView("kb-buttons",
         new XElement("buttons",A("title",title),A("back",back),items.Select(p=>KButton(p.label,p.url)))));
     IResult ConfirmKey(string title,string back,string url)=>Buttons(title,back,("Cancel",back),("Confirm","post:"+url));
@@ -218,12 +218,11 @@ sealed partial class Classic
             return Html(KView("kb-aa-details",root));
         }
         if(S.Channels.Count==0) return Buttons("No channels configured",KHome,("Main Menu",KHome));
-        root.Add(A("date",N("day")),A("month",N("month")),A("year",N("year")),new XElement("name","__TVSP_TITLE__"),
+        root.Add(A("date",N("day")),A("month",N("month")),A("year",N("year")),new XElement("name",job?.Show.Title??""),
             KNumber("startTimeHour",time.Hour,23),KNumber("startTimeMin",time.Minute,59,0,5),
             KNumber("duration",job==null?S.Int("schedule.duration",60):Minutes(job.End-job.Start),9999,1,5),
             KOptions("channel",job?.Show.Channel??"",S.Channels.Keys.Order()),KNumber("type",job?.Repeat??0,5));
-        string title=job?.Show.Title??"";
-        return Html(KView("kb-details",root).Replace("\"__TVSP_TITLE__\"",Contracts.Text(title)).Replace("__TVSP_TITLE__",H(title)));
+        return Html(KView("kb-details",root));
     }
     IResult KeyRules()
     {

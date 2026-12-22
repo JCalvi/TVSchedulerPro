@@ -10,6 +10,7 @@
     <script>
     var backTarget = "/servlet/ApplyTransformRes?xml=root&amp;xsl=kb-buttons";
     </script>
+    <script src="/javascript/guide-cookies.js"></script>
     <script src="/themes/calvi/javascript/kbepg.js"></script>
   </head>
   
