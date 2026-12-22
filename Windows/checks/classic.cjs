@@ -1587,6 +1587,14 @@ async function verify(){
       assert.equal(new URL(page.url()).searchParams.get('xml'),'sys-settings')
       console.log(theme+' keyboard editing, form submission and confirmation navigation passed')
     }
+    const checkGuideEdges=async edge=>{
+      const layout=await page.evaluate(()=>{
+        const rect=selector=>document.querySelector(selector).getBoundingClientRect()
+        return [rect('.epgHeader').top,innerHeight-rect('.epgFooter').bottom,rect('.epgTableTimes').top]
+      })
+      assert.deepEqual(layout,[edge,edge,edge+24])
+    }
+    await checkGuideEdges(0)
     await capture('EstuaryGuide')
     await testKeyboardForms('Estuary')
     await page.goto(sys+'19')
@@ -1686,6 +1694,7 @@ async function verify(){
         await page.keyboard.press('ArrowDown')
         await enter()
         await page.locator('.epgTable').first().waitFor()
+        await checkGuideEdges(4)
         await capture('KeyboardGuide')
       }
       if(i===2){

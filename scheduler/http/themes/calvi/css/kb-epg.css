@@ -1,5 +1,6 @@
 body
 {
+   --guide-edge: 4px;
    opacity: 0.8;
    font-family: Verdana, Tahoma Bold;
    background-color: transparent;
@@ -35,7 +36,7 @@ table.epgHeader
    table-layout:fixed;
    position:fixed;
    _position:absolute;
-   top:0;
+   top:var(--guide-edge);
    _left:25px;
    height:55px;
    z-index:1;
@@ -53,7 +54,7 @@ table.epgFooter
    table-layout:fixed;
    position:fixed;
    _position:absolute;
-   bottom:0;
+   bottom:var(--guide-edge);
    _top:expression(document.body.scrollTop+document.body.clientHeight-this.clientHeight);
    _left:25px;
    z-index:1;
@@ -71,7 +72,7 @@ table.epgTableTimes
    table-layout:fixed;
    position:fixed;
    _position:absolute;
-   top:0;
+   top:var(--guide-edge);
    _left:25px;
    height: 20px;
    z-index:2;
@@ -81,7 +82,7 @@ table.epgTable
 {
    width:98%;
    font-size: 12px;
-   margin: 48px auto 120px auto; 
+   margin: calc(48px + var(--guide-edge)) auto calc(120px + var(--guide-edge));
    padding: 0px;
    _position:absolute;
    _left:25px;

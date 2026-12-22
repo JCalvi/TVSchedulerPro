@@ -63,6 +63,7 @@ body:not(.estuaryHome) .PageTitle{font-size:clamp(26px,3vw,68px);font-weight:300
 body:not(.estuaryHome) td:is(.Button,.ActiveButton){font-size:clamp(21px,2.2vw,54px);text-align:left;padding:.34em .9em}
 body:not(.estuaryHome) td:is(.name,.value,.SystemInfo,.FormInput,.FormInputSelected,.TextR,.TextC,.description){font-size:clamp(18px,1.8vw,42px)}
 body:not(.estuaryHome) :is(td,th):is(.epgChannel,.epgTimes,.calendarTitle,.calendarweek,.name,.TextR){background:#082733;color:#9ae6f6}
+body:not(.estuaryHome){--guide-edge:0px}
 body:not(.estuaryHome) :is(.epgFooter,.epgTableTimes,.epgHeader){background:#06151d}
 body:not(.estuaryHome) td.epgSchedule{background:#1b614e}
 body:not(.estuaryHome) td.epgScheduleRunning{background:#973344}
