@@ -45,18 +45,23 @@ sealed partial class Classic(Store store,Listings guide,Recorder recorder,Func<T
     public static IResult? Asset(string path)
     {
         if(path!="/favicon.ico" && !Regex.IsMatch(path,@"^/(?:images|css|javascript|docs|themes/[A-Za-z0-9_-]+/(?:css|images|javascript))/[a-zA-Z0-9_+ ./-]+$")) return null;
-        if(path.Contains("..") || !Types.TryGetContentType(path,out var type)) return null;
+        if(path.Contains("..")) return null;
         // Shared templates and cached pages use flat URLs. Resolve them before
         // looking on disk so old files left by an upgrade cannot shadow new icons.
         if(path.StartsWith("/images/",StringComparison.OrdinalIgnoreCase) && !path.AsSpan(8).Contains('/'))
         {
             var name=path[8..];
-            if(name.EndsWith(".png",StringComparison.OrdinalIgnoreCase) && !name.Equals("logo.png",StringComparison.OrdinalIgnoreCase))
-                path="/images/classic/"+name;
+            if(name.EndsWith(".png",StringComparison.OrdinalIgnoreCase))
+                path="/images/classic/"+name[..^4]+".svg";
             else if(name.EndsWith(".svg",StringComparison.OrdinalIgnoreCase) && !name.Equals("tvsp.svg",StringComparison.OrdinalIgnoreCase))
                 path=name.StartsWith("classic-",StringComparison.OrdinalIgnoreCase)
                     ? "/images/classic/"+name[8..] : "/images/modern/"+name;
         }
+        // Older stylesheets also used the explicit Classic PNG paths.
+        else if(path.StartsWith("/images/classic/",StringComparison.OrdinalIgnoreCase) &&
+                path.EndsWith(".png",StringComparison.OrdinalIgnoreCase))
+            path=path[..^4]+".svg";
+        if(!Types.TryGetContentType(path,out var type)) return null;
         var file=Path.Combine(Root,path[1..]);
         if(path.StartsWith("/docs/popup/",StringComparison.OrdinalIgnoreCase) && type=="text/html" && File.Exists(file))
         {

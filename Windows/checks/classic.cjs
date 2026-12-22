@@ -159,8 +159,9 @@ async function verify(){
       const dir=path.resolve('Windows/dist/Classic/images',theme)
       const seen=new Map()
       for(const file of fs.readdirSync(dir).filter(f=>/\.(svg|png)$/i.test(f))){
+        assert.ok(file.endsWith('.svg'),'Expected SVG artwork in '+theme+'/'+file)
         const bytes=fs.readFileSync(path.join(dir,file))
-        if(theme==='modern' && file.endsWith('.svg')){
+        if(theme==='modern'){
           const paints=[...bytes.toString().matchAll(/\b(?:stroke|fill)=["']([^"']+)["']/g)]
             .map(match=>match[1]).filter(value=>value!=='none')
           assert.ok(paints.length && paints.every(value=>value==='#223349'),'Unexpected Modern icon colour in '+file)
@@ -170,19 +171,27 @@ async function verify(){
         seen.set(data,file)
       }
     }
-    // Shared templates retain the flat PNG URLs. Both routes must serve the same icon.
+    assert.deepEqual(fs.readdirSync('Windows/dist/Classic',{recursive:true}).filter(f=>/\.png$/i.test(f)),[])
+    // Shared templates retain the flat PNG URLs. All three routes must serve the same icon.
     const pngNames=["add","addsch","auto-delete","back","backup","capture","delete","cardsetup","stop","disk","down01","edit","email","auto_add","exclaim","export","+5","files","general","epg","help","home","import","info","log","multipath","next-schedule","now_next","pattern","play","recording-live","ManageFiles","reload","schedule","search","settings","showchildren","skip","source","stopitem","system-info","RunTask","tick","up01","watch"]
-    for(const name of pngNames){
-      const response=await page.request.get(base+'/images/'+encodeURIComponent(name)+'.png')
-      assert.equal(response.status(),200,name)
-      const bytes=await response.body()
-      assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a',name)
-      assert.equal(bytes.readUInt32BE(16),128,name)
-      assert.equal(bytes.readUInt32BE(20),128,name)
-      const direct=await page.request.get(base+'/images/classic/'+encodeURIComponent(name)+'.png')
-      assert.equal(direct.status(),200,name)
-      assert.ok(bytes.equals(await direct.body()),name)
+    assert.equal(pngNames.length,45)
+    const classicNames=[...pngNames,'logo']
+    for(const name of classicNames){
+      const stem=encodeURIComponent(name)
+      const bytes=fs.readFileSync(path.resolve('Windows/dist/Classic/images/classic',name+'.svg'))
+      assert.doesNotMatch(bytes.toString(),/<image\b|data:image|\bNaN\b/i,name)
+      for(const url of ['classic/'+stem+'.svg',stem+'.png','classic/'+stem+'.png']){
+        const response=await page.request.get(base+'/images/'+url)
+        assert.equal(response.status(),200,url)
+        assert.equal(response.headers()['content-type'],'image/svg+xml',url)
+        assert.ok(bytes.equals(await response.body()),url)
+      }
     }
+    await page.evaluate(names=>Promise.all(names.map(async name=>{
+      const icon=new Image()
+      icon.src='/images/classic/'+encodeURIComponent(name)+'.svg'
+      await icon.decode()
+    })),classicNames)
     for(const [oldName,newName] of [['scan.svg','modern/scan.svg'],['classic-scan.svg','classic/scan.svg'],['classic-logos.svg','classic/logos.svg']]){
       const oldIcon=await page.request.get(base+'/images/'+oldName)
       const newIcon=await page.request.get(base+'/images/'+newName)

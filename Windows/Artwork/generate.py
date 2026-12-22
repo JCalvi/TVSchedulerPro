@@ -45,7 +45,7 @@ if __name__=='__main__':
             for n in range(count+1):
                 name=kind+str(n or '')
                 (work/(name+'.svg')).write_text(master if kind=='app' else status(kind,n))
-                dims=sizes+(256,1024) if kind=='app' else sizes
+                dims=sizes+(256,) if kind=='app' else sizes
                 jobs.append((name,dims))
                 for size in dims:
                     commands.append(f'file-open:{name}.svg;export-width:{size};export-height:{size};export-filename:{name}-{size}.png;export-do;file-close')
@@ -53,7 +53,6 @@ if __name__=='__main__':
         for name,dims in jobs:
             frames=[(s,(work/f'{name}-{s}.png').read_bytes()) for s in dims]
             if name=='app':
-                (root/'icon.png').write_bytes(frames.pop()[1])
                 ico(root/'tvsp.ico',frames)
             else:
                 ico(root/'tray'/(name+'.ico'),frames)

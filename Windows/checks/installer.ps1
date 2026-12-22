@@ -66,6 +66,10 @@ $config = "$root\listener.json"
 @{ LocalPort=8420; Address=$ip.ToString(); Port=18443; Thumbprint=('0'*40); WebRules=@('192.0.2.1 = RRR') } |
     ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
 $original=(Get-FileHash $config).Hash
+$skin = Join-Path $app 'Classic\images\classic'
+Set-Content "$app\Classic\images\logo.png" 'old logo'
+Set-Content "$skin\add.png" 'old artwork'
+Set-Content "$skin\custom.png" 'custom artwork'
 # Simulate the obsolete private helper on an upgrade from 236.
 New-Item -ItemType Directory "$app\win\ffmpeg" | Out-Null
 Set-Content "$app\win\ffmpeg\ffmpeg.exe" 'old helper'
@@ -91,6 +95,13 @@ try {
     if ($updater.HasExited -or $updater.MainWindowTitle -ne 'TV Scheduler Pro - Check for Updates' -or
         ![TVSPTest.Window]::ShowWindow($updater.MainWindowHandle, 0)) { throw 'Cannot hide installed update window' }
     Invoke-SetupTest $setup 'upgrade'
+    if ((Test-Path "$app\Classic\images\logo.png") -or !(Test-Path "$skin\logo.svg")) {
+        throw 'Classic logo upgrade failed'
+    }
+    if ((Test-Path "$skin\add.png") -or !(Test-Path "$skin\add.svg") -or !(Test-Path "$skin\custom.png")) {
+        throw 'Classic icon upgrade failed to replace only the retired artwork'
+    }
+    Remove-Item -LiteralPath "$skin\custom.png"
     if (!$updater.WaitForExit(5000) -or $updater.ExitCode -ne 0 -or
         !(Select-String -LiteralPath "$env:RUNNER_TEMP\upgrade.log" -SimpleMatch "Requested TVSP updater shutdown for PID $($updater.Id)." -Quiet)) {
         throw 'Setup did not close the hidden updater gracefully'
