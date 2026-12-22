@@ -222,14 +222,16 @@
       </Inputs>
     </CustomBuildStep>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
     <ClCompile Include="src\FileWriter.cpp" />
-    <ClCompile Include="src\RegStore.cpp" />
+    <ClCompile Include="..\common\RegStore.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\version.h" />
     <ClInclude Include="src\FileWriter.h" />
     <ClInclude Include="src\FileWriterUIDs.h" />
-    <ClInclude Include="src\RegStore.h" />
+    <ClInclude Include="..\common\RegStore.h" />
     <ClInclude Include="src\resource.h" />
   </ItemGroup>
   <ItemGroup>

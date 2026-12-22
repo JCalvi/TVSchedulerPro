@@ -24,7 +24,8 @@
 #include "watcher.h"
 #include <process.h>
 #include <tlhelp32.h>
-#include "log.h"
+// Resolve the consuming project's logging API before the shared fallback.
+#include <log.h>
 
 HANDLE parent = NULL;
 HANDLE exitEvent = NULL;

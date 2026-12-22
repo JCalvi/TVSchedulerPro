@@ -1,0 +1,15 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Imported after the configuration defaults. Shared sources can depend
+       on a project's own log.h, CStreamInfo.h or resource.h. -->
+  <PropertyGroup>
+    <NativeSourceDirectories>$(ProjectDir)src;$(ProjectDir).;$(ProjectDir)..\common</NativeSourceDirectories>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(NativeSourceDirectories);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(NativeSourceDirectories);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+</Project>

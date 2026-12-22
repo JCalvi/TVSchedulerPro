@@ -38,6 +38,7 @@ if (!$HelpersOnly) {
     if ((Test-Path dist/Classic/xsl/epg-Horizontal.xsl) -or (Test-Path dist/Classic/xsl/epg-Vertical.xsl)) { throw 'Retired EPG layout packaged' }
     if (!(Test-Path dist/Classic/themes/calvi/xsl/kb-buttons.xsl)) { throw 'Missing keyboard theme' }
 }
+& "$PSScriptRoot/checks/native-sources.ps1"
 msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
 $previousCL = $env:CL
@@ -52,6 +53,10 @@ New-Item -Type Directory -Force dist/win | Out-Null
 Copy-Item "Artwork/tray/*.ico" dist/win/
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
+    $metadata = (Get-Item -LiteralPath "dist/win/$file").VersionInfo
+    if ($metadata.ProductName -ne 'TV Scheduler Pro Windows' -or !$metadata.FileVersion) {
+        throw "Missing native version resource in $file"
+    }
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path "dist/win/$file").Path)
     $strings = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
     if ($strings.Contains('\TV Scheduler Pro\') -or $strings.Contains('\TVSchPro\SBETemp')) {

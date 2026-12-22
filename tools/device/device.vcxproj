@@ -169,14 +169,16 @@
       </DataExecutionPrevention>
     </Link>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
     <ClCompile Include="device.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\version.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="device.rc" />
+    <ResourceCompile Include="..\common\version.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

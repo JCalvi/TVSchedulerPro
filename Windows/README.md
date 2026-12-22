@@ -115,6 +115,24 @@ Use a VS 2022 Developer PowerShell with Desktop development with C++, v143, Wind
 
 This runs the managed tests, publishes for win-x64, builds BaseClasses and six native targets, then exercises discovery, scan, graph start and named-event shutdown using the C++ test modes. Those modes do not record live TV. The complete output is Windows\dist. The Windows recorder workflow runs the same script on branch pushes.
 
+### Shared native sources
+
+The six projects in `tools/_buildall/Tools.sln` compile shared files directly from `tools/common/`. No additional DLL is required. Edit the common source once and rebuild all its consumers with `.\Windows\build.ps1 -HelpersOnly` from the repository root.
+
+| Shared files | Projects |
+| --- | --- |
+| `version.h` | All six tools |
+| `version.rc` | device, StreamProducer, StreamConsumer, TSMemoryShare |
+| `RegStore.cpp` and `RegStore.h` | FileWriter, StreamProducer, StreamConsumer, TSMemoryShare |
+| `watcher.cpp`, `watcher.h` and `verInfo.h` | StreamProducer, StreamConsumer |
+| `CProgramInfo.h` and `MediaFormats.h` | StreamConsumer, scan |
+| `CrashDump.h` | StreamProducer, StreamConsumer, scan |
+| `log.h` | StreamProducer, scan |
+
+Each project imports `Native.props` after its configuration settings. Project headers take precedence over shared headers. StreamConsumer needs its own extended `log.h`, and scan and StreamConsumer use different `CStreamInfo.h` files. Each resource script uses its project's `resource.h`. FileWriter and scan retain their own resource scripts.
+
+Update both the project and its Visual Studio filters when changing shared inputs. The build checks the references, detects local copies and checks version metadata in each compiled helper. Visual Studio resource caches (`*.aps`) and per-user settings (`*.vcxproj.user`) are ignored.
+
 ## First test on a PC already using x64 TV Scheduler Pro
 
 1. Stop the original recorder outside recording hours. Its x64 registrations can remain in place.

@@ -30,7 +30,7 @@
     <ClCompile Include="src\log.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\RegStore.cpp">
+    <ClCompile Include="..\common\RegStore.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\StreamProducer.cpp">
@@ -39,11 +39,26 @@
     <ClCompile Include="src\verInfo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\watcher.cpp">
+    <ClCompile Include="..\common\watcher.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\log.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\common\verInfo.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\common\CrashDump.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\common\version.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\common\RegStore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\CDataProducer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -53,7 +68,7 @@
     <ClInclude Include="src\CDataProducerTest.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\watcher.h">
+    <ClInclude Include="..\common\watcher.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\resource.h">
@@ -61,7 +76,7 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\StreamProducer.rc">
+    <ResourceCompile Include="..\common\version.rc">
       <Filter>Resource Files</Filter>
     </ResourceCompile>
   </ItemGroup>

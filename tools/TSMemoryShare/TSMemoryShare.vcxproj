@@ -193,16 +193,18 @@
       </IgnoreAllDefaultLibraries>
     </Link>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
-    <ClCompile Include="src\RegStore.cpp" />
+    <ClCompile Include="..\common\RegStore.cpp" />
     <ClCompile Include="src\setup.cpp" />
     <ClCompile Include="src\SharedMem.cpp" />
     <ClCompile Include="src\TSMemSink.cpp" />
     <ClCompile Include="src\TSMemSource.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\version.h" />
     <ClInclude Include="src\Guids.h" />
-    <ClInclude Include="src\RegStore.h" />
+    <ClInclude Include="..\common\RegStore.h" />
     <ClInclude Include="src\resource.h" />
     <ClInclude Include="src\SharedMem.h" />
     <ClInclude Include="src\TSMemSink.h" />
@@ -210,7 +212,7 @@
     <ClInclude Include="src\TSMemSourceInterface.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\TSMemoryShare.rc" />
+    <ResourceCompile Include="..\common\version.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

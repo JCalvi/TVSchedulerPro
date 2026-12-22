@@ -18,19 +18,6 @@ sealed partial class Classic
     }
     static HashSet<string> RecordingMasks(State state)=>state.Get("filebrowser.masks",State.Masks).Split([',',';'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries)
             .Select(x=>"."+x.TrimStart('*','.')).ToHashSet(StringComparer.OrdinalIgnoreCase);
-    IEnumerable<FileInfo> RecordingFiles()
-    {
-        var masks=RecordingMasks(S);
-        var listed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var item in S.Managed)
-        {
-            var f=new FileInfo(item.File);
-            if(f.Exists && masks.Contains(f.Extension) && listed.Add(f.FullName)) yield return f;
-        }
-        foreach(var dir in S.Paths.Where(Directory.Exists))
-            foreach(var f in new DirectoryInfo(dir).EnumerateFiles().OrderByDescending(f=>f.LastWriteTime))
-                if(masks.Contains(f.Extension) && listed.Add(f.FullName)) yield return f;
-    }
     // A listing authorises actions on that exact file snapshot, without adding
     // older recordings to the scheduler's automatic retention list.
     static readonly byte[] fileKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);

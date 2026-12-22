@@ -171,6 +171,7 @@
       <AdditionalLibraryDirectories>$(SolutionDir)..\baseclasses\$(Configuration)\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
     <ClCompile Include="src\CDataConsumer.cpp" />
     <ClCompile Include="src\CDataConsumerParent.cpp" />
@@ -180,19 +181,26 @@
     <ClCompile Include="src\CStreamInfo.cpp" />
     <ClCompile Include="src\CStreamScan.cpp" />
     <ClCompile Include="src\log.cpp" />
-    <ClCompile Include="src\RegStore.cpp" />
+    <ClCompile Include="..\common\RegStore.cpp" />
     <ClCompile Include="src\StreamConsumer.cpp" />
     <ClCompile Include="src\verInfo.cpp" />
-    <ClCompile Include="src\watcher.cpp" />
+    <ClCompile Include="..\common\watcher.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\watcher.h" />
+    <ClInclude Include="..\common\verInfo.h" />
+    <ClInclude Include="..\common\MediaFormats.h" />
+    <ClInclude Include="..\common\CrashDump.h" />
+    <ClInclude Include="..\common\CProgramInfo.h" />
+    <ClInclude Include="..\common\version.h" />
+    <ClInclude Include="..\common\RegStore.h" />
     <ClInclude Include="src\CDataConsumer.h" />
     <ClInclude Include="src\CDataConsumerParent.h" />
     <ClInclude Include="src\CDataConsumerTest.h" />
     <ClInclude Include="src\resource.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\StreamConsumer.rc" />
+    <ResourceCompile Include="..\common\version.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -169,6 +169,7 @@
       </DataExecutionPrevention>
     </Link>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
     <ClCompile Include="src\CProgramInfo.cpp" />
     <ClCompile Include="src\CrashDump.cpp" />
@@ -179,6 +180,11 @@
     <ClCompile Include="src\scan.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\log.h" />
+    <ClInclude Include="..\common\MediaFormats.h" />
+    <ClInclude Include="..\common\CrashDump.h" />
+    <ClInclude Include="..\common\CProgramInfo.h" />
+    <ClInclude Include="..\common\version.h" />
     <ClInclude Include="src\resource.h" />
   </ItemGroup>
   <ItemGroup>

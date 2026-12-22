@@ -169,26 +169,32 @@
       <AdditionalLibraryDirectories>$(SolutionDir)..\baseclasses\$(Configuration)\$(Platform);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <Import Project="..\common\Native.props" />
   <ItemGroup>
     <ClCompile Include="src\CDataProducer.cpp" />
     <ClCompile Include="src\CDataProducerParent.cpp" />
     <ClCompile Include="src\CDataProducerTest.cpp" />
     <ClCompile Include="src\CrashDump.cpp" />
     <ClCompile Include="src\log.cpp" />
-    <ClCompile Include="src\RegStore.cpp" />
+    <ClCompile Include="..\common\RegStore.cpp" />
     <ClCompile Include="src\StreamProducer.cpp" />
     <ClCompile Include="src\verInfo.cpp" />
-    <ClCompile Include="src\watcher.cpp" />
+    <ClCompile Include="..\common\watcher.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\log.h" />
+    <ClInclude Include="..\common\verInfo.h" />
+    <ClInclude Include="..\common\CrashDump.h" />
+    <ClInclude Include="..\common\version.h" />
+    <ClInclude Include="..\common\RegStore.h" />
     <ClInclude Include="src\CDataProducer.h" />
     <ClInclude Include="src\CDataProducerParent.h" />
     <ClInclude Include="src\CDataProducerTest.h" />
     <ClInclude Include="src\resource.h" />
-    <ClInclude Include="src\watcher.h" />
+    <ClInclude Include="..\common\watcher.h" />
   </ItemGroup>
   <ItemGroup>
-    <ResourceCompile Include="src\StreamProducer.rc" />
+    <ResourceCompile Include="..\common\version.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

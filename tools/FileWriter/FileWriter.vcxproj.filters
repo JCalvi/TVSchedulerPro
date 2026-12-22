@@ -18,18 +18,21 @@
     <ClCompile Include="src\FileWriter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\RegStore.cpp">
+    <ClCompile Include="..\common\RegStore.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\common\version.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\FileWriter.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\FileWriterUIDs.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\RegStore.h">
+    <ClInclude Include="..\common\RegStore.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\resource.h">
