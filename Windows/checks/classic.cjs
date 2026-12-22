@@ -1448,6 +1448,9 @@ async function verify(){
     assert.deepEqual(await names(),[path.basename(recent)])
     assert.ok(!fs.existsSync(prior) && fs.existsSync(recent))
     console.log('Legacy recording actions, desktop playback, snapshot checks and sort selector passed')
+    // Leave Recordings before the API fixture triggers catalogue events.
+    // Its live refresh can otherwise interrupt navigation to keyboard settings.
+    await page.goto(sys+'19')
     const kodiDelete=path.join(selected,'Kodi deletion test.ts')
     fs.writeFileSync(kodiDelete,'disposable')
     fs.utimesSync(kodiDelete,1000000000,1000000000)
@@ -1465,16 +1468,6 @@ async function verify(){
     assert.ok(!fs.existsSync(kodiDelete))
     assert.ok(!(await readJson('api/pvr/v1/recordings')).some(x=>x.id===kodiRow.id))
     console.log('Kodi recording deletion and stale revision rejection passed')
-    // A recording event may reload the old Recordings page while the test
-    // navigates away. Retry only that known interruption; keep all assertions.
-    for(let attempt=0;;attempt++){
-      try {await page.goto(sys+'19');break}
-      catch(error){
-        if(attempt>=2||!String(error).includes('interrupted by another navigation to')||
-          !String(error).includes('/servlet/FileManagementDataRes'))throw error
-        await page.waitForLoadState('domcontentloaded')
-      }
-    }
     assert.equal(await page.locator('[name=epg_theme]').count(),0)
     assert.doesNotMatch(await page.innerText('main'),/Default EPG Theme/)
     assert.deepEqual(await keyboardTheme.locator('option').allTextContents(),['Classic','Estuary'])
