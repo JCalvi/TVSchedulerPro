@@ -4,6 +4,11 @@ TV Scheduler Pro is a Windows TV recording and scheduling application for digita
 
 The current Windows x64 edition uses .NET 10 Native AOT and native C++ DirectShow/BDA capture components. The [Windows capture filters](Windows/README.md#windows-capture-filters) use their own CLSIDs, independent of v299. Setup registers them on every install and upgrade. The recorder is compiled to native machine code. Neither Java nor a separately installed .NET runtime is required.
 
+<p>
+  <a href="https://sourceforge.net/projects/tvschedulerpro/"><img src="docs/badges/sourceforge-community-choice.svg" width="125" alt="SourceForge Community Choice award"></a>
+  <a href="https://sourceforge.net/projects/tvschedulerpro/"><img src="docs/badges/sourceforge-users-love-us.svg" width="125" alt="SourceForge Users Love Us"></a>
+</p>
+
 ## Download
 
 [**Windows x64 installer**](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-Setup-x64.exe) · [Manual upgrade ZIP](https://github.com/JCalvi/TVSchedulerPro/releases/latest/download/TVSchedulerPro-win-x64.zip) · [Release notes and SHA-256 checksums](https://github.com/JCalvi/TVSchedulerPro/releases/latest)
