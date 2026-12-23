@@ -118,7 +118,7 @@ Maintainers can run [Windows/Update-ACMA.ps1](Windows/Update-ACMA.ps1) on a Wind
 
 ## Project History and Recognition
 
-TV Scheduler Pro grew out of DVB Web Scheduler. The [SourceForge project](https://sourceforge.net/projects/tvschedulerpro/) was registered on 15 February 2009. The [original releases and changelogs](https://sourceforge.net/projects/tvschedulerpro/files/TV%20Scheduler%20Pro/) document the Java edition through JC.299. Development continues here with the [native Windows x64 releases](https://github.com/JCalvi/TVSchedulerPro/releases).
+TV Scheduler Pro grew out of DVB Web Scheduler. The [SourceForge project](https://sourceforge.net/projects/tvschedulerpro/) was registered on 15 February 2009. John Calvi has maintained the project since 2010. The [original releases and changelogs](https://sourceforge.net/projects/tvschedulerpro/files/TV%20Scheduler%20Pro/) document the Java edition through JC.299. Development continues here with the [native Windows x64 releases](https://github.com/JCalvi/TVSchedulerPro/releases).
 
 - **SourceForge** recognised the project with its Community Choice award for reaching 10,000 downloads and its Users Love Us badge. [Read the user reviews](https://sourceforge.net/projects/tvschedulerpro/reviews/).
 - **Independent listings** include [VideoHelp](https://www.videohelp.com/software/DVB-Web-Scheduler), which recorded over 6.2 million page views by December 2026, its [user reviews](https://www.videohelp.com/software/DVB-Web-Scheduler/reviews) and [version history](https://www.videohelp.com/software/DVB-Web-Scheduler/version-history), and [Digital Digest](https://www.digital-digest.com/software/DVB_Web_Scheduler.html).
@@ -126,7 +126,7 @@ TV Scheduler Pro grew out of DVB Web Scheduler. The [SourceForge project](https:
 
 ### DVB Owners forum archive
 
-The archived forum listings from 23 April 2020 show at least 11 TV Scheduler Pro threads. Together they had 134 posts and 124,842 views. Three build threads accounted for 62,534 of those views.
+The archived forum listings from 23 April 2020 show at least 11 TV Scheduler Pro threads. Together they had 134 posts and 124,842 views.
 
 | Archived discussion board | Threads | Posts | Views |
 | --- | ---: | ---: | ---: |
