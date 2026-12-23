@@ -124,19 +124,6 @@ TV Scheduler Pro grew out of DVB Web Scheduler. The [SourceForge project](https:
 - **Independent listings** include [VideoHelp](https://www.videohelp.com/software/DVB-Web-Scheduler), which recorded over 6.2 million page views by December 2026, its [user reviews](https://www.videohelp.com/software/DVB-Web-Scheduler/reviews) and [version history](https://www.videohelp.com/software/DVB-Web-Scheduler/version-history), and [Digital Digest](https://www.digital-digest.com/software/DVB_Web_Scheduler.html).
 - **Setup and support** include [IceTV’s XMLTV setup guide](https://support.icetv.com.au/hc/en-us/articles/227079247-Setting-up-IceTV-XMLTV-in-TV-Scheduler-Pro), a [2009 IceTV forum discussion](https://forum.icetv.com.au/xmltv-general/time-offset-in-epg-in-tv-scheduler-pro/), Whirlpool recommendations from [2009](https://forums.whirlpool.net.au/archive/1232015?p=52) and [2025](https://forums.whirlpool.net.au/thread/3m01j8j0#r75706488), and the [SourceForge discussions](https://sourceforge.net/p/tvschedulerpro/discussion/).
 
-### DVB Owners forum archive
-
-The archived forum listings from 23 April 2020 show at least 11 TV Scheduler Pro threads. Together they had 134 posts and 124,842 views. Three JC build threads started by Calvi accounted for 62,534 of those views.
-
-| Archived discussion board | Threads | Posts | Views |
-| --- | ---: | ---: | ---: |
-| [WebScheduler](https://web.archive.org/web/20200423140228/http://forums.dvbowners.com/index.php?showforum=28) | 6 | 70 | 66,544 |
-| [WebScheduler Development](https://web.archive.org/web/20200423140207/http://forums.dvbowners.com/index.php?showforum=24) | 3 | 41 | 38,587 |
-| [Third Party DVB-t Software](https://web.archive.org/web/20200423140110/http://forums.dvbowners.com/index.php?showforum=15) | 1 | 2 | 5,384 |
-| [DNTV](https://web.archive.org/web/20200423140243/http://forums.dvbowners.com/index.php?showforum=33) | 1 | 21 | 14,327 |
-
-These figures cover threads whose titles or descriptions mention TV Scheduler Pro or TVSP. Posts include each opening message and its replies. Views can include repeat visits. The [March 2020 forum index](https://web.archive.org/web/20200310181656/http://forums.dvbowners.com/) lists 1,895 topics and 16,074 posts across both WebScheduler boards, including discussions of the predecessor software.
-
 ## Licence
 
 Copyright (c) 2026 John Calvi, Windows edition. See [NOTICE.md](NOTICE.md) for attribution of earlier and third-party components.
