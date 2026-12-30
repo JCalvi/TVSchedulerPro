@@ -18,7 +18,9 @@ sealed class WakeTimer(ILogger logger) : IDisposable
     {
         int seconds=Math.Clamp(state.Int("schedule.wake.system",45),0,3600);
         if(seconds==0)return null;
-        var next=state.Jobs.Where(j=>j.Pending && j.Start>now).Min(j=>(DateTimeOffset?)j.Start);
+        var next=state.Jobs.Where(j=>j.Pending && j.End>now && !(j.Status=="Waiting" && j.RetryAt>=j.End))
+            .Select(j=>j.Status=="Waiting" && j.RetryAt is {} retry && retry>j.Start ? retry : j.Start)
+            .Where(t=>t>now).Min(t=>(DateTimeOffset?)t);
         if(Listings.ImportTime(state) is TimeSpan import)
         {
             var local=now.LocalDateTime;

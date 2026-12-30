@@ -6,6 +6,24 @@ using System.Xml.Linq;
 
 static class TaskQueue
 {
+    // Older profiles have no Power setting. Only infer exact task names,
+    // never substrings in executable paths or arbitrary command lines.
+    internal static bool IsPower(string name,WorkItem work)
+    {
+        static bool Known(string value)=>value.Trim().ToLowerInvariant() is
+            "hibernate" or "sleep" or "suspend" or "standby" or "shutdown" or "power off" or "reboot" or "restart";
+        return work.Power??(Known(name)||Known(work.Command));
+    }
+    internal static bool Blocked(State state,string name,WorkItem work,DateTimeOffset now,bool playing)
+    {
+        bool power=IsPower(name,work);
+        if(power&&playing)return true;
+        var cutoff=now.AddMinutes(work.Gap);
+        return state.Jobs.Any(j=>j.Pending && (
+            (power && j.Status is "Starting" or "Recording") ||
+            (j.End>now && (power||work.Idle||work.Gap>0) && j.Start<=cutoff)));
+    }
+
     internal record Run(string Name,string Status,string Target,int Delay,DateTime Created,bool Done=false,Guid Id=default,string Output="");
     internal record Tool(string File,string[] Arguments);
     static readonly ConcurrentDictionary<Guid,CancellationTokenSource> Stops=new();
@@ -68,8 +86,7 @@ static class TaskQueue
                     lock(Items)
                     {
                         if(Items.Values.Count(r=>r.Name==name&&r.Status=="Running")<work.Concurrent &&
-                            !s.Jobs.Any(j=>j.Pending&&j.End>DateTimeOffset.Now&&(work.Idle&&j.Start<=DateTimeOffset.Now||
-                                work.Gap>0&&j.Start<=DateTimeOffset.Now.AddMinutes(work.Gap))))
+                            !Blocked(s,name,work,DateTimeOffset.Now,RemotePlaybackPower.Active))
                         { Items[id]=run with {Status="Running"}; break; }
                     }
                     await Task.Delay(2000,stop.Token);
@@ -204,13 +221,13 @@ sealed partial class Classic
                     {
                         if(Flag("enabled")&&!TaskQueue.Valid(Q("command"))) throw new InvalidDataException("Enter the name of an existing Windows scheduled task under \\TVSP.");
                         copy[name]=new(Q("command"),Flag("enabled"),Number("delay",0,86400),Flag("whenNotCapturing"),
-                            Number("concurrentTasks",1,100),Number("timeToNextSchedule",0,1440),Flag("autoRemove"));
+                            Number("concurrentTasks",1,100),Number("timeToNextSchedule",0,1440),Flag("autoRemove"),Flag("powerTask"));
                     }
                     return x with {Tasks=copy};
                 }));
             case "22" when item!=null:
                 return Html(Template("TaskEdit",("enabled",Checked(item.Enabled)),("taskName",H(name)),("taskCommand",H(item.Command)),("taskDelayFor",item.Delay),
-                    ("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove))));
+                    ("powerTask",Checked(TaskQueue.IsPower(name,item))),("whenNotCapturing",Checked(item.Idle)),("concurrentTasks",item.Concurrent),("timeToNextSchedule",item.Gap),("autoRemove",Checked(item.Remove))));
             case "run":return Change("/servlet/TaskManagementDataRes",()=>{
                 if(item?.Enabled!=true) throw new InvalidDataException("Review and enable this task first.");
                 _=TaskQueue.Start(store,name);
@@ -218,7 +235,7 @@ sealed partial class Classic
             case "12":return Change("?action=08",()=>store.Update(x=>x.SetOptions(Hooks.Select(h=>(h.key,Q(h.key))).ToArray())));
             case "18":return Results.File(System.Text.Encoding.UTF8.GetBytes(new XElement("tasks",s.Tasks.Select(p=>new XElement("task",A("name",p.Key),
                 new XElement("command",p.Value.Command),new XElement("delay",p.Value.Delay),new XElement("whenNotCapturing",p.Value.Idle),
-                new XElement("concurrent",p.Value.Concurrent),new XElement("timeToNextSchedule",p.Value.Gap),new XElement("autoRemove",p.Value.Remove)))).ToString()),"application/xml","Tasks.xml");
+                new XElement("concurrent",p.Value.Concurrent),new XElement("timeToNextSchedule",p.Value.Gap),new XElement("powerTask",TaskQueue.IsPower(p.Key,p.Value)),new XElement("autoRemove",p.Value.Remove)))).ToString()),"application/xml","Tasks.xml");
             case "25":
                 if(!post) return Html(Page("Replace tasks with Tasks.xml","<form method='post' enctype='multipart/form-data'><input type='file' name='file' required><input type='submit' value='Import disabled tasks'></form>"));
                 if(upload==null||upload.Length>4000000) throw new InvalidDataException("Select Tasks.xml up to 4 MB.");

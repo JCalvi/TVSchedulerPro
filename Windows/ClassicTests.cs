@@ -81,6 +81,9 @@ sealed partial class Classic
     public static void Verify()
     {
         VerifyPlaybackFilter();
+        var powerTasks=TaskXml("""<tasks><task name="Hibernate"/><task name="Custom"><powerTask>true</powerTask></task><task name="Sleep"><powerTask>false</powerTask></task></tasks>"""u8.ToArray());
+        if(powerTasks["Hibernate"].Power!=null||powerTasks["Custom"].Power!=true||powerTasks["Sleep"].Power!=false||powerTasks.Values.Any(t=>t.Enabled))
+            throw new Exception("Power task XML compatibility");
         if(Listener.FromJson("{}").FirewallScope!=null || Listener.FirewallNetwork("")!="LocalSubnet" ||
             Listener.FirewallNetwork("192.168.1.0/24")!="192.168.1.0/24")
             throw new Exception("Firewall defaults or subnet");

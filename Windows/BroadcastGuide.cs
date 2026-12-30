@@ -153,13 +153,14 @@ partial class Recorder
                     foreach(var i in pending.ToArray())
                     {
                         var mux=frequencies[i];
+                        if(opening.ContainsKey(mux.Key))continue;
                         string? tuner=null,share=null;
                         if(feeds.TryGetValue(mux.Key,out var feed) && active.Values.Any(a=>a.Feed==feed))
                             share=feed.Producer.Share;
                         else
                         {
                             var current=store.Current;
-                            var reserved=GuideReservations(current,DateTimeOffset.Now,active.Keys,feeds.Keys);
+                            var reserved=GuideReservations(current,DateTimeOffset.Now,active.Keys,feeds.Keys.Concat(opening.Keys));
                             var free=current.Tuners.Distinct(StringComparer.OrdinalIgnoreCase).Where(Available).ToArray();
                             if(free.Length<=reserved)continue;
                             tuner=free[0];

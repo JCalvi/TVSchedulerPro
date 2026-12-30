@@ -132,14 +132,14 @@ The six projects in `tools/_buildall/Tools.sln` compile shared files directly fr
 | Shared files | Projects |
 | --- | --- |
 | `version.h` | All six tools |
-| `version.rc` | device, StreamProducer, StreamConsumer, TSMemoryShare |
+| `version.rc` | All six tools |
 | `RegStore.cpp` and `RegStore.h` | FileWriter, StreamProducer, StreamConsumer, TSMemoryShare |
 | `watcher.cpp`, `watcher.h` and `verInfo.h` | StreamProducer, StreamConsumer |
 | `CProgramInfo.h` and `MediaFormats.h` | StreamConsumer, scan |
 | `CrashDump.h` | StreamProducer, StreamConsumer, scan |
 | `log.h` | StreamProducer, scan |
 
-Each project imports `Native.props` after its configuration settings. Project headers take precedence over shared headers. StreamConsumer needs its own extended `log.h`, and scan and StreamConsumer use different `CStreamInfo.h` files. Each resource script uses its project's `resource.h`. FileWriter and scan retain their own resource scripts.
+Each project imports `Native.props` after its configuration settings. Project headers take precedence over shared headers. StreamConsumer needs its own extended `log.h`, and scan and StreamConsumer use different `CStreamInfo.h` files. All six EXE and AX files use the same Windows version resource with individual descriptions and filenames. The build passes the recorder build number to C++ and the resource compiler. It checks the numeric and displayed versions, names, copyright and descriptions before packaging. Local builds default to 1.0.0.0.
 
 Update both the project and its Visual Studio filters when changing shared inputs. The build checks the references, detects local copies and checks version metadata in each compiled helper. Visual Studio resource caches (`*.aps`) and per-user settings (`*.vcxproj.user`) are ignored.
 
@@ -163,6 +163,14 @@ The script registers the bundled x64 filters under the Windows edition's class I
 5. Record a short test on one channel. Check playback and duration in %ProgramData%\TV Scheduler Pro Windows\Recordings. Test concurrent channels on one frequency, then different frequencies. Check stop, disk space, restart, conflicts and wake from sleep. Enable wake timers in Windows power settings if supported.
 6. Import uncompressed XMLTV and map differing IDs. The service checks the new guide.xml every minute for replacements. Use atomic file replacement when updating externally. Auto-Add uses prioritised match lists. A scan with usable listings reconciles future waiting Auto-Add timers. Cancelling a timer prevents that occurrence being added again automatically. Existing schedule files without a cancellation history (or with a null history) are upgraded to an empty history automatically; channels, timers and Auto-Add rules are preserved.
 7. Import a copy of sof\Times.sof only once ready to record. Pending, running and restart entries with time remaining become individual timers. Missing channels are reported. Check dates and durations before relying on them. The bounded reader handles a subset of the legacy serialization format and has only a synthetic fixture. It never executes serialized classes. Review repeat patterns and restore Match Lists and Auto-Add together.
+
+## Recording starts and power management
+
+The scheduler reserves a tuner per frequency while starting a recording. Other frequencies can start on free tuners in parallel. Recordings on the same frequency wait for the producer and then share it. Startup requests have a 70-second cancellation deadline. Guide scans and live TV respect those reservations. Failures are logged per recording. When wake timers are enabled, retries inside the recording window use the configured wake lead, or the retry time itself when the lead has already passed.
+
+In **Settings → Tasks → Edit Tasks**, tick **Power management task** for custom sleep or shutdown actions. TVSP waits while a recording is due or active and while remote web playback is active, including the 90-second grace period. The queue rechecks every two seconds and respects the configured schedule gap. Tasks already running and actions launched outside TVSP are unaffected.
+
+For older settings, the exact name or command Hibernate, Sleep, Suspend, Standby, Shutdown, Power Off, Reboot or Restart enables this option by default, ignoring case. Save the checkbox to override that default. Imported tasks remain disabled until reviewed.
 
 ## Schedule recovery
 

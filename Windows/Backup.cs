@@ -56,7 +56,7 @@ sealed partial class Classic
     static string Attr(XElement e,string name)=>e.Attribute(name)?.Value??throw new InvalidDataException("Missing "+name);
     static Dictionary<string,WorkItem> TaskXml(byte[] bytes)=>Xml(bytes,"tasks").Elements("task").ToDictionary(e=>Attr(e,"name"),
         e=>new WorkItem((string?)e.Element("command")??"",false,(int?)e.Element("delay")??0,(bool?)e.Element("whenNotCapturing")??false,
-            Math.Max(1,(int?)e.Element("concurrent")??1),(int?)e.Element("timeToNextSchedule")??0,(bool?)e.Element("autoRemove")??false));
+            Math.Max(1,(int?)e.Element("concurrent")??1),(int?)e.Element("timeToNextSchedule")??0,(bool?)e.Element("autoRemove")??false,(bool?)e.Element("powerTask")));
     static List<Rule> RulesXml(byte[] bytes)=>Xml(bytes,"auto-add").Elements("item").Select(e=>{
         var names=e.Descendants("matchListName").Select(x=>x.Value).ToArray();
         return new Rule("*",names.FirstOrDefault()??"",

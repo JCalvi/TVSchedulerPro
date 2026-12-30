@@ -687,6 +687,21 @@ static class Tests
         Check(Recorder.GuideReservations(dueJobs,now,[],[])==1,"reserve one tuner for shared frequency ten minutes ahead");
         Check(Recorder.GuideReservations(dueJobs,now,[],[channel.Mux])==0,"existing feed covers upcoming recordings");
         Check(WakeTimer.NextWake(wakeState,now)==now.AddMinutes(58).AddSeconds(-45),"V299 wake lead and recording buffer");
+        Recorder.VerifyReservations(imminent).GetAwaiter().GetResult();
+        var retryJob=imminent with {Before=65,RetryAt=now.AddMinutes(2)};
+        var retryState=wakeState with {Jobs=[retryJob]};
+        Check(WakeTimer.NextWake(retryState,now)==now.AddSeconds(75),"wake before a retry after the original start");
+        Check(WakeTimer.NextWake(retryState with {Jobs=[retryJob with {RetryAt=now.AddSeconds(15)}]},now)==now.AddSeconds(15),"imminent retry");
+        Check(WakeTimer.NextWake(retryState with {Jobs=[retryJob with {RetryAt=retryJob.End}]},now)==null &&
+            WakeTimer.NextWake(retryState.SetOptions(("schedule.wake.system","0")),now)==null,"expired or disabled retry timer");
+        var powerWork=new WorkItem(Power:true);
+        Check(TaskQueue.Blocked(wakeState,"Custom",powerWork,now,true)&&
+            !TaskQueue.Blocked(wakeState,"Custom",powerWork,now,false)&&
+            TaskQueue.Blocked(retryState,"Custom",powerWork,now,false),"defer power through playback and recording retries");
+        Check(TaskQueue.Blocked(wakeState,"Hibernate",new(),now,true)&&
+            !TaskQueue.Blocked(wakeState,"Hibernate",new(Power:false),now,true)&&
+            !TaskQueue.Blocked(retryState,"Hibernate report",new(),now,true)&&
+            TaskQueue.Blocked(wakeState,"Report",new(Gap:60),now,false),"legacy power names, explicit overrides and ordinary gap");
         var morning=new DateTimeOffset(new DateTime(2026,12,15,8,0,0,DateTimeKind.Local));
         var dueSlot=morning.LocalDateTime;
         Check(!Listings.ImportDue(dueSlot.AddMinutes(-1),dueSlot,default,default),"no early EPG");
@@ -840,5 +855,39 @@ static class Tests
         finally { await producer.DisposeAsync(); }
         if(!producer.Clean) throw new Exception("Native producer shutdown failed");
         Console.WriteLine("Native helper protocol passed");
+    }
+}
+
+partial class Recorder
+{
+    internal static async Task VerifyReservations(Job sample)
+    {
+        var root=Directory.CreateTempSubdirectory();
+        try
+        {
+            using var recorder=new Recorder(new Store(root.FullName),Microsoft.Extensions.Logging.Abstractions.NullLogger<Recorder>.Instance);
+            var hold=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                recorder.BeginOpening(sample,(1,7),"slow",async ()=>{ await hold.Task; return null; });
+                recorder.BeginOpening(sample with {Id=Guid.NewGuid()},(2,7),"failed",()=>throw new IOException("simulated tuner failure"));
+                recorder.BeginOpening(sample with {Id=Guid.NewGuid()},(3,7),"fast",()=>Task.FromResult<Session?>(null));
+                if(recorder.Available("SLOW")||recorder.Available("fast"))throw new Exception("Opening tuner offered twice");
+                var timeout=TimeSpan.FromSeconds(10);
+                try { await recorder.opening[(2,7)].Work.WaitAsync(timeout); }
+                catch(IOException) {}
+                await recorder.opening[(3,7)].Work.WaitAsync(timeout);
+                await recorder.CollectStarts(false);
+                if(recorder.opening.Count!=1||recorder.Available("slow")||!recorder.Available("failed")||!recorder.Available("fast"))
+                    throw new Exception("Slow or failed startup blocked an unrelated tuner");
+            }
+            finally
+            {
+                hold.TrySetResult(true);
+                await recorder.CollectStarts(true);
+            }
+            if(recorder.opening.Count!=0)throw new Exception("Shutdown leaked a reservation");
+        }
+        finally { root.Delete(true); }
     }
 }

@@ -2,13 +2,16 @@
   <!-- Imported after the configuration defaults. Shared sources can depend
        on a project's own log.h, CStreamInfo.h or resource.h. -->
   <PropertyGroup>
+    <TVSPBuild Condition="'$(TVSPBuild)' == ''">0</TVSPBuild>
     <NativeSourceDirectories>$(ProjectDir)src;$(ProjectDir).;$(ProjectDir)..\common</NativeSourceDirectories>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
+      <PreprocessorDefinitions>VERSION_BUILD=$(TVSPBuild);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(NativeSourceDirectories);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ResourceCompile>
+      <PreprocessorDefinitions>TVSP_TOOL_$(MSBuildProjectName);VERSION_BUILD=$(TVSPBuild);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>$(NativeSourceDirectories);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>

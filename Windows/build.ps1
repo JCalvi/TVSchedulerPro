@@ -7,11 +7,11 @@ if (!$vs) { throw 'Visual Studio 2026 with the x64 C++ build tools (v145) is req
 $msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
 $vcVersion = (Get-Content -Raw (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt')).Trim()
 Write-Host "Visual Studio 2026 at $vs (MSVC $vcVersion, v145)"
+$buildNumber = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
+if ($buildNumber -notmatch '^[0-9]+$' -or [int]$buildNumber -gt 65535) { throw 'Invalid build number' }
+$version = "1.0.$buildNumber"
 if (!$HelpersOnly) {
     & "$PSScriptRoot/checks/firewall.ps1"
-    $buildNumber = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
-    if ($buildNumber -notmatch '^[0-9]+$') { throw 'Invalid build number' }
-    $version = "1.0.$buildNumber"
     Write-Host "Building TV Scheduler Pro $version"
     dotnet run --project TVSchedulerPro.csproj -c Release -p:Version=$version -- --self-test
     Check-Build
@@ -47,7 +47,7 @@ Check-Build
 $previousCL = $env:CL
 try {
     $env:CL = "$previousCL /DTVSP_WINDOWS_HOST"
-    & $msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
+    & $msbuild ../tools/_buildall/Tools.sln "/p:TVSPBuild=$buildNumber" '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
     Check-Build
 } finally {
     $env:CL = $previousCL
@@ -57,9 +57,14 @@ Copy-Item "Artwork/tray/*.ico" dist/win/
 foreach ($file in 'device.exe','scan.exe','StreamProducer.exe','StreamConsumer.exe','FileWriter.ax','TSMemoryShare.ax') {
     Copy-Item "../tools/_buildall/Release/x64/$file" dist/win/
     $metadata = (Get-Item -LiteralPath "dist/win/$file").VersionInfo
-    if ($metadata.ProductName -ne 'TV Scheduler Pro Windows' -or !$metadata.FileVersion) {
-        throw "Missing native version resource in $file"
+    if ($metadata.ProductName -ne 'TV Scheduler Pro Windows' -or $metadata.CompanyName -ne 'John Calvi' -or
+        !$metadata.FileDescription -or !$metadata.LegalCopyright -or $metadata.OriginalFilename -cne $file -or
+        $metadata.InternalName -cne $file -or $metadata.FileVersion -ne "${version}.0" -or
+        $metadata.ProductVersion -ne "${version}.0" -or "$($metadata.FileMajorPart).$($metadata.FileMinorPart).$($metadata.FileBuildPart).$($metadata.FilePrivatePart)" -ne "${version}.0" -or
+        "$($metadata.ProductMajorPart).$($metadata.ProductMinorPart).$($metadata.ProductBuildPart).$($metadata.ProductPrivatePart)" -ne "${version}.0") {
+        throw "Incorrect native version resource in $file (expected $version.0)"
     }
+    Write-Host "$file $($metadata.FileVersion) - $($metadata.FileDescription)"
     $bytes = [IO.File]::ReadAllBytes((Resolve-Path "dist/win/$file").Path)
     $strings = [Text.Encoding]::ASCII.GetString($bytes).Replace([string][char]0, '')
     if ($strings.Contains('\TV Scheduler Pro\') -or $strings.Contains('\TVSchPro\SBETemp')) {

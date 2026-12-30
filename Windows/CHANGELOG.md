@@ -1,6 +1,12 @@
 # TV Scheduler Pro for Windows
 
-## 1.0.273 · Visual Studio 2026
+## 1.0.274 · Stage 3 · Scheduling and power management
+
+- Start recordings on independent tuners concurrently, reserve shared frequencies and isolate recording failures.
+- Include scheduled recording retries in wake timers. Defer power tasks during remote playback and recordings.
+- Stamp all six Windows helpers and filters with the release version and individual file descriptions. Verify Windows file properties during the build.
+
+## [1.0.273](https://github.com/JCalvi/TVSchedulerPro/actions/runs/52675217502) · Visual Studio 2026
 
 - Build the recorder, native helpers and DirectShow filters with Visual Studio 2026 and MSVC v145. Check the toolset across all seven native projects.
 - Compare the shared buffer offset and capacity using a common integer type. The shared memory layout is unchanged.

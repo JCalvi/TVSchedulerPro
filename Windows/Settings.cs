@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
-record WorkItem(string Command="",bool Enabled=false,int Delay=0,bool Idle=false,int Concurrent=1,int Gap=0,bool Remove=false);
+record WorkItem(string Command="",bool Enabled=false,int Delay=0,bool Idle=false,int Concurrent=1,int Gap=0,bool Remove=false,bool? Power=null);
 record Criterion(string Kind,string Text,Dictionary<string,string> Attributes)
 {
     static readonly string[] Days=["sun","mon","tue","wed","thur","fri","sat"];

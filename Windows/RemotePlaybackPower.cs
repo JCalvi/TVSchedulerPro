@@ -13,6 +13,11 @@ static class RemotePlaybackPower
     [DllImport("kernel32.dll")]
     static extern uint SetThreadExecutionState(uint flags);
 
+    internal static bool Active
+    {
+        get { lock(gate)return marker!=null && Environment.TickCount64<until; }
+    }
+
     public static void Playing()
     {
         if(!OperatingSystem.IsWindows())return;

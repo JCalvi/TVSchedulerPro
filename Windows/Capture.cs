@@ -186,6 +186,11 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     }
     readonly Dictionary<(int,int),Feed> feeds=new();
     readonly Dictionary<Guid,Session> active=new();
+    // Only the scheduler touches these reservations, under access. Graph construction
+    // runs independently and returns ownership of both handles to the scheduler.
+    record Opening(Job Job,string Tuner,Task<Session?> Work);
+    readonly Dictionary<(int,int),Opening> opening=new();
+    bool Reserved(string tuner)=>opening.Values.Any(o=>StringComparer.OrdinalIgnoreCase.Equals(o.Tuner,tuner));
     readonly SemaphoreSlim access=new(1);
     internal record ProducerInfo(int Id,string Device,int Frequency,int Bandwidth,string Status,string[] Recordings);
     internal async Task<ProducerInfo[]> Producers()
@@ -218,12 +223,12 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         }
         finally { access.Release(); }
     }
-    bool Available(string t)=>!guideTuners.ContainsKey(t) && !feeds.Values.Any(f=>string.Equals(f.Tuner,t,StringComparison.OrdinalIgnoreCase));
+    bool Available(string t)=>!Reserved(t) && !guideTuners.ContainsKey(t) && !feeds.Values.Any(f=>string.Equals(f.Tuner,t,StringComparison.OrdinalIgnoreCase));
     string? Free() => store.Current.Tuners.FirstOrDefault(Available);
     async Task ReleaseUnused()
     {
         foreach(var pair in feeds.ToArray())
-            if(!active.Values.Any(s=>s.Feed==pair.Value)&&live?.Feed!=pair.Value&&warmFeed!=pair.Value)
+            if(!opening.ContainsKey(pair.Key)&&!active.Values.Any(s=>s.Feed==pair.Value)&&live?.Feed!=pair.Value&&warmFeed!=pair.Value)
             {
                 feeds.Remove(pair.Key);
                 await pair.Value.Producer.DisposeAsync();
@@ -259,6 +264,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     {
         var config=store.Current;
         var c=config.Channels[j.Show.Channel];
+        if(opening.ContainsKey(c.Mux))return;
+        string? tuner=null;
         // Never use a previous frequency's GRAPH_RUNNING for a recording.
         if(feeds.TryGetValue(c.Mux,out var previous)&&previous.Producer.Retuned)
         {
@@ -268,7 +275,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(!feeds.TryGetValue(c.Mux,out var feed))
         {
             if(Free()==null)await DropWarmLocked();
-            var tuner=Free();
+            tuner=Free();
             if(tuner==null && guideTuners.Count>0)
             {
                 var victim=guideTuners.Last();
@@ -278,7 +285,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 guideTuners.Remove(victim.Key);
                 tuner=Free();
             }
-            if(tuner==null && live!=null && !active.Values.Any(s=>s.Feed==live.Feed))
+            if(tuner==null && live!=null && !Reserved(live.Feed.Tuner) && !active.Values.Any(s=>s.Feed==live.Feed))
             {
                 await StopLiveLocked();
                 tuner=Free();
@@ -288,17 +295,41 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 store.Set(j.Id,x=>x.Pending ? x with {Status="Conflict"} : x);
                 return;
             }
-            var producer=await Graph.Producer(config,ct,false,c.Frequency,c.Bandwidth,tuner);
-            feeds[c.Mux]=feed=new(tuner,producer);
         }
+        var assigned=feed?.Tuner??tuner!;
+        BeginOpening(j,c.Mux,assigned,()=>OpenRecording(config,j,c,assigned,feed,ct));
+    }
+    void BeginOpening(Job job,(int,int) mux,string tuner,Func<Task<Session?>> launch)
+    {
+        opening.Add(mux,new(job,tuner,Task.Run(launch)));
+    }
+    async Task<Session?> OpenRecording(State config,Job j,Channel channel,string tuner,Feed? shared,CancellationToken ct)
+    {
+        using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(70));
+        var feed=shared??new Feed(tuner,await Graph.Producer(config,limit.Token,false,channel.Frequency,channel.Bandwidth,tuner));
+        Session? result=null;
+        try
+        {
+            result=await Connect(config,j,channel,feed,limit.Token);
+            return result;
+        }
+        finally
+        {
+            if(result==null&&shared==null)await feed.Producer.DisposeAsync();
+        }
+    }
+    async Task<Session?> Connect(State config,Job j,Channel c,Feed feed,CancellationToken ct)
+    {
         await feed.Producer.WaitReady(ct);
-        if(!store.Current.Jobs.Any(x=>x.Id==j.Id && x.Pending)) return;
+        if(!store.Current.Jobs.Contains(j))return null;
+        var savedChannel=c;
         if(j.Mode is >=0 and <=3) c=c with {Mode=j.Mode};
         else if(c.Mode<0) c=c with {Mode=Math.Clamp(config.Int("capture.deftype",2),0,3)};
         var saved=c;
         var selection=await RecordingChannel(feed.Producer,saved,ct);
         c=selection.Channel;
-        if(!store.Current.Jobs.Any(x=>x.Id==j.Id&&x.Pending&&x.End>DateTimeOffset.UtcNow))return;
+        if(!store.Current.Jobs.Contains(j)||j.End<=DateTimeOffset.UtcNow)return null;
         if(c!=saved)
             CaptureHistory.Write(j.Id,$"PMT override {saved.Name}: service {saved.ProgramId} -> {c.ProgramId}, video {saved.Video} -> {c.Video}, audio {saved.Audio}/{saved.AudioType} -> {c.Audio}/{c.AudioType}");
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
@@ -309,10 +340,10 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             if(path.Length>=260) throw new IOException("Recording path exceeds DirectShow limit");
             bool claimed=false;
             store.Set(j.Id,x=>{
-                if(!x.Pending||x.End<=DateTimeOffset.UtcNow)return x;
+                if(x!=j||!x.Pending||x.End<=DateTimeOffset.UtcNow||store.Current.Channels.GetValueOrDefault(j.Show.Channel)!=savedChannel)return x;
                 claimed=true;return x with {Status="Starting",File=path,RetryAt=null,CaptureStarted=DateTimeOffset.Now};
             });
-            if(!claimed){File.Delete(path);return;}
+            if(!claimed){File.Delete(path);return null;}
             _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
             CaptureHistory.Write(j.Id,$"Starting {c.Name} {c.Frequency} kHz service {c.ProgramId} video {c.Video} audio {c.Audio}/{c.AudioType} mode {c.Mode} buffer {feed.Producer.BufferMiB} MiB {selection.Map} signal {feed.Producer.Signal}");
             object[] args=[feed.Producer.Share,c.ProgramId,c.Video,c.Audio,c.AudioType,c.Mode,path];
@@ -331,10 +362,51 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             { log.LogWarning(e,"Could not release empty capture file"); }
             throw;
         }
-        active.Add(j.Id,new(feed,consumer,c.Mode));
-        CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
-        _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"),path,feed.Tuner,c.Mode);
-        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording",Error="",CaptureStarted=DateTimeOffset.Now} : x);
+        try
+        {
+            store.Set(j.Id,x=>x.Status=="Starting"&&x.File==path ? x with {Status="Recording",Error="",CaptureStarted=DateTimeOffset.Now} : x);
+            return new(feed,consumer,c.Mode);
+        }
+        catch { await consumer.DisposeAsync(); throw; }
+    }
+    void FailedStart(Job j,Exception error)
+    {
+        if(!store.Current.Jobs.Any(x=>x.Id==j.Id&&x.Pending&&(x==j||x.Status=="Starting")))return;
+        CaptureHistory.Write(j.Id,"Start failed "+error.Message);
+        log.LogError(error,"Cannot record {Title}",j.Show.Title);
+        var retry=DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(store.Current.Int("capture.capturefailedtimeout",60),60,240));
+        store.Set(j.Id,x=>x.Pending&&(x==j||x.Status=="Starting") ? CaptureHistory.Retry(x,retry,error.Message) : x);
+        if(store.Current.Jobs.FirstOrDefault(x=>x.Id==j.Id) is {Status:"Partial"} partialJob)ReportPartial(partialJob);
+        else Mail.Notify(store.Current,"onwarning",error.Message);
+        _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
+    }
+    async Task CollectStarts(bool shutdown)
+    {
+        foreach(var (mux,pending) in opening.ToArray())
+        {
+            if(!shutdown&&!pending.Work.IsCompleted)continue;
+            opening.Remove(mux);
+            var j=pending.Job;
+            try
+            {
+                Session? session;
+                try { session=await pending.Work; }
+                catch(Exception e)
+                {
+                    if(!shutdown)FailedStart(j,e);
+                    continue;
+                }
+                if(session==null)continue;
+                feeds[mux]=session.Feed;
+                active.Add(j.Id,session);
+                if(shutdown)continue;
+                var current=store.Current;
+                if(current.Jobs.FirstOrDefault(x=>x.Id==j.Id) is not {Status:"Recording"} started)continue;
+                CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} on {pending.Tuner} → {started.File}");
+                _=TaskQueue.Start(store,current.Get("tasks.capturedetailstask"),started.File,pending.Tuner,session.Mode);
+            }
+            catch(Exception e) { log.LogError(e,"Could not process capture startup for {Id}",j.Id); }
+        }
     }
     DateTimeOffset nextCleanup;
     void ReportPartial(Job job)
@@ -346,9 +418,18 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
     }
     async Task Tick(CancellationToken ct)
     {
+        await CollectStarts(false);
         foreach(var (id,s) in active.ToArray())
+        try
         {
-            var j=store.Current.Jobs.First(x=>x.Id==id);
+            var j=store.Current.Jobs.FirstOrDefault(x=>x.Id==id);
+            if(j==null)
+            {
+                active.Remove(id);
+                await s.Consumer.DisposeAsync();
+                log.LogWarning("Released orphaned capture {Id}",id);
+                continue;
+            }
             var stalled=j.Pending && j.End>DateTimeOffset.Now && s.Stalled(j.File);
             var consumerExited=s.Consumer.Exited;
             var failed=stalled || consumerExited || s.Consumer.Failure!="" ||
@@ -406,18 +487,15 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             else Mail.Notify(state,"onwarning",j.Show.Title+" "+j.File);
             _=TaskQueue.Start(store,ok?(j.TaskName==""&&j.Repeat==5?state.Get("tasks.deftask"):j.TaskName):state.Get("tasks.nodataerrortask"),j.File,s.Feed.Tuner,s.Mode);
         }
-        await ReapLiveLocked();
-        await ReleaseUnused();
-        store.Update(s=>s.Advance(DateTimeOffset.Now));
-        if(DateTimeOffset.UtcNow>=nextCleanup)
-        {
-            store.Update(s=>s.Purge(warning:RetentionUnavailable));
-            store.Update(s=>s.HistoryHours>0?s.Cleanup(s.HistoryHours*60,s.DeleteHistory,-1):s);
-            nextCleanup=DateTimeOffset.UtcNow.AddMinutes(1);
-        }
+        catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Capture processing failed for {Id}",id); }
+        try { await ReapLiveLocked(); await ReleaseUnused(); }
+        catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Tuner cleanup failed"); }
+        try { store.Update(s=>s.Advance(DateTimeOffset.Now)); }
+        catch(Exception e) { log.LogError(e,"Could not advance recurring recordings"); }
         foreach(var j in store.Current.Jobs.Where(j=>j.Pending && j.Start<=DateTimeOffset.UtcNow).OrderBy(j=>j.Start))
+        try
         {
-            if(active.ContainsKey(j.Id)) continue;
+            if(active.ContainsKey(j.Id)||opening.Values.Any(o=>o.Job.Id==j.Id))continue;
             if(j.End<=DateTimeOffset.UtcNow)
             {
                 store.Set(j.Id,x=>x.Pending ? CaptureHistory.Terminal(x,"Missed",x.Error) : x);
@@ -426,17 +504,16 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             }
             if(j.RetryAt>DateTimeOffset.UtcNow) continue;
             try { await Start(j,ct); }
-            catch(Exception e) when (!ct.IsCancellationRequested)
-            {
-                CaptureHistory.Write(j.Id,"Start failed "+e.Message);
-                Mail.Notify(store.Current,"onwarning",e.Message);
-                _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
-                log.LogError(e,"Cannot record {Title}",j.Show.Title);
-                var retry=DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(store.Current.Int("capture.capturefailedtimeout",60),60,240));
-                store.Set(j.Id,x=>x.Pending ? CaptureHistory.Retry(x,retry,e.Message) : x);
-                if(store.Current.Jobs.FirstOrDefault(x=>x.Id==j.Id) is {Status:"Partial"} partialJob)ReportPartial(partialJob);
-            }
-            finally { await ReleaseUnused(); }
+            catch(Exception e) when(!ct.IsCancellationRequested) { FailedStart(j,e); }
+        }
+        catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Schedule processing failed for {Id}",j.Id); }
+        if(DateTimeOffset.UtcNow>=nextCleanup)
+        {
+            nextCleanup=DateTimeOffset.UtcNow.AddMinutes(1);
+            try { store.Update(s=>s.Purge(warning:RetentionUnavailable)); }
+            catch(Exception e) { log.LogError(e,"Recording expiry failed"); }
+            try { store.Update(s=>s.HistoryHours>0?s.Cleanup(s.HistoryHours*60,s.DeleteHistory,-1):s); }
+            catch(Exception e) { log.LogError(e,"Schedule history cleanup failed"); }
         }
     }
     internal volatile string WakeStatus="Checking";
@@ -450,7 +527,13 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             do
             {
                 await access.WaitAsync(ct);
-                try { wake.Refresh(store.Current); WakeStatus=wake.Status; await Tick(ct); indicators.Update(store.Current.On("server.kbled"),active.Count); }
+                try
+                {
+                    await Tick(ct);
+                    wake.Refresh(store.Current);
+                    WakeStatus=wake.Status;
+                    indicators.Update(store.Current.On("server.kbled"),active.Count);
+                }
                 catch(Exception e) when(!ct.IsCancellationRequested) { log.LogError(e,"Scheduler tick failed"); }
                 finally { access.Release(); }
             } while(await timer.WaitForNextTickAsync(ct));
@@ -461,6 +544,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             try
             {
                 shuttingDown=true;
+                await CollectStarts(true);
                 await StopLiveLocked();
                 await DropWarmLocked();
                 await Task.WhenAll(active.Values.Select(s=>s.Consumer.DisposeAsync().AsTask()));

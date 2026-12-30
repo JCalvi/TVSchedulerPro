@@ -126,7 +126,7 @@ partial class Recorder
             var config=store.Current;
             var c=PvrApi.ChannelFor(config,id);
             var now=DateTimeOffset.UtcNow;
-            if(config.Jobs.Any(j=>j.Pending&&!active.ContainsKey(j.Id)&&j.Start<=now.AddSeconds(90)&&j.End>now))
+            if(opening.ContainsKey(c.Mux)||config.Jobs.Any(j=>j.Pending&&!active.ContainsKey(j.Id)&&j.Start<=now.AddSeconds(90)&&j.End>now))
                 throw new InvalidDataException("Scheduled recording has priority");
             bool reused=feeds.TryGetValue(c.Mux,out var feed);
             Primed? startup=null;
@@ -143,7 +143,7 @@ partial class Recorder
                 else
                 {
                     if(!reused&&warmTransport>=0&&Environment.TickCount64<warmUntil&&
-                        warm.Producer.CanRetune&&!active.Values.Any(x=>x.Feed==warm)&&
+                        warm.Producer.CanRetune&&!Reserved(warm.Tuner)&&!active.Values.Any(x=>x.Feed==warm)&&
                         config.Tuners.Contains(warm.Tuner))
                     {
                         try
