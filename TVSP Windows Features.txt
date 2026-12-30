@@ -1,25 +1,27 @@
 TV Scheduler Pro Windows – what's changed since JC.299?
 
-Hi all,
+Hi All,
 
 If you've been using TV Scheduler Pro for years, the first thing you'll probably want to know is whether you'll have to set up all those Auto-Add rules again. I've kept the familiar match lists, priorities and recording options, and you can import your existing settings. There are a few things to check before switching over, which I've listed below.
 
 The biggest change is under the bonnet. I've rewritten the Java application as TV Scheduler Pro Windows (TVSPW), a native 64-bit Windows service. It records even when nobody is logged in. There's no Java to install or keep up to date, and you don't need to install a separate .NET runtime.
 
-I'm aiming for version 1.0.300 for the first Windows release here on SourceForge, following a month of testing. You'll see earlier Windows builds on GitHub in the meantime. The Windows and Java editions have separate build numbers.
+Version 1.0.300 will be the first announced Windows release in the spirit of being the successor to v299.
+You'll see earlier Windows builds on GitHub in the meantime (near enough to 299 of them in all to get it just right).
+The Windows and Java editions have separate build numbers.
 
 THE GUIDE AND THE LOUNGE ROOM
 
 The Calvi guide, Now & Next, search, Watch List, manual schedules and Auto-Add are still there. If you like the original look you can keep it. If you're using TVSP on a large monitor, a laptop or the lounge room TV, there are a few more choices.
 
 - Classic and Modern desktop themes each come in Light, Blue and Dark. Compact mode fits more on screen.
-- The keyboard interface has a choice of the original Classic layout or a new Estuary layout with a sidebar and a Now on TV view.
+- The keyboard interface has a choice of the original Classic layout or a new Estuary layout with a sidebar and a Now on TV view. I use Estuary in Kodi so it blends in better with my themes.
 - You can use the same channel logo folder as Kodi and show or hide logos on the guide, schedules and other pages.
 - Schedule and recording lists update as things change, so you can leave a page open and see a new timer or completed recording appear.
 
 GUIDE DATA AND AUTO-ADD
 
-If you've been running SafeXMLTV separately to combine guides, have a look at Settings > EPG Sources. Much of that work can now be done inside TVSPW.
+If you've been running SafeXMLTV separately to combine guides, have a look at Settings > EPG Sources. All of SafeXMLTV has been ported into TVSPW.
 
 - Combine local XMLTV files, folders, web feeds and guide data received through your tuners. Put sources in priority order and map their channels.
 - Preview a merged guide or download it as XMLTV without changing the live guide. You can also preview an import of a SafeXMLTV 11.5 configuration.
