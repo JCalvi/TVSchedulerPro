@@ -1,7 +1,5 @@
 name: Stage 4 reliability audit
 on:
-  push:
-    branches: [stage4-validation-274]
   workflow_dispatch:
     inputs:
       minutes:
@@ -20,7 +18,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 145
     env:
-      SOAK_MINUTES: ${{ inputs.minutes || '5' }}
+      SOAK_MINUTES: ${{ inputs.minutes }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
