@@ -33,5 +33,7 @@ if ($RecordingFolder) {
     @{ Folder = (Get-Item -LiteralPath $RecordingFolder).FullName } | ConvertTo-Json | ForEach-Object { [IO.File]::WriteAllText("$root\schedule.json", $_) }
 }
 New-Service -Name TVSPWindows -BinaryPathName ('"'+$exe+'"') -DisplayName 'TV Scheduler Pro Windows' -Description 'Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi.' -StartupType Automatic
+sc.exe failure TVSPWindows reset= 86400 actions= restart/10000/restart/30000/restart/300000
+if ($LASTEXITCODE) { throw 'Cannot configure TVSPWindows service recovery.' }
 Start-Service TVSPWindows
 Write-Host "Open http://localhost:8420 and use the key saved to $root\access.txt"

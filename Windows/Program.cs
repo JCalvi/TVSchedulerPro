@@ -4,6 +4,11 @@ using System.Xml.Linq;
 using System.Xml;
 
 #if NATIVE_PREVIEW
+if(args is ["--check-upgrade"])
+{
+    Environment.ExitCode=(await TrayUpdate.CheckRecorder(CancellationToken.None))==null ? 0 : 1;
+    return;
+}
 if(args is ["--test-update-window"]) { TrayUpdate.TestWindow(); return; }
 if(args is ["--check-updates"]) { TrayUpdate.Run(); return; }
 if(args is ["--remove-firewall"]) { Environment.ExitCode=RecorderFirewall.Apply(null)?0:1; return; }
@@ -34,11 +39,11 @@ builder.WebHost.ConfigureKestrel(o=>{
 });
 Directory.CreateDirectory(Store.Root);
 using var instance=File.Open(Path.Combine(Store.Root,"service.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+var store=new Store(Store.Root);
 var tokenFile=Path.Combine(Store.Root,"access.txt");
 if(!File.Exists(tokenFile)) File.WriteAllText(tokenFile,Convert.ToHexString(RandomNumberGenerator.GetBytes(24)));
 var token=File.ReadAllText(tokenFile).Trim();
 if(token.Length<32) throw new InvalidDataException("Invalid access key");
-var store=new Store(Store.Root);
 builder.Services.AddSingleton(store);
 builder.Services.AddSingleton(listener);
 builder.Services.AddSingleton<Recorder>();
@@ -49,6 +54,8 @@ builder.Services.AddHostedService<Recorder>(s=>s.GetRequiredService<Recorder>())
 builder.Services.AddSingleton<Listings>();
 builder.Services.AddHostedService<Listings>(s=>s.GetRequiredService<Listings>());
 var app=builder.Build();
+if(store.RecoveryWarning is string recoveryWarning)
+    app.Logger.LogWarning(new EventId(1102,"ScheduleRecovery"),"{RecoveryWarning}",recoveryWarning);
 if(listener.CertificateFailed)
     app.Logger.LogWarning("LAN access disabled because the HTTPS certificate is unavailable or invalid. Local recording remains enabled. Review Settings > Network Access and restart the service.");
 var session=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

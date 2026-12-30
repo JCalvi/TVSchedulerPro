@@ -253,6 +253,24 @@ begin
   Log(Result);
 end;
 
+// Use the candidate's status reader even when upgrading an older recorder.
+function CheckUpgrade: String;
+var Locator, Services, Service: Variant; Code: Integer;
+begin
+  Result := '';
+  Locator := CreateOleObject('WbemScripting.SWbemLocator');
+  Services := Locator.ConnectServer('.', 'root\CIMV2');
+  Service := Services.Get('Win32_Service.Name="TVSPWindows"');
+  if Service.State = 'Stopped' then Exit;
+  if Service.State = 'Running' then begin
+    ExtractTemporaryFile('{#Exe}');
+    if Exec(ExpandConstant('{tmp}\{#Exe}'), '--check-upgrade', ExpandConstant('{tmp}'),
+        SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then Exit;
+  end;
+  Result := 'Setup cannot confirm a safe recording window. Check recorder status and retry when no recording is active or due within ten minutes.';
+  Log(Result);
+end;
+
 function StopRecorder: String;
 begin
   if HasService and not IsOurs then begin
@@ -260,6 +278,10 @@ begin
     Exit;
   end;
   if HasService then begin
+    if not IsUninstaller then begin
+      Result := CheckUpgrade;
+      if Result <> '' then Exit;
+    end;
     if Control('stop TVSPWindows') then Stopped := True;
     if not WaitState('Stopped') then begin
       Result := 'The TVSPWindows recorder service did not stop. Check Windows Services and retry setup.';
@@ -335,6 +357,11 @@ begin
     Created := Control('create TVSPWindows binPath= "\"' + ExpandConstant('{app}\{#Exe}') +
       '\"" start= auto DisplayName= "{#Name}"');
     if not Created then RaiseException('Cannot install the Windows recorder service.');
+  end;
+  // Preserve administrator-defined actions on upgrade.
+  if Created or not RegValueExists(HKLM64, ServiceKey, 'FailureActions') then begin
+    if not Control('failure TVSPWindows reset= 86400 actions= restart/10000/restart/30000/restart/300000') then
+      RaiseException('Cannot configure TVSPWindows service recovery.');
   end;
   if not Control('description TVSPWindows "Manages digital TV tuners, programme guides and scheduled recordings, and streams live TV to Kodi."') then
     RaiseException('Cannot update the TVSPWindows service description.');

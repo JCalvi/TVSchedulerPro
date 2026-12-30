@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-// Runs only in the interactive user's --check-updates process.
+// Setup also uses the status check before stopping an installed recorder.
 static class TrayUpdate
 {
     const string Repo="https://github.com/JCalvi/TVSchedulerPro";
@@ -152,7 +152,7 @@ static class TrayUpdate
         return task.GetAwaiter().GetResult();
     }
 
-    static async Task<string?> CheckRecorder(CancellationToken stop)
+    internal static async Task<string?> CheckRecorder(CancellationToken stop)
     {
         try
         {

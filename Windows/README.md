@@ -22,6 +22,12 @@ Right-click the Windows tray icon, choose **Open Main Page** and use **Copy Acce
 
 **Firefox sign-in.** After you select **Connect**, TVSP opens the requested page again and keeps its query parameters. This fixes a login loop where Firefox could omit the session cookie on a reload. On older builds, if the access key form reappears after a successful sign-in, press **Ctrl+L** then **Enter** to open the address again.
 
+### Recording protection and service recovery
+
+Immediately before stopping a running recorder, Setup checks its live status, including for manual and silent upgrades. Setup stops the upgrade if a recording is starting, active or due within ten minutes, or if it cannot confirm recorder activity. Wait for a safe window and retry. A service already stopped can still be repaired. Manual ZIP replacement requires you to check the schedule yourself.
+
+New installations configure Windows to restart TVSPWindows after an unexpected termination with delays of 10 seconds, 30 seconds and then five minutes. The failure count resets after 24 hours without failures. Setup adds the policy on upgrade only where no failure actions are configured. Check **Services → TV Scheduler Pro Windows → Recovery**. Normal service stops do not trigger recovery. Windows cannot restart a removed service or a quarantined executable.
+
 ## Tray menu and updates
 
 Right-click the Windows tray icon and choose **Check for Updates…**. The tray checks the latest stable GitHub release only on request. It shows the installed and available versions, release notes and, when available, the changes since the previous release. There is no background polling. Close the window to leave the installation unchanged.
@@ -69,7 +75,7 @@ Home shows active captures, the next schedules and free space. **Schedules → A
 
 Choose **Classic Light**, **Classic Blue**, **Classic Dark**, **Modern Light**, **Modern Blue** or **Modern Dark** in the top bar. **Modern Light** is the default in a fresh browser. The original Daylight, Blue, Midnight and Modern preferences map to Classic Light, Classic Blue, Classic Dark and Modern Light respectively. All three Modern themes share outline icons. **Compact** controls density independently. Each storage bar shows the proportion of space available. Hover over the free-space figure for the exact MB count. Existing theme selections are retained. The browser remembers these choices separately for each recorder address. The keyboard interface keeps its own themes.
 
- Use **Schedules → Add New** to schedule a recording or choose **Record now** in the manual timer form. To create a fixed number of daily or weekly recordings, enter Occurrences; leave it blank for unlimited repeats. Classic pages use a session cookie that expires when the service restarts.
+ Use **Schedules → Add New** to schedule a recording or choose **Record now** in the manual timer form. To create a fixed number of daily or weekly recordings, enter Occurrences; leave it blank for unlimited repeats. When another pending recording occupies the same channel and programme start, the recurring timer skips that slot and continues at the next available occurrence with both recording buffers retained. Classic pages use a session cookie that expires when the service restarts.
 
 ## Windows Firewall
 
@@ -153,6 +159,14 @@ The script registers the bundled x64 filters under the Windows edition's class I
 5. Record a short test on one channel. Check playback and duration in %ProgramData%\TV Scheduler Pro Windows\Recordings. Test concurrent channels on one frequency, then different frequencies. Check stop, disk space, restart, conflicts and wake from sleep. Enable wake timers in Windows power settings if supported.
 6. Import uncompressed XMLTV and map differing IDs. The service checks the new guide.xml every minute for replacements. Use atomic file replacement when updating externally. Auto-Add uses prioritised match lists. A scan with usable listings reconciles future waiting Auto-Add timers. Cancelling a timer prevents that occurrence being added again automatically. Existing schedule files without a cancellation history (or with a null history) are upgraded to an empty history automatically; channels, timers and Auto-Add rules are preserved.
 7. Import a copy of sof\Times.sof only once ready to record. Pending, running and restart entries with time remaining become individual timers. Missing channels are reported. Check dates and durations before relying on them. The bounded reader handles a subset of the legacy serialization format and has only a synthetic fixture. It never executes serialized classes. Review repeat patterns and restore Match Lists and Auto-Add together.
+
+## Schedule recovery
+
+The service keeps its profile in `%ProgramData%\TV Scheduler Pro Windows`. Each saved change rotates the previous profile into `schedule.json.bak` and the older copy into `schedule.json.bak2`. A healthy startup leaves the profile untouched unless interrupted jobs need resetting or other changes are saved. The separate `schedule.json.before-restore` copy remains available after a manual settings restore.
+
+If the main file is missing or fails the startup structure checks, TVSP tries the backups in order. It retains damaged files with a unique `.corrupt-` suffix when recovering. Check **Settings → System & Preferences → System Info** during that service session or Windows Application log event **1102**. Verify recent schedules, channels and settings because a backup can predate your last edits.
+
+If no usable copy remains in an existing profile, startup fails without resetting the profile. Stop the service, preserve the entire data directory and restore a known good `schedule.json` from your independent backup before restarting. For access or disk errors, correct the underlying issue first. Keep the backup files protected like the original profile.
 
 ## Settings and upgrades
 

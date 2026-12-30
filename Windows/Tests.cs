@@ -190,6 +190,53 @@ static class Tests
             TrayUpdate.BlockReason(0,11)==null,"tray upgrade recording guard");
     }
 
+    static void CheckRecovery(State sample)
+    {
+        var root=Directory.CreateTempSubdirectory("tvsp-recovery-");
+        try
+        {
+            string file=Path.Combine(root.FullName,"schedule.json");
+            void Require(bool ok) { if(!ok)throw new Exception("Schedule recovery regression"); }
+            void Refuse()
+            {
+                try { _=new Store(root.FullName); }
+                catch(InvalidDataException) { return; }
+                throw new Exception("Replaced damaged or missing profile");
+            }
+            File.WriteAllText(file,"{\"Folder\":\"C:\\\\Recordings\"}");
+            var db=new Store(root.FullName);
+            Require(db.Current.Folder==@"C:\Recordings");
+            db.Update(_=>sample with {HistoryHours=1});
+            db.Update(s=>s with {HistoryHours=2});
+            db.Update(s=>s with {HistoryHours=3},true);
+            Require(File.ReadAllText(file+".before-restore")==File.ReadAllText(file+".bak"));
+            var stamp=DateTime.UtcNow.AddDays(-1);
+            File.SetLastWriteTimeUtc(file,stamp);
+            var written=File.GetLastWriteTimeUtc(file);
+            db=new Store(root.FullName);
+            Require(db.Current.HistoryHours==3&&db.RecoveryWarning==null&&File.GetLastWriteTimeUtc(file)==written);
+            File.WriteAllText(file,"{broken");
+            db=new Store(root.FullName);
+            Require(db.Current.HistoryHours==2&&db.RecoveryWarning!=null&&new Store(root.FullName).Current.HistoryHours==2);
+            Require(File.ReadAllText(Directory.GetFiles(root.FullName,"schedule.json.corrupt-*").Single())=="{broken");
+            File.Delete(file);
+            File.WriteAllText(file+".bak","{\"Jobs\":null,\"Channels\":{}}");
+            db=new Store(root.FullName);
+            Require(db.Current.HistoryHours==1&&db.RecoveryWarning!.Contains(".bak2")&&File.Exists(file));
+            db.Update(s=>s with {HistoryHours=4});
+            File.Delete(file);
+            Require(new Store(root.FullName).Current.HistoryHours==1);
+            foreach(var name in new[]{file,file+".bak",file+".bak2"})File.WriteAllText(name,"null");
+            Refuse();
+            Require(new[]{file,file+".bak",file+".bak2"}.All(f=>File.ReadAllText(f)=="null"));
+            foreach(var name in Directory.GetFiles(root.FullName))File.Delete(name);
+            File.WriteAllText(Path.Combine(root.FullName,"access.txt"),"existing profile");
+            Refuse();
+            Require(!File.Exists(file));
+        }
+        finally { root.Delete(true); }
+    }
+
     public static void Run()
     {
         TestTrayUpdate(Check);
@@ -368,6 +415,7 @@ static class Tests
         Check(guide.Single().Start==now.AddHours(1),"Melbourne daylight saving XMLTV offset");
         // Exercise the same source-generated contract and disk-loading path as
         // an installed recorder upgrading from before occurrence suppression.
+        CheckRecovery(state);
         var stateJson=Contracts.Text(state);
         Check(stateJson.Contains("\"Suppressed\":[]"),"suppression list is serialized");
         var legacyStateJson=stateJson.Replace("\"Suppressed\":[],","").Replace(",\"Suppressed\":[]","");
@@ -425,6 +473,20 @@ static class Tests
         var pvrRecurring=pvrTimer with {Repeat=1};
         var pvrSkipped=PvrApi.Cancel(state with {Jobs=[pvrRecurring]},PvrApi.TimerId(pvrRecurring),now);
         Check(pvrSkipped.Jobs.Single().Status=="Skipped"&&pvrSkipped.Advance(now).Jobs.Any(x=>x.Pending&&x.Repeat==1),"PVR skip preserves recurring schedule");
+        var series=pvrRecurring with {Status="Finished",Before=2,After=7};
+        Job Collision(int days)
+        {
+            var at=new DateTimeOffset(series.Show.Start.LocalDateTime.AddDays(days));
+            return new Job(Guid.NewGuid(),series.Show with {Start=at,End=at+(series.Show.End-series.Show.Start)},0,0);
+        }
+        var booked=Collision(1);
+        var advanced=(state with {Jobs=[series,booked,Collision(2)]}).Advance(now);
+        var continued=advanced.Jobs.Single(j=>j.Repeat==1);
+        Check(advanced.Jobs.Count==4&&advanced.Jobs.Contains(booked)&&continued.Show.Start==Collision(3).Show.Start&&
+            continued.Before==2&&continued.After==7&&ReferenceEquals(advanced,advanced.Advance(now)),
+            "recurrence survives consecutive one-off collisions and retains both buffers");
+        Check((state with {Jobs=[series with {Status="Cancelled"}]}).Advance(now).Jobs.Count==1,
+            "cancelled series stays cancelled");
         var pvrAuto=pvrTimer with {Repeat=5,Show=detailed};
         var pvrRemoved=(state with {Jobs=[pvrAuto]}).DeleteSchedule(pvrAuto.Id,now);
         Check(pvrRemoved.Jobs.Count==0&&pvrRemoved.Suppressed.Any(x=>x.Channel==detailed.Channel&&x.Start==detailed.Start),

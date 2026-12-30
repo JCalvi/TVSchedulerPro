@@ -52,6 +52,42 @@ if (!(Select-String -LiteralPath "$env:RUNNER_TEMP\install.log" -SimpleMatch $we
     throw "Installer welcome text does not show the expected version"
 }
 Confirm-Recorder
+$policy = 'HKLM:\SYSTEM\CurrentControlSet\Services\TVSPWindows'
+$defaults = (sc.exe qfailure TVSPWindows) -join ' '
+if ($LASTEXITCODE -or $defaults -notmatch '86400.*10000.*30000.*300000') { throw "Unexpected recovery settings $defaults" }
+sc.exe failure TVSPWindows reset= 43200 actions= restart/45000
+if ($LASTEXITCODE) { throw 'Could not stage custom service recovery' }
+$custom = [Convert]::ToBase64String((Get-ItemPropertyValue $policy FailureActions))
+# Exercise the actual silent installer with a recording due while Setup is open.
+function Stop-TestRecorder {
+    $hostProcess = Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'").ProcessId
+    Stop-Service TVSPWindows
+    if (!$hostProcess.WaitForExit(15000)) { throw 'Recorder did not exit' }
+    $hostProcess.Dispose()
+}
+Stop-TestRecorder
+$schedule = "$root\schedule.json"
+$clean = [IO.File]::ReadAllBytes($schedule)
+$start = [DateTimeOffset]::UtcNow.AddMinutes(5)
+$fixtureProfile=Get-Content $schedule -Raw | ConvertFrom-Json
+$fixtureProfile.Channels=@{Test=@{Name='Test'; Frequency=226500; Bandwidth=7; ProgramId=1}}
+$fixtureProfile.Jobs=@(@{Id=[guid]::NewGuid().ToString(); Status='Waiting'; File=''; Show=@{
+        Channel='Test'; Title='Setup guard'; Start=$start.ToString('o'); End=$start.AddHours(1).ToString('o'); Description=''
+    }})
+$fixtureProfile | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $schedule -Encoding utf8NoBOM
+Start-Service TVSPWindows
+Confirm-Recorder
+$beforeGuard=(Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'").ProcessId
+$guardLog="$env:RUNNER_TEMP\guard.log"
+$blocked=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$guardLog`"" -Wait -PassThru
+if (!$blocked.ExitCode -or !(Select-String -Path $guardLog -SimpleMatch 'Setup cannot confirm a safe recording window' -Quiet) -or
+    (Get-CimInstance Win32_Service -Filter "Name='TVSPWindows'").ProcessId -ne $beforeGuard) {
+    throw 'Setup failed to protect an imminent recording'
+}
+Stop-TestRecorder
+[IO.File]::WriteAllBytes($schedule,$clean)
+Start-Service TVSPWindows
+Confirm-Recorder
 $key=(Get-FileHash "$root\access.txt").Hash
 Set-Content "$root\keep.txt" 'fixture'
 sc.exe description TVSPWindows "Old description"
@@ -91,6 +127,9 @@ try {
     if ($updater.HasExited -or $updater.MainWindowTitle -ne 'TV Scheduler Pro - Check for Updates' -or
         ![TVSPTest.Window]::ShowWindow($updater.MainWindowHandle, 0)) { throw 'Cannot hide installed update window' }
     Invoke-SetupTest $setup 'upgrade'
+if ([Convert]::ToBase64String((Get-ItemPropertyValue $policy FailureActions)) -ne $custom) {
+    throw 'Upgrade changed custom service recovery'
+}
     if (!$updater.WaitForExit(5000) -or $updater.ExitCode -ne 0 -or
         !(Select-String -LiteralPath "$env:RUNNER_TEMP\upgrade.log" -SimpleMatch "Requested TVSP updater shutdown for PID $($updater.Id)." -Quiet)) {
         throw 'Setup did not close the hidden updater gracefully'

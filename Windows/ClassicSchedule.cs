@@ -226,14 +226,15 @@ partial record State
             jobs[jobs.IndexOf(j)]=j with {Repeat=0};
             if(j.Status=="Cancelled" || !Channels.ContainsKey(j.Show.Channel)) continue;
             var date=j.Show.Start.LocalDateTime;
+            DateTimeOffset start;
             do
             {
                 date=j.Repeat switch {2=>date.AddDays(7),3=>date.AddMonths(1),_=>date.AddDays(1)};
+                start=new DateTimeOffset(date);
             } while((j.Repeat==4 && date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) ||
-                    new DateTimeOffset(date)+(j.Show.End-j.Show.Start)<=now);
-            var start=new DateTimeOffset(date);
-            if(!jobs.Any(x=>x.Pending && x.Show.Channel==j.Show.Channel && x.Show.Start==start))
-                jobs.Add(new Job(Guid.NewGuid(),j.Show with {Start=start,End=start+(j.Show.End-j.Show.Start)},j.Before,0,Repeat:j.Repeat,Mode:j.Mode,Pattern:j.Pattern,PathIndex:j.PathIndex,TaskName:j.TaskName,KeepDays:j.KeepDays));
+                    start+(j.Show.End-j.Show.Start)<=now ||
+                    jobs.Any(x=>x.Pending && x.Show.Channel==j.Show.Channel && x.Show.Start==start));
+            jobs.Add(new Job(Guid.NewGuid(),j.Show with {Start=start,End=start+(j.Show.End-j.Show.Start)},j.Before,j.After,Repeat:j.Repeat,Mode:j.Mode,Pattern:j.Pattern,PathIndex:j.PathIndex,TaskName:j.TaskName,KeepDays:j.KeepDays));
         }
         return jobs==Jobs?this:this with {Jobs=jobs};
     }

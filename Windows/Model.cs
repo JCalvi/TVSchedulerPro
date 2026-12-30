@@ -146,13 +146,67 @@ class Store
     internal event Action? RecordingFilesChanged;
     internal void SignalRecordingFilesChanged()=>RecordingFilesChanged?.Invoke();
     public string DataDirectory=>Path.GetDirectoryName(path)!;
+    public string? RecoveryWarning {get;}
+    static State ReadProfile(string file)
+    {
+        using var data=JsonDocument.Parse(File.ReadAllBytes(file));
+        var root=data.RootElement;
+        // The ZIP installer can seed a profile containing only Folder.
+        if(root.ValueKind==JsonValueKind.Object && root.TryGetProperty("Folder",out var seed) &&
+           root.EnumerateObject().Count()==1 && seed.ValueKind==JsonValueKind.String &&
+           !string.IsNullOrWhiteSpace(seed.GetString())) return new State {Folder=seed.GetString()!};
+        if(root.ValueKind!=JsonValueKind.Object || !root.TryGetProperty("Jobs",out _) ||
+           !root.TryGetProperty("Channels",out _))
+            throw new InvalidDataException("Unrecognised schedule profile.");
+        var value=root.Deserialize(Contracts.Default.State) ?? throw new InvalidDataException("Empty schedule.");
+        if(string.IsNullOrWhiteSpace(value.Folder)||value.Channels==null||value.Channels.Values.Any(c=>c==null)||
+           value.Jobs==null||value.Jobs.Any(j=>j?.Show?.Channel==null||j.Status==null||j.File==null)||
+           value.Jobs.DistinctBy(j=>j.Id).Count()!=value.Jobs.Count||
+           value.Archive==null||value.Archive.Any(j=>j?.Show==null)||value.Rules==null||
+           value.Rules.Any(r=>r?.Channel==null||r.Title==null)||value.Options==null||value.Tuners==null||
+           value.Tasks==null||value.Managed==null||value.Mapping==null||value.Suppressed.Any(x=>x==null))
+            throw new InvalidDataException("Incomplete schedule profile.");
+        return value;
+    }
     public Store(string directory)
     {
         Directory.CreateDirectory(directory);
-        path = Path.Combine(directory,"schedule.json");
-        state = File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllBytes(path),Contracts.For<State>())! : new();
-        Update(s => s with { Jobs = s.Jobs.Select(j => j.Status is "Recording" or "Starting"
-            ? j with {Status="Waiting", Error="Interrupted during previous run"} : j).ToList() });
+        path=Path.Combine(directory,"schedule.json");
+        var damaged=new List<string>();
+        foreach(var file in new[]{path,path+".bak",path+".bak2"})
+        {
+            try { state=ReadProfile(file); }
+            catch(FileNotFoundException) { continue; }
+            catch(Exception e) when(e is JsonException or InvalidDataException)
+            { damaged.Add(file); continue; }
+            if(file!=path)
+            {
+                string suffix=".corrupt-"+Guid.NewGuid().ToString("N");
+                // Keep the validated fallback intact until the primary is durable.
+                foreach(var bad in damaged.Where(f=>f!=path)) File.Move(bad,bad+suffix);
+                WriteTemporary(state);
+                if(damaged.Contains(path)) File.Replace(path+".tmp",path,path+suffix);
+                else File.Move(path+".tmp",path);
+                RecoveryWarning="Recovered schedule.json from "+Path.GetFileName(file)+
+                    ". Check settings and upcoming recordings. Damaged copies retained: "+damaged.Count+".";
+            }
+            if(state.Jobs.Any(j=>j.Status is "Recording" or "Starting"))
+                Update(s=>s with {Jobs=s.Jobs.Select(j=>j.Status is "Recording" or "Starting"
+                    ? j with {Status="Waiting",Error="Interrupted during previous run"} : j).ToList()});
+            return;
+        }
+        if(damaged.Count>0 || File.Exists(Path.Combine(directory,"access.txt")) ||
+           Directory.EnumerateFiles(directory,"schedule.json.*").Any())
+            throw new InvalidDataException("No valid schedule.json or recovery copy. Restore a trusted profile before starting TVSPWindows.");
+        state=new();
+        WriteTemporary(state);
+        File.Move(path+".tmp",path);
+    }
+    void WriteTemporary(State value)
+    {
+        using var f=File.Create(path+".tmp");
+        JsonSerializer.Serialize(f,value,Contracts.Default.State);
+        f.Flush(true);
     }
     public void Update(Func<State,State> change,bool backup=false)
     {
@@ -162,13 +216,10 @@ class Store
             before=state;
             next = change(state);
             if (ReferenceEquals(next,state)) return;
-            using (var f = File.Create(path+".tmp"))
-            {
-                JsonSerializer.Serialize(f,next,Contracts.Default.State);
-                f.Flush(true);
-            }
-            if(backup) File.Replace(path+".tmp",path,path+".before-restore");
-            else File.Move(path+".tmp",path,true);
+            WriteTemporary(next);
+            if(backup) File.Copy(path,path+".before-restore",true);
+            if(File.Exists(path+".bak")) File.Move(path+".bak",path+".bak2",true);
+            File.Replace(path+".tmp",path,path+".bak");
             state = next;
         }
         Changed?.Invoke(before,next);
