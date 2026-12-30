@@ -30,6 +30,9 @@ jobs:
           dotnet-version: 10.0.x
       - name: Compile isolated audit and recorder
         run: dotnet build reliability/Stage4.csproj -c Release
+      - name: Run existing recorder regression tests
+        working-directory: Windows
+        run: dotnet bin/Release/net10.0-windows/TVSchedulerPro.dll --self-test
       - name: Exercise recovery, helper faults, storage and scheduling
         run: |
           & ./reliability/bin/Release/net10.0-windows/Stage4.exe $env:SOAK_MINUTES

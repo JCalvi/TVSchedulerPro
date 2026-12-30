@@ -48,6 +48,8 @@ internal static class Audit
         await Run("Interrupted writer and recording restart",Crash);
         await Run("Damaged profiles and blocked saves",Profiles);
         await Run("Low space and disconnected storage",Storage);
+        await Run("Daylight saving boundaries",Daylight);
+        await Run("Large catalogue cold and cached scans",Catalogue);
         await Run("Helper failure, stall and cancellation",Helpers);
         await Run($"Scheduling and resource soak ({args[0]} minutes)",dir=>Soak(dir,duration));
         Report("Stage 4",failures==0?"pass":"fail",new {failures});
@@ -152,6 +154,53 @@ internal static class Audit
         File.WriteAllText(path,"old");
         File.SetLastWriteTimeUtc(path,entry.Modified);
         Require(pending.Purge().Managed.Count==0&&!File.Exists(path),"Expiry did not recover");
+        return Task.CompletedTask;
+    }
+
+    static Task Daylight(string dir)
+    {
+        // Melbourne's repeated and skipped hours. Use explicit XMLTV offsets
+        // so the test never changes the Windows runner's local time zone.
+        var first=Import.Time("20260405023000 +1100");
+        var second=Import.Time("20260405023000 +1000");
+        Require(second-first==TimeSpan.FromHours(1),"Autumn broadcasts collapsed");
+        var before=Import.Time("20261004015900 +1000");
+        var after=Import.Time("20261004030000 +1100");
+        Require(after-before==TimeSpan.FromMinutes(1),"Spring gap added an hour");
+        var db=new Store(dir);
+        Job At(DateTimeOffset start)=>new(Guid.NewGuid(),new Show("Audit","DST",start,start.AddMinutes(10),""),0,0);
+        db.Update(s=>s with {Jobs=[At(first),At(second),At(after)]});
+        var state=new Store(dir).Current;
+        Require(WakeTimer.NextWake(state,first.AddMinutes(15))==second.AddSeconds(-45) &&
+            WakeTimer.NextWake(state,before)==after.AddSeconds(-45),"Wake selected the wrong broadcast");
+        return Task.CompletedTask;
+    }
+
+    static Task Catalogue(string dir)
+    {
+        const int size=2000;
+        var folder=Directory.CreateDirectory(Path.Combine(dir,"captures")).FullName;
+        var state=(new State {Folder=folder}).SetOptions(("capture.path",folder),
+            ("capture_epnfo.path.details","same"),("capture.path.details","same"),("capture_art.path.details","none"));
+        var old=DateTime.UtcNow.AddMinutes(-10);
+        for(int i=0;i<size;i++)
+        {
+            var media=Path.Combine(folder,$"Example{i}.ts");
+            File.WriteAllBytes(media,[1,2,3]);
+            File.SetLastWriteTimeUtc(media,old);
+            File.WriteAllText(Path.ChangeExtension(media,".nfo"),"<episodedetails><title>Example</title></episodedetails>");
+        }
+        var clock=Stopwatch.StartNew();
+        var index=new PvrCatalogue.WebIndex(dir);
+        var cold=index.Refresh(state,[],false);
+        long coldMs=clock.ElapsedMilliseconds;
+        Require(cold.OpenChecks==0&&cold.Parsed==size&&index.Read(state)?.Length==size,"Incomplete cold index or opened media");
+        clock.Restart();
+        var restarted=new PvrCatalogue.WebIndex(dir);
+        var warm=restarted.Refresh(state,[],false);
+        Report("Catalogue","sample",new {size,coldMs,warmMs=clock.ElapsedMilliseconds,warm.Reused,warm.Parsed,warm.OpenChecks});
+        Require(warm.OpenChecks==0&&warm.Parsed==0&&warm.Reused==size&&restarted.Read(state)?.Length==size,
+            "Persistent catalogue lost entries or repeated media checks");
         return Task.CompletedTask;
     }
 
