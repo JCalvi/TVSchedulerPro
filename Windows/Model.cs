@@ -20,8 +20,13 @@ record Rule(string Channel, string Title, int Before, int After, bool Enabled=tr
         (Channel=="*"||Channel==p.Channel) && Names().Any(n=>s.MatchesShow(n,p));
 }
 record SuppressedOccurrence(string Channel,DateTimeOffset Start,DateTimeOffset End,string Title);
+record CapturePart(string File,DateTimeOffset Started,DateTimeOffset Stopped,string Reason);
 record Job(Guid Id, Show Show, int Before, int After, string Status = "Waiting", string File = "", string Error = "", int Repeat = 0, int Mode = -1, string Pattern="default", int PathIndex=-1, string TaskName="", int KeepDays=0,bool FromGuide=false,DateTimeOffset? RetryAt=null,DateTimeOffset? StopAt=null,DateTimeOffset? PlannedEnd=null)
 {
+    public CapturePart[]? Parts {get;init;}
+    public DateTimeOffset? CaptureStarted {get;init;}
+    internal bool HasData=>Parts?.Any(p=>p.File!="")==true;
+    internal bool Interrupted=>Parts is {Length:>0};
     public DateTimeOffset Start => Show.Start.AddMinutes(-Before);
     public DateTimeOffset End => StopAt??PlannedEnd??Show.End.AddMinutes(After);
     internal Job Extend(int minutes)=>Pending&&!StopAt.HasValue?this with {After=Math.Clamp(After+minutes,0,720),PlannedEnd=PlannedEnd?.AddMinutes(Math.Clamp(After+minutes,0,720)-After)}:this;
@@ -81,12 +86,25 @@ partial record State
         return next with {Jobs=next.Jobs.Where(x=>x.Id!=id).ToList()};
     }
     public List<Show> ScanConflicts {get;init;}=[];
-    public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now, ScanReport? report=null)
+    public State ApplyRules(IEnumerable<Show> shows, DateTimeOffset now, ScanReport? report=null,bool rulesChanged=false)
     {
         var candidates=shows.Where(p=>p.End>now && Channels.ContainsKey(p.Channel)).OrderBy(p=>p.Start).ToArray();
-        // Never discard timers on an empty, expired or unmapped feed.
-        if(candidates.Length==0) return this;
-        var previous=Jobs.Where(j=>j.Status=="Waiting"&&j.Repeat==5&&j.FromGuide&&j.Start>now&&j.File==""&&j.RetryAt==null).ToList();
+        // A channel's last listing says nothing about later slots or internal gaps.
+        var byChannel=candidates.ToLookup(p=>p.Channel);
+        var previous=new List<Job>();
+        foreach(var j in Jobs.Where(j=>j.Status=="Waiting"&&j.Repeat==5&&j.FromGuide&&j.Start>now&&j.File==""&&j.RetryAt==null))
+        {
+            bool covered=byChannel[j.Show.Channel].Any(p=>p.Start<=j.Show.Start&&j.Show.Start<p.End);
+            if(covered || (rulesChanged &&
+                (!Rules.Any(r=>r.Enabled&&r.Accept(this,j.Show))||IsIgnored(j.Show))))
+                previous.Add(j);
+            else if(report!=null)
+            {
+                report.Protected++;
+                report.Incomplete.Add(j.Show.Channel);
+            }
+        }
+        if(candidates.Length==0 && previous.Count==0)return this;
         var state=this with {Jobs=Jobs.Except(previous).ToList(),ScanConflicts=[]};
         var handled=new HashSet<(string,DateTimeOffset)>();
         foreach(var rule in Rules.Where(r=>r.Enabled))
@@ -130,8 +148,10 @@ sealed class ScanReport
     public string Id {get;}=Guid.NewGuid().ToString("N");
     public List<Show> Added {get;}=[];
     public List<Show> Conflicts {get;}=[];
-    public int Removed, Existing, Ignored, Cancelled;
-    public string Summary(int count)=>$"EPG Reload/Rescan Results\n{count} programmes available\n{Added.Count} added, {Existing} existing, {Removed} removed, {Conflicts.Count} conflicts";
+    public int Removed, Existing, Ignored, Cancelled, Protected;
+    public HashSet<string> Incomplete {get;}=[];
+    public string Coverage=>Incomplete.Count==0?"":$"Incomplete guide for {string.Join(", ",Incomplete.Order())}. Preserved {Protected} Auto-Add timer(s) outside confirmed coverage.";
+    public string Summary(int count)=>$"EPG Reload/Rescan Results\n{count} programmes available\n{Added.Count} added, {Existing} existing, {Removed} removed, {Conflicts.Count} conflicts"+(Coverage==""?"":"\n"+Coverage);
     public int Matched=>Added.Count+Conflicts.Count+Existing+Ignored+Cancelled;
 }
 
@@ -160,7 +180,7 @@ class Store
             throw new InvalidDataException("Unrecognised schedule profile.");
         var value=root.Deserialize(Contracts.Default.State) ?? throw new InvalidDataException("Empty schedule.");
         if(string.IsNullOrWhiteSpace(value.Folder)||value.Channels==null||value.Channels.Values.Any(c=>c==null)||
-           value.Jobs==null||value.Jobs.Any(j=>j?.Show?.Channel==null||j.Status==null||j.File==null)||
+           value.Jobs==null||value.Jobs.Any(j=>j?.Show?.Channel==null||j.Status==null||j.File==null||j.Parts?.Any(p=>p?.File==null||p.Reason==null)==true)||
            value.Jobs.DistinctBy(j=>j.Id).Count()!=value.Jobs.Count||
            value.Archive==null||value.Archive.Any(j=>j?.Show==null)||value.Rules==null||
            value.Rules.Any(r=>r?.Channel==null||r.Title==null)||value.Options==null||value.Tuners==null||
@@ -192,7 +212,7 @@ class Store
             }
             if(state.Jobs.Any(j=>j.Status is "Recording" or "Starting"))
                 Update(s=>s with {Jobs=s.Jobs.Select(j=>j.Status is "Recording" or "Starting"
-                    ? j with {Status="Waiting",Error="Interrupted during previous run"} : j).ToList()});
+                    ? CaptureHistory.Restart(j,DateTimeOffset.Now) : j).ToList()});
             return;
         }
         if(damaged.Count>0 || File.Exists(Path.Combine(directory,"access.txt")) ||

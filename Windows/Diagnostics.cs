@@ -22,12 +22,67 @@ static class CaptureHistory
     {
         lock(Gate) return File.Exists(PathFor(id))?File.ReadAllLines(PathFor(id)):[];
     }
+    // Persist closed attempts before another reservation can replace Job.File.
+    static Job ClosePart(Job job,DateTimeOffset now,string reason)
+    {
+        var start=job.CaptureStarted??job.Start;
+        var end=now<job.End?now:job.End;
+        string path="";
+        if(job.File!="")
+        {
+            try
+            {
+                var f=new FileInfo(job.File);
+                if(f.Length>0)
+                {
+                    path=job.File;
+                    var modified=new DateTimeOffset(f.LastWriteTimeUtc);
+                    if(reason!=""&&modified>=start&&modified<end)end=modified;
+                }
+            }
+            catch(FileNotFoundException) { }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            {
+                // The volume may have disappeared. Keep the path for diagnosis.
+                path=job.File;
+                reason=(reason+" Output could not be verified.").Trim();
+                end=start;
+            }
+        }
+        if(end<start)end=start;
+        return job with {Parts=[..(job.Parts??[]),new CapturePart(path,start,end,reason)],CaptureStarted=null};
+    }
+    public static Job Restart(Job job,DateTimeOffset now)=>
+        ClosePart(job,now,"Interrupted during previous run") with {Status="Waiting",Error="Interrupted during previous run",RetryAt=null};
     public static Job Interrupted(Job job,DateTimeOffset now,string reason)
     {
-        if(!job.Pending) return job;
-        var retry=now.AddSeconds(5);
-        return job with {Status=retry<job.End?"Waiting":"Failed",RetryAt=retry,Error=reason};
+        if(!job.Pending)return job;
+        return Retry(ClosePart(job,now,reason) with {Status="Waiting"},now.AddSeconds(5),reason);
     }
+    public static Job Retry(Job job,DateTimeOffset retry,string reason)
+    {
+        if(job.Status=="Starting")job=ClosePart(job,DateTimeOffset.Now,reason);
+        else if(!job.Interrupted && job.File=="")
+            job=ClosePart(job,DateTimeOffset.Now,reason);
+        return retry<job.End ? job with {Status="Waiting",RetryAt=retry,Error=reason}
+            : Terminal(job,"Failed",reason);
+    }
+    public static Job Terminal(Job job,string fallback,string reason)=>
+        job.HasData ? job with {Status="Partial",Error=Describe(job),RetryAt=null}
+            : job with {Status=fallback,Error=reason,RetryAt=null};
+    public static Job Completed(Job job,DateTimeOffset now)=>
+        job.Interrupted ? Terminal(ClosePart(job,now,""),"Failed","No usable output")
+            : job with {Status="Finished",Error="",RetryAt=null,CaptureStarted=null};
+    public static string Describe(Job job)
+    {
+        var parts=job.Parts??[];
+        var seconds=parts.Where(p=>p.File!="").Sum(p=>Math.Max(0,(p.Stopped-p.Started).TotalSeconds));
+        var missing=Math.Max(0,(job.End-job.Start).TotalSeconds-seconds);
+        return $"{parts.Count(p=>p.Reason!="")} interruption(s), approximately {missing:F0} seconds missing. "+
+            string.Join(" / ",parts.Where(p=>p.Reason!="").Select(p=>p.Reason).Distinct());
+    }
+    public static string[] Timeline(Job job)=>(job.Parts??[]).Select(p=>
+        $"{p.Started:O} to {p.Stopped:O}  {(p.File==""?"No data":p.File)}  {p.Reason}").ToArray();
     public static byte[] Zip(Job j)
     {
         using var stream=new MemoryStream();
@@ -39,6 +94,7 @@ static class CaptureHistory
                 writer.Write(body);
             }
             Add("schedule.json",JsonSerializer.Serialize(j,new Contracts(new JsonSerializerOptions{WriteIndented=true}).Job));
+            if(j.Interrupted)Add("segments.txt",string.Join("\n",Timeline(j)));
             Add("recording.log",string.Join(Environment.NewLine,Lines(j.Id)));
             Add("signal.csv","Time,Locked,Strength,Quality\n"+string.Join("\n",Lines(j.Id).Where(l=>l.Contains(" SIGNAL_DATA:")).Select(l=>l.Replace(" SIGNAL_DATA:",","))));
         }

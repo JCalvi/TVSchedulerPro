@@ -28,6 +28,7 @@ sealed partial class Classic
         }
         var unmatched=guide.Ids.Where(id=>!state.Mapping.ContainsKey(id)&&!state.Channels.ContainsKey(id));
         return Screen("EPG Data Report","<div class='bar pageHeading'><h1>EPG Data Report</h1></div>"+
+            (guide.CoverageWarning==""?"":"<section class='pad'>"+H(guide.CoverageWarning)+"</section>")+
             (string.IsNullOrWhiteSpace(guide.Error+" "+guide.WatchError)?"":"<section class='pad'>"+H(guide.Error)+" "+H(guide.WatchError)+"</section>")+
             "<section class='dataList'><div class='scroll'><table class='standardTable reportTable'><thead><tr><th>Channel</th><th>Programmes</th><th>First</th><th>Last</th><th>Gaps</th><th>Overlaps</th></tr></thead><tbody>"+rows+"</tbody></table></div></section>"+
             "<section>"+Band("epg","Continuity Report")+"<div class='pad'>Yellow indicates gaps, red indicates overlaps, white marks the limits."+charts+"</div></section>"+

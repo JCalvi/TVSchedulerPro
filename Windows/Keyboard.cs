@@ -195,7 +195,7 @@ sealed partial class Classic
             }
             var list=new List<(string,string)>{("Back",KSchedule)};
             string Url(string action)=>KSchedule+"?action="+action+"&id="+job.Id;
-            if(Action=="log") return Buttons("Recording log",detail,CaptureHistory.Lines(job.Id).TakeLast(12).Reverse().Select(l=>(l,detail)).Prepend(("Back",detail)).ToArray());
+            if(Action=="log") return Buttons("Recording log",detail,CaptureHistory.Lines(job.Id).Concat(CaptureHistory.Timeline(job)).TakeLast(12).Reverse().Select(l=>(l,detail)).Prepend(("Back",detail)).ToArray());
             list.Add(("Recording log",Url("log")));
             if(job.Pending&&!Running(job)){ list.Add(("Edit",Url("01"))); list.Add(("Skip",Url("skip"))); }
             if(job.Pending) list.Add(("Extend",Url("extend")));
@@ -213,7 +213,7 @@ sealed partial class Classic
             new XElement("schType",Kinds.ElementAtOrDefault(j.Repeat)),new XElement("schStatus",j.Status),new XElement("itemState",KeyState(j)),
             new XElement("action",KSchedule+"?action=04&id="+j.Id))))));
     }
-    static int KeyState(Job j)=>j.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed"=>5,_=>0};
+    static int KeyState(Job j)=>j.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed" or "Partial"=>5,_=>0};
     IResult KeyCalendar(Job? job)
     {
         var date=job?.Start.LocalDateTime??DateTime.Today;
@@ -292,7 +292,7 @@ sealed partial class Classic
                     else if(Action=="toggle") copy[index]=rule with {Enabled=!rule.Enabled};
                     else copy[index]=rule with {Before=Number("startbuffer",0,720),After=Number("endbuffer",0,720),Mode=Number("captype",-1,3),
                         TaskName=Q("task"),Pattern=Q("filenamePatterns"),PathIndex=N("capPath",-1),KeepDays=Q("autoDel")=="True"?Number("keepFor",1,999):0};
-                    return (s with {Rules=copy}).ApplyRules(guide.Shows,DateTimeOffset.Now);
+                    return (s with {Rules=copy}).ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true);
                 });
                 return Go(KAuto);
             }
@@ -338,7 +338,7 @@ sealed partial class Classic
                     int before=s.Int("schedule.buffer.start",5);
                     if(Action=="add") return s.AddGuide(p);
                     var rule=new Rule(s.Get("schedule.aachan","1")=="1"?p.Channel:"*",p.Title,before,s.Int("schedule.buffer.end",10),ExcludeRepeats:s.On("schedule.aarpt"));
-                    return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now);
+                    return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true);
                 });
                 return Go(Action=="add"?KSchedule:KAuto);
             }

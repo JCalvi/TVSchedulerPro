@@ -239,10 +239,10 @@ app.MapPost("/record",(Request r)=>store.Update(s=>{
 app.MapPost("/rules",(Rule rule,Listings guide)=>store.Update(s=>{
     if(!s.Channels.ContainsKey(rule.Channel) || string.IsNullOrWhiteSpace(rule.Title) ||
         rule.Before is <0 or >720 || rule.After is <0 or >720) throw new InvalidDataException("Invalid rule");
-    return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.UtcNow);
+    return (s with {Rules=s.Rules.Append(rule).Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.UtcNow,rulesChanged:true);
 }));
 static string RuleJson(Rule r)=>Contracts.Text(r);
-app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now)));
+app.MapPost("/remove-rule",(Rule rule,Listings guide)=>store.Update(s=>(s with {Rules=s.Rules.Where(r=>RuleJson(r)!=RuleJson(rule)).ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true)));
 app.MapPost("/cancel/{id:guid}",(Guid id)=>store.Update(s=>s.CancelOccurrence(id,DateTimeOffset.UtcNow)));
 PvrApi.Map(app);
 Console.WriteLine($"Open http://localhost:{listener.LocalPort} using the key in {tokenFile}");
@@ -298,9 +298,25 @@ partial class Listings(Store store,ILogger<Listings> logger,Recorder? broadcastR
         if(tv.Name!="tv") throw new InvalidDataException("Expected XMLTV file");
         return ProcessShows(Import.Guide(tv,store.Current));
     }
+    public string CoverageWarning {get;private set;}="";
     void Publish(XElement tv,List<Show> shows,DateTime stamp,bool apply=true,ScanReport? report=null)
     {
-        if(apply) store.Update(s=>s.ApplyRules(shows,DateTimeOffset.UtcNow,report));
+        if(apply)
+        {
+            var scan=report??new ScanReport();
+            var now=DateTimeOffset.UtcNow;
+            var ends=shows.Where(p=>p.End>now).GroupBy(p=>p.Channel).ToDictionary(g=>g.Key,g=>g.Max(p=>p.End));
+            foreach(var old in Shows.Where(p=>p.End>now).GroupBy(p=>p.Channel))
+                if(store.Current.Channels.ContainsKey(old.Key)&&(!ends.TryGetValue(old.Key,out var end)||end<old.Max(p=>p.End)))
+                    scan.Incomplete.Add(old.Key);
+            store.Update(s=>s.ApplyRules(shows,now,scan));
+            CoverageWarning=scan.Coverage;
+            if(CoverageWarning!="")
+            {
+                logger.LogWarning(new EventId(1103,"GuideCoverage"),"{Coverage}",CoverageWarning);
+                ScheduleLog(CoverageWarning);
+            }
+        }
         Shows=shows;
         Ids=tv.Elements("channel").Select(c=>(string)c.Attribute("id")!).ToArray();
         Error="";

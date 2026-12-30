@@ -248,6 +248,13 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         throw new IOException($"No verified PMT for {saved.Name} (service {saved.ProgramId}). Check signal and channel settings.");
     }
 
+    readonly RetentionWarnings retentionWarnings=new();
+    void RetentionUnavailable(string drive,Exception error)
+    {
+        if(retentionWarnings.Due(drive,Environment.TickCount64))
+            log.LogWarning(new EventId(1105,"RetentionDeferred"),error,
+                "Could not clean up recordings on {Drive}. Retaining entries for retry.",drive);
+    }
     async Task Start(Job j,CancellationToken ct)
     {
         var config=store.Current;
@@ -295,7 +302,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         if(c!=saved)
             CaptureHistory.Write(j.Id,$"PMT override {saved.Name}: service {saved.ProgramId} -> {c.ProgramId}, video {saved.Video} -> {c.Video}, audio {saved.Audio}/{saved.AudioType} -> {c.Audio}/{c.AudioType}");
         var ext=c.Mode switch {1=>"dvr-ms",3=>"mpg",_=>"ts"};
-        var path=config.RecordingPath(store,j,ext);
+        var path=config.RecordingPath(store,j,ext,RetentionUnavailable);
         Graph consumer;
         try
         {
@@ -303,7 +310,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             bool claimed=false;
             store.Set(j.Id,x=>{
                 if(!x.Pending||x.End<=DateTimeOffset.UtcNow)return x;
-                claimed=true;return x with {Status="Starting",File=path,RetryAt=null};
+                claimed=true;return x with {Status="Starting",File=path,RetryAt=null,CaptureStarted=DateTimeOffset.Now};
             });
             if(!claimed){File.Delete(path);return;}
             _=TaskQueue.Start(store,config.Get("tasks.pretask"),path,feed.Tuner,c.Mode);
@@ -327,9 +334,16 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         active.Add(j.Id,new(feed,consumer,c.Mode));
         CaptureHistory.Write(j.Id,$"Started {j.Show.Channel} {c.Frequency} kHz on {feed.Tuner} → {path}");
         _=TaskQueue.Start(store,config.Get("tasks.capturedetailstask"),path,feed.Tuner,c.Mode);
-        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording",Error=""} : x);
+        store.Set(j.Id,x=>x.Pending ? x with {Status="Recording",Error="",CaptureStarted=DateTimeOffset.Now} : x);
     }
     DateTimeOffset nextCleanup;
+    void ReportPartial(Job job)
+    {
+        string warning=$"Partial recording: {job.Show.Title} — {job.Error}";
+        CaptureHistory.Write(job.Id,warning);
+        log.LogWarning(new EventId(1104,"PartialRecording"),"{Warning}",warning);
+        Mail.Notify(store.Current,"onwarning",warning+"\n"+string.Join("\n",CaptureHistory.Timeline(job)));
+    }
     async Task Tick(CancellationToken ct)
     {
         foreach(var (id,s) in active.ToArray())
@@ -350,8 +364,14 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 consumerExited?"Recording consumer exited unexpectedly":
                 !s.Consumer.Clean?"Recording consumer failed to close cleanly":"No usable output";
             var stoppedEmpty=j.StopAt.HasValue&&!failed&&s.Consumer.Clean&&!ok;
-            store.Set(id,x=>!x.Pending?x:ok?x with {Status="Finished",Error="",RetryAt=null}:
-                stoppedEmpty?x with {Status=x.Repeat is >=1 and <=4?"Skipped":"Cancelled",Error="",RetryAt=null}:CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+            store.Set(id,x=>!x.Pending?x:ok?CaptureHistory.Completed(x,DateTimeOffset.Now):
+                stoppedEmpty?CaptureHistory.Terminal(x,x.Repeat is >=1 and <=4?"Skipped":"Cancelled",""):CaptureHistory.Interrupted(x,DateTimeOffset.Now,reason));
+            var closed=store.Current.Jobs.FirstOrDefault(x=>x.Id==id);
+            if(closed?.Status=="Partial")
+            {
+                ReportPartial(closed);
+                continue;
+            }
             if(stoppedEmpty)
             {
                 CaptureHistory.Write(id,"Stopped before recording data arrived");
@@ -391,7 +411,7 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
         store.Update(s=>s.Advance(DateTimeOffset.Now));
         if(DateTimeOffset.UtcNow>=nextCleanup)
         {
-            store.Update(s=>s.Purge());
+            store.Update(s=>s.Purge(warning:RetentionUnavailable));
             store.Update(s=>s.HistoryHours>0?s.Cleanup(s.HistoryHours*60,s.DeleteHistory,-1):s);
             nextCleanup=DateTimeOffset.UtcNow.AddMinutes(1);
         }
@@ -400,7 +420,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
             if(active.ContainsKey(j.Id)) continue;
             if(j.End<=DateTimeOffset.UtcNow)
             {
-                store.Set(j.Id,x=>x.Pending ? x with {Status="Missed"} : x);
+                store.Set(j.Id,x=>x.Pending ? CaptureHistory.Terminal(x,"Missed",x.Error) : x);
+                if(store.Current.Jobs.FirstOrDefault(x=>x.Id==j.Id) is {Status:"Partial"} expired)ReportPartial(expired);
                 continue;
             }
             if(j.RetryAt>DateTimeOffset.UtcNow) continue;
@@ -412,7 +433,8 @@ partial class Recorder(Store store,ILogger<Recorder> log) : BackgroundService
                 _=TaskQueue.Start(store,store.Current.Get("tasks.starterrortask"));
                 log.LogError(e,"Cannot record {Title}",j.Show.Title);
                 var retry=DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(store.Current.Int("capture.capturefailedtimeout",60),60,240));
-                store.Set(j.Id,x=>x.Pending ? x with {Status=retry<x.End?"Waiting":"Failed",RetryAt=retry,Error=e.Message} : x);
+                store.Set(j.Id,x=>x.Pending ? CaptureHistory.Retry(x,retry,e.Message) : x);
+                if(store.Current.Jobs.FirstOrDefault(x=>x.Id==j.Id) is {Status:"Partial"} partialJob)ReportPartial(partialJob);
             }
             finally { await ReleaseUnused(); }
         }

@@ -6,6 +6,8 @@ The Windows 10/11 x64 recorder uses .NET 10 Native AOT for scheduling, storage a
 
 **Keep the working installation and a backup.** Live tuner operation still requires verification. Test on a spare machine or outside recording hours. If migrating an earlier installation, stop its recorder before using the Windows service with the same tuners. Native capture logs are stored under `%ProgramData%\TV Scheduler Pro Windows\Logs`.
 
+[Windows changelog and complete build history from Java v299](CHANGELOG.md)
+
 ## Install or upgrade
 
 [Code signing policy](../CODE_SIGNING.md) · [Privacy policy](../PRIVACY.md) · [GPL licence](../LICENSE) · [Component notices](../NOTICE.md)
@@ -283,6 +285,14 @@ The tray uses blue and orange for idle, a cross for stopped, red for capture, am
 
 Run `python Artwork/generate.py` with Inkscape 1.4 on PATH to rebuild the Windows application and tray ICO files. The application icon uses `Artwork/tvsp.svg` directly as its master. The generator only uses temporary PNG frames during ICO creation. The Classic artwork and keyboard assets remain part of the Windows project. The former Java application and standalone tray are not built or required.
 
+
+## Recording integrity
+
+**Guide coverage.** A guide refresh replaces future Auto-Add timers only where the new listings cover the original programme start on that channel. A missing channel, shortened guide or gap leaves the timer in place. If a title moves and the original slot is uncovered, both times may appear until a complete update confirms the change. Removing or disabling the matching rule explicitly still removes obsolete timers. Check **EPG Data Report**, the reload summary, `Logs\EPG-Schedule.log` or Application event **1103** for incomplete coverage.
+
+**Partial recordings.** TVSP keeps interrupted files separate. If a retry succeeds after an interruption, or a failed capture left data, look for **Partial** in Past Schedules. The schedule log and diagnostic ZIP list segment paths, estimated times and reasons. Missing time is an estimate based on recorder and file timestamps, not a media duration measurement. The error filter includes partial recordings. Event **1104** and enabled warning emails identify the affected programme. Partial recordings bypass completed episode history, completion emails, normal completion tasks and automatic expiry. Review the separate files manually. A failed capture without data remains failed or missed.
+
+**Storage availability.** Automatic expiry keeps entries when their folder cannot be checked. Cleanup retries on its normal minute cycle. If a recording is missing and its parent is readable, cleanup forgets the entry. Changed files retain the existing size and timestamp safeguards. Application event **1105** reports deferred cleanup at most once an hour per drive.
 
 ## Recording diagnostics
 

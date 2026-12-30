@@ -32,7 +32,7 @@ sealed partial class Classic
                     if(action=="17")names.Remove(name);
                     if(names.Count==0)throw new InvalidDataException("Keep at least one match list.");
                     rules[i]=r with {Title=names[0],Additional=names.Skip(1).ToArray()};
-                    return (s with {Rules=rules}).ApplyRules(guide.Shows,DateTimeOffset.Now);
+                    return (s with {Rules=rules}).ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true);
                 }));
             case "09":case "10":case "11":case "12":case "13":case "32":case "40":
                 if(!post)return Results.StatusCode(405);

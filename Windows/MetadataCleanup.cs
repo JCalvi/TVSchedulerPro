@@ -10,7 +10,7 @@ sealed class MetadataCleanup(Store store,ILogger<MetadataCleanup> log):Backgroun
     static bool Recording(string path)=>Formats.Contains(Path.GetExtension(path),Names);
     static bool Same(string path)=>Names.Equals(path,"same");
     static string Folder(State s,string key)=>s.Get(key,"none");
-    static bool Accessible(string folder)
+    internal static bool Accessible(string folder)
     {
         if(!State.Local(folder) || !Path.IsPathFullyQualified(folder))return false;
         var dir=new DirectoryInfo(folder);

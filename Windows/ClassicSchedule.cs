@@ -12,7 +12,7 @@ sealed partial class Classic
     internal static string ScheduleStatus(Job job)=>
         job.Status=="Waiting" && job.RetryAt is {} retry
         ? $"<span class='tag Failed' title='{H(job.Error)}'>Retry at {When(retry)}</span>"
-        : $"<span class='tag {H(job.Status)}'>{H(job.Status)}</span>";
+        : $"<span class='tag {(job.Status=="Partial"?"Failed":H(job.Status))}'>{H(job.Status)}</span>";
     string Rows(IEnumerable<Job> items,bool overlaps)
     {
         var result=new StringBuilder();
@@ -199,7 +199,7 @@ sealed partial class Classic
             "06"=>Change(Sch,()=>store.Update(s=>s.CancelOccurrence(job.Id,DateTimeOffset.UtcNow,true))),
             "09"=>Change(Sch,()=>store.Update(s=>s.CancelOccurrence(job.Id,DateTimeOffset.UtcNow))),
             "07"=>Html(Template("info",("schedule_id",job.Id),("info","<p style='border: solid 1px #fff; padding: 3px;'>Schedule Details:</p><table>"+
-                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",ScheduleStatus(job))+Row("File",H(job.File))+Row("Error",H(job.Error))+(summary==null?"":Row("Recording quality",H(summary.Split(" Quality: ",2)[1])))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(history)+"<pre>"+H(string.Join("\n",history.TakeLast(300)))+"</pre>"))),
+                Row("Name",H(job.Show.Title))+Row("Start",H(job.Start.LocalDateTime))+Row("Stop",H(job.End.LocalDateTime))+Row("Channel",H(job.Show.Channel))+Row("Status",ScheduleStatus(job))+Row("File",H(job.File))+Row("Error",H(job.Error))+string.Concat(CaptureHistory.Timeline(job).Select(t=>Row("Segment",H(t))))+(summary==null?"":Row("Recording quality",H(summary.Split(" Quality: ",2)[1])))+"</table>"+$"<p><a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=strength&amp;id={job.Id}'>Signal strength</a> · <a href='/servlet/SignalStatisticsImageDataRes?action=01&amp;data=quality&amp;id={job.Id}'>Signal quality</a></p>"+SignalChart(history)+"<pre>"+H(string.Join("\n",history.TakeLast(300)))+"</pre>"))),
             "15" or "16"=>Results.File(CaptureHistory.Zip(job),"application/zip","TVSP-"+job.Id+".zip"),
             _=>Html(ScheduleList())
         };
@@ -212,7 +212,7 @@ partial record State
     {
         var cutoff=DateTimeOffset.Now.AddMinutes(-Math.Max(0,minutes));
         var expired=Jobs.Where(j=>!j.Pending && (minutes<0 || j.End<cutoff) && status switch {
-            3=>j.Status=="Finished",5=>j.Status is "Failed" or "Missed",1=>j.Status=="Skipped",-1=>true,_=>false
+            3=>j.Status=="Finished",5=>j.Status is "Failed" or "Missed" or "Partial",1=>j.Status=="Skipped",-1=>true,_=>false
         }).ToList();
         if(expired.Count==0) return this;
         return this with {Jobs=Jobs.Except(expired).ToList(),Archive=delete?Archive:[..Archive,..expired]};

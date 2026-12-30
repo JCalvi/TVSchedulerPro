@@ -190,6 +190,56 @@ static class Tests
             TrayUpdate.BlockReason(0,11)==null,"tray upgrade recording guard");
     }
 
+    static void CheckIntegrity(Job job)
+    {
+        var dir=Directory.CreateTempSubdirectory("tvsp-parts-");
+        try
+        {
+            var first=Path.Combine(dir.FullName,"first.ts");
+            var second=Path.Combine(dir.FullName,"second.ts");
+            File.WriteAllText(first,"one");
+            File.WriteAllText(second,"two");
+            var cut=job.Start.AddMinutes(10);
+            File.SetLastWriteTimeUtc(first,cut.UtcDateTime);
+            var running=job with {Status="Recording",File=first,CaptureStarted=job.Start};
+            var retry=CaptureHistory.Interrupted(running,cut,"signal lost");
+            var resume=retry with {Status="Recording",File=second,CaptureStarted=cut.AddMinutes(2)};
+            var result=CaptureHistory.Completed(resume,job.End);
+            if(result.Status!="Partial"||result.Pending||result.Parts?.Length!=2||
+               result.Parts[0].File!=first||result.Parts[1].File!=second||!result.Error.Contains("120 seconds")||
+               !result.Error.Contains("signal lost")||!Classic.ScheduleStatus(result).Contains("Partial")||
+               !File.Exists(first)||!File.Exists(second))throw new Exception("Partial recording timeline");
+            if(CaptureHistory.Completed(running,job.End).Status!="Finished"||
+                CaptureHistory.Interrupted(running,job.End,"late failure").Status!="Partial"||
+                CaptureHistory.Terminal(retry,"Missed","").Status!="Partial")
+                throw new Exception("Terminal recording classification");
+            var db=new Store(dir.FullName);
+            db.Update(s=>s with {Jobs=[resume]});
+            var recovered=new Store(dir.FullName).Current.Jobs.Single();
+            if(recovered.Status!="Waiting"||recovered.Parts?.Length!=2||recovered.Parts[0].File!=first||
+                CaptureHistory.Terminal(recovered,"Missed","").Status!="Partial")
+                throw new Exception("Partial history across service restart");
+            var folder=Path.Combine(dir.FullName,"volume");
+            var file=Path.Combine(folder,"retained.ts");
+            var expired=new SavedFile(file,DateTimeOffset.UtcNow.AddDays(-1),3,File.GetLastWriteTimeUtc(first));
+            var tracked=new State {Managed=[expired]};
+            int warnings=0;
+            if(tracked.Purge(warning:(_,_)=>warnings++).Managed.Count!=1||warnings!=1)
+                throw new Exception("Lost tracking while directory unavailable");
+            Directory.CreateDirectory(folder);
+            if(tracked.Purge().Managed.Count!=0)throw new Exception("Confirmed missing recording still tracked");
+            File.Copy(first,file);
+            File.SetLastWriteTimeUtc(file,expired.Modified);
+            if(tracked.Purge().Managed.Count!=0||File.Exists(file))throw new Exception("Expiry did not resume");
+            File.WriteAllText(file,"replacement");
+            if(tracked.Purge().Managed.Count!=1||!File.Exists(file))throw new Exception("Changed recording deleted");
+            var throttle=new RetentionWarnings();
+            if(!throttle.Due("drive",0)||throttle.Due("drive",1)||!throttle.Due("other",1)||!throttle.Due("drive",3600000))
+                throw new Exception("Retention warning throttling");
+        }
+        finally { dir.Delete(true); }
+    }
+
     static void CheckRecovery(State sample)
     {
         var root=Directory.CreateTempSubdirectory("tvsp-recovery-");
@@ -680,8 +730,24 @@ static class Tests
         Check(firstScan.Added.Count==1 && secondScan.Added.Count==0 && secondScan.Existing==1,"auto-add scan results");
         var job=state.Jobs.Single();
         var moved=job.Show with {Start=job.Show.Start.AddHours(1),End=job.Show.End.AddHours(1)};
-        var refreshed=state.ApplyRules([moved],now);
-        Check(refreshed.Jobs.Single().Show==moved && (refreshed with {Rules=[]}).ApplyRules([moved],now).Jobs.Count==0,"reschedule and remove obsolete timers");
+        // A move is confirmed by replacement data for the old slot. An uncovered slot is ambiguous.
+        var replacementSlot=job.Show with {Title="Other programme"};
+        var refreshed=state.ApplyRules([replacementSlot,moved],now);
+        var gapReport=new ScanReport();
+        var otherChannel=channel with {Name="Second"};
+        var twoChannels=state with {Channels=new() {["ABC"]=channel,["Second"]=otherChannel}};
+        var missingChannel=twoChannels.ApplyRules([job.Show with {Channel="Second"}],now,gapReport);
+        Check(missingChannel.Jobs.Single()==job&&gapReport.Protected==1&&gapReport.Removed==0&&
+            gapReport.Summary(1).Contains("ABC"),"partial feed keeps absent channel timers and reports them");
+        var earlier=replacementSlot with {Start=now,End=job.Show.Start};
+        var later=replacementSlot with {Start=moved.Start,End=moved.End};
+        Check(state.ApplyRules([earlier],now).Jobs.Single()==job&&
+            state.ApplyRules([earlier,later],now).Jobs.Single()==job,"protect shortened feeds and internal gaps");
+        Check(state.ApplyRules([replacementSlot],now).Jobs.Count==0&&
+            (state with {Rules=[]}).ApplyRules([],now,rulesChanged:true).Jobs.Count==0,
+            "covered cancellation and explicit rule removal remain effective");
+        CheckIntegrity(job);
+        Check(refreshed.Jobs.Single().Show==moved && (refreshed with {Rules=[]}).ApplyRules([moved],now,rulesChanged:true).Jobs.Count==0,"reschedule and remove obsolete timers");
         Check(state.ApplyRules([],now)==state && state.ApplyRules(guide,now).Jobs.Single().Id==job.Id,"protect empty feeds and stable IDs");
         Check(job.Start==now.AddMinutes(58) && job.End==now.AddMinutes(100),"deduplication and padding");
         var interrupted=CaptureHistory.Interrupted(job with {Status="Recording"},now,"test");

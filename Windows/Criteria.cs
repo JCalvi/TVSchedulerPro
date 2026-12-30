@@ -60,7 +60,7 @@ sealed partial class Classic
             map[target]=copy;
             var next=snapshot with {Criteria=map,Matches=snapshot.Matches.Append(name).Select(Rename).Distinct().ToList(),
                 Watch=snapshot.Watch.Select(Rename).ToList(),Rules=snapshot.Rules.Select(r=>r with {Title=Rename(r.Title),Additional=r.Additional?.Select(Rename).ToArray()}).ToList()};
-            store.Update(s=>s==snapshot?next.ApplyRules(guide.Shows,DateTimeOffset.Now):throw new InvalidOperationException("Reload this list."));
+            store.Update(s=>s==snapshot?next.ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true):throw new InvalidOperationException("Reload this list."));
             if(Action=="40" && Flag("popup"))
                 return Html("<script>if(window.opener){window.opener.location.reload();window.close()}</script>Text match updated.");
             return Go(Auto+"?action=08&name="+U(target));

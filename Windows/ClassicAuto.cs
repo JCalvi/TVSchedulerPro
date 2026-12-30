@@ -13,6 +13,7 @@ sealed partial class Classic
         return "<section class='scan'><img alt='' src='/images/auto_add.png'><div><b>Auto-Add Scan Results</b><p>"+
             DetailsFor(report.Added,"ADDED","var(--success)")+DetailsFor(report.Conflicts,"ERROR - Item overlapped","var(--error)")+
             $"Matched and added {report.Added.Count} items from the EPG data.<br>"+
+            (report.Coverage==""?"":H(report.Coverage)+"<br>")+
             $"Removed obsolete timers: {report.Removed} &nbsp; Total matched: {report.Matched} &nbsp; Already scheduled: {report.Existing} &nbsp; Ignored: {report.Ignored} &nbsp; Cancelled: {report.Cancelled} &nbsp; Conflicts: {report.Conflicts.Count}</p></div></section>";
     }
     static string RuleKey(Rule rule)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Contracts.Bytes(rule)));
@@ -111,7 +112,7 @@ sealed partial class Classic
                             throw new InvalidDataException("Check channel, title and buffers.");
                         edited.Insert(index<0?edited.Count:index,r);
                     }
-                    return (s with {Rules=edited.Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now);
+                    return (s with {Rules=edited.Distinct().ToList()}).ApplyRules(guide.Shows,DateTimeOffset.Now,rulesChanged:true);
                 }));
             case "15":
                 var report=new ScanReport();

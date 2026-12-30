@@ -44,7 +44,7 @@ sealed partial class Classic
             if(!state.On("epg.showunlinked")&&(job.FromGuide||job.Repeat==5)&&!shows.Any(p=>state.SameProgramme(job.Show,p))) continue;
             var start=job.Start<day?day:job.Start.LocalDateTime;
             var stop=job.End>end?end:job.End.LocalDateTime;
-            int code=job.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed"=>5,_=>0};
+            int code=job.Status switch {"Skipped"=>1,"Recording"=>2,"Finished"=>3,"Cancelled"=>4,"Failed" or "Missed" or "Partial"=>5,_=>0};
             tv.Add(new XElement("schedule",A("channel",job.Show.Channel),A("start",start.ToString("yyyyMMddHHmmss")),A("duration",Minutes(stop-start)),
                 new XElement("from_top",Minutes(start-day)),new XElement("id",job.Id),new XElement("itemState",code)));
             void Link(string name,string action)=>tv.Add(new XElement("actionUrl",A("name",name),A("item_id",job.Id),

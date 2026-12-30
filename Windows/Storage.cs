@@ -1,12 +1,24 @@
 using System.Text.RegularExpressions;
 
 record SavedFile(string File,DateTimeOffset Expires,long Size,DateTime Modified);
+// Keep outage reporting independent of persisted schedule data.
+sealed class RetentionWarnings
+{
+    readonly Dictionary<string,long> next=new(StringComparer.OrdinalIgnoreCase);
+    internal bool Due(string root,long now)
+    {
+        if(next.TryGetValue(root,out var deadline)&&now<deadline)return false;
+        next[root]=now+3600000;
+        return true;
+    }
+}
 partial record State
 {
     public List<SavedFile> Managed {get;init;}=[];
     public List<string> Deletions {get;init;}=[];
-    public State Purge(string? drive=null,long target=0)
+    public State Purge(string? drive=null,long target=0,Action<string,Exception>? warning=null)
     {
+        var offline=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var remaining=Managed.ToList();
         var log=Deletions.ToList();
         foreach(var entry in Managed.OrderBy(e=>e.Expires))
@@ -14,24 +26,35 @@ partial record State
             if(entry.Expires==DateTimeOffset.MaxValue) continue;
             if(drive==null && entry.Expires>DateTimeOffset.Now) continue;
             if(drive!=null && !drive.Equals(Path.GetPathRoot(entry.File),StringComparison.OrdinalIgnoreCase)) continue;
-            if(drive!=null && new DriveInfo(drive).AvailableFreeSpace>=target) break;
+            var folder=Path.GetDirectoryName(entry.File)??"";
+            if(offline.Contains(folder))continue;
             try
             {
-                var f=new FileInfo(entry.File);
-                if(f.Exists)
+                if(drive!=null && new DriveInfo(drive).AvailableFreeSpace>=target)break;
+                try { File.GetAttributes(entry.File); }
+                catch(FileNotFoundException)
                 {
-                    if(f.Length!=entry.Size||f.LastWriteTimeUtc!=entry.Modified||f.LinkTarget!=null) continue;
-                    f.Delete();
-                    MetadataCleanup.Deleted(this,f.FullName);
-                    log.Insert(0,$"{DateTime.Now:g} {entry.File}");
+                    // Only forget a missing file when we can still enumerate its parent.
+                    if(!MetadataCleanup.Accessible(folder))throw;
+                    remaining.Remove(entry);
+                    continue;
                 }
+                var f=new FileInfo(entry.File);
+                if(f.Length!=entry.Size||f.LastWriteTimeUtc!=entry.Modified||f.LinkTarget!=null)continue;
+                f.Delete();
+                MetadataCleanup.Deleted(this,f.FullName);
+                log.Insert(0,$"{DateTime.Now:g} {entry.File}");
                 remaining.Remove(entry);
             }
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException) { Console.Error.WriteLine(e.Message); }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+            {
+                if(!Directory.Exists(folder))offline.Add(folder);
+                warning?.Invoke(Path.GetPathRoot(entry.File)??folder,e);
+            }
         }
         return remaining.Count==Managed.Count?this:this with {Managed=remaining,Deletions=log.Take(100).ToList()};
     }
-    public string RecordingPath(Store store,Job j,string extension)
+    public string RecordingPath(Store store,Job j,string extension,Action<string,Exception>? warning=null)
     {
         var paths=Paths;
         var choices=j.PathIndex>=0&&j.PathIndex<paths.Length?new[]{paths[j.PathIndex]}:paths;
@@ -45,7 +68,7 @@ partial record State
         var sorted=On("capture.autoselectmethod")?choices:choices.OrderByDescending(Free).ToArray();
         string? folder=sorted.FirstOrDefault(p=>Free(p)>=soft)??sorted.MaxBy(Free);
         if(folder==null) throw new IOException("No capture path.");
-        if(Free(folder)<soft&&On("capture.deletetofreespace")) store.Update(s=>s.Purge(Path.GetPathRoot(folder),soft));
+        if(Free(folder)<soft&&On("capture.deletetofreespace")) store.Update(s=>s.Purge(Path.GetPathRoot(folder),soft,warning));
         if(Free(folder)<soft) Mail.Notify(this,"freespacelow",folder);
         if(Free(folder)<hard) throw new IOException("Below hard free space limit.");
         return ReserveRecording(folder,j,extension);

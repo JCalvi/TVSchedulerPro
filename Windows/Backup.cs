@@ -296,7 +296,7 @@ sealed partial class Classic
     }
     internal static void ValidateBackup(State next)
     {
-        if(next.IgnoredShows.Any(p=>p?.Title==null||p.Channel==null)||next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
+        if(next.IgnoredShows.Any(p=>p?.Title==null||p.Channel==null)||next.Jobs.Any(j=>j.Show.Channel==null||j.Status==null||j.File==null||j.Parts?.Any(p=>p?.File==null||p.Reason==null)==true||j.Pattern==null||j.TaskName==null||j.Before is <0 or >720||j.After<0)||
            next.Rules.Any(r=>r.CheckType is <0 or >2||r.Additional?.Any(string.IsNullOrWhiteSpace)==true||r.Channel==null||r.TaskName==null||r.Pattern==null)||next.Tasks.Values.Any(t=>t?.Command==null)||
            next.Agents.Values.Concat(next.Mapping.Values).Concat(next.Watch).Concat(next.Matches).Concat(next.Ignored).Any(v=>v==null))
             throw new InvalidDataException("Incomplete backup data.");
