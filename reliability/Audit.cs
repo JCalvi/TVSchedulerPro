@@ -260,7 +260,7 @@ internal static class Audit
             if(timer.Elapsed>=next)
             {
                 SampleResources(count);
-                next=timer.Elapsed.AddSeconds(30);
+                next=timer.Elapsed+TimeSpan.FromSeconds(30);
             }
             await Task.Delay(1000);
         }
