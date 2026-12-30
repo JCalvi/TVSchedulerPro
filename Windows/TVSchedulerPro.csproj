@@ -32,4 +32,7 @@
     <Content ExcludeFromSingleFile="true" Include="../scheduler/http/**/*" Link="Classic/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content ExcludeFromSingleFile="true" Include="../scheduler/data/list/stationdata.list" Link="Classic/stationdata.list" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup Condition="'$(Stage4Audit)' == 'true'">
+    <InternalsVisibleTo Include="Stage4" />
+  </ItemGroup>
 </Project>
