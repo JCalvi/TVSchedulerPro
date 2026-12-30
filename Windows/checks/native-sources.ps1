@@ -1,6 +1,14 @@
 # Check the same native inputs in MSBuild and the Visual Studio project view.
 $ErrorActionPreference = 'Stop'
 $tools = (Resolve-Path "$PSScriptRoot/../../tools").Path
+foreach ($projectFile in Get-ChildItem $tools -Recurse -File -Filter '*.vcxproj') {
+    [xml]$native = Get-Content -LiteralPath $projectFile.FullName -Raw
+    $configs = $native.SelectNodes("/*/*[local-name()='PropertyGroup' and @Label='Configuration']")
+    if (!$configs.Count) { throw "No build configurations in $projectFile" }
+    foreach ($config in $configs) {
+        if ($config.PlatformToolset -ne 'v145') { throw "Expected v145 in $projectFile $($config.Condition)" }
+    }
+}
 $shared = @{}
 foreach ($file in Get-ChildItem "$tools/common" -File | Where-Object { $_.Extension -in '.cpp','.h','.rc' }) {
     $shared["..\common\$($file.Name)"] = 0

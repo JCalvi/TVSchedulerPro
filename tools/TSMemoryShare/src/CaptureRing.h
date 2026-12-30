@@ -10,7 +10,7 @@ namespace CaptureRing {
     inline LONG64 head(SHARED_DATA* ring){
         const LONG64 stamp=snapshot(&ring->published);
         const DWORD offset=static_cast<DWORD>(stamp);
-        if(stamp<0 || offset>=shareDataSize)return -1;
+        if(stamp<0 || static_cast<LONG64>(offset)>=shareDataSize)return -1;
         return (stamp>>32)*shareDataSize+offset;
     }
     inline bool publish(SHARED_DATA* ring,const BYTE* bytes,LONG length){

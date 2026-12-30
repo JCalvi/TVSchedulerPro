@@ -115,7 +115,9 @@ The installer removes the old private Build 236 files in `win\ffmpeg` during an 
 
 ## Local build (optional)
 
-Use a VS 2022 Developer PowerShell with Desktop development with C++, v143, Windows SDK and the .NET 10 SDK. Run the following from the repository root in PowerShell.
+The Windows, Kodi backend and size benchmark workflows use the Windows Server 2025 runner. The recorder build selects Visual Studio 2026 (18.x) with `vswhere` and uses its MSBuild and x64 C++ tools, including for helper-only builds.
+
+Use a VS 2026 Developer PowerShell with Desktop development with C++, v145, Windows SDK and the .NET 10 SDK. Run the following from the repository root in PowerShell.
 
 ```powershell
 .\Windows\build.ps1

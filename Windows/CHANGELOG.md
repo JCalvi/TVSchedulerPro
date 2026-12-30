@@ -1,6 +1,11 @@
 # TV Scheduler Pro for Windows
 
-## Stage 2 · Recording integrity
+## 1.0.273 · Visual Studio 2026
+
+- Build the recorder, native helpers and DirectShow filters with Visual Studio 2026 and MSVC v145. Check the toolset across all seven native projects.
+- Compare the shared buffer offset and capacity using a common integer type. The shared memory layout is unchanged.
+
+## [1.0.272](https://github.com/JCalvi/TVSchedulerPro/actions/runs/52648597390) · Stage 2 · Recording integrity
 
 - Preserve Auto-Add timers in guide gaps, on missing channels and beyond shortened guide coverage. Report incomplete updates.
 - Keep interrupted recording segments separate. Report partial captures and estimated gaps in diagnostics and warning emails. Exclude partial captures from completed episode history.

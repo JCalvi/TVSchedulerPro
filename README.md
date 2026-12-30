@@ -87,7 +87,7 @@ For manual ZIP upgrades, migration, advanced configuration and rollback, see the
 
 ## Building from source
 
-Install Visual Studio 2022 with Desktop development with C++, the Windows SDK and the .NET 10 SDK. From a Developer PowerShell at the repository root:
+Install Visual Studio 2026 with Desktop development with C++ (MSVC v145), the Windows SDK and the .NET 10 SDK. From a Developer PowerShell at the repository root:
 
 ```powershell
 .\Windows\build.ps1

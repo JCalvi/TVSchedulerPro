@@ -2,6 +2,11 @@ param([switch]$HelpersOnly)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 function Check-Build { if ($LASTEXITCODE) { throw "Build failed ($LASTEXITCODE)" } }
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -version '[18.0,19.0)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vs) { throw 'Visual Studio 2026 with the x64 C++ build tools (v145) is required.' }
+$msbuild = Join-Path $vs 'MSBuild\Current\Bin\MSBuild.exe'
+$vcVersion = (Get-Content -Raw (Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt')).Trim()
+Write-Host "Visual Studio 2026 at $vs (MSVC $vcVersion, v145)"
 if (!$HelpersOnly) {
     & "$PSScriptRoot/checks/firewall.ps1"
     $buildNumber = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '0' }
@@ -10,8 +15,6 @@ if (!$HelpersOnly) {
     Write-Host "Building TV Scheduler Pro $version"
     dotnet run --project TVSchedulerPro.csproj -c Release -p:Version=$version -- --self-test
     Check-Build
-    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if (!$vs) { throw 'Missing MSVC x64 build tools' }
     $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /EHsc /Foobj\ /Feobj\TrayPower.exe checks\TrayPower.cpp && obj\TrayPower.exe && cl /nologo /EHsc /Foobj\ /Feobj\TrayIcons.exe checks\TrayIcons.cpp && obj\TrayIcons.exe && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
     cmd.exe /d /c $compile
     Check-Build
@@ -39,12 +42,12 @@ if (!$HelpersOnly) {
     if (!(Test-Path dist/Classic/themes/calvi/xsl/kb-buttons.xsl)) { throw 'Missing keyboard theme' }
 }
 & "$PSScriptRoot/checks/native-sources.ps1"
-msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
+& $msbuild ../tools/baseclasses/baseclasses.sln /p:Configuration=Release /p:Platform=x64 /v:minimal
 Check-Build
 $previousCL = $env:CL
 try {
     $env:CL = "$previousCL /DTVSP_WINDOWS_HOST"
-    msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
+    & $msbuild ../tools/_buildall/Tools.sln '/t:device;scan;FileWriter;TSMemoryShare;StreamProducer;StreamConsumer' /p:Configuration=Release /p:Platform=x64 /v:minimal
     Check-Build
 } finally {
     $env:CL = $previousCL

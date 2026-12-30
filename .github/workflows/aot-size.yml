@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   benchmark:
-    runs-on: windows-2022
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
@@ -26,7 +26,7 @@ jobs:
         working-directory: Windows
         run: |
           New-Item -ItemType Directory -Force obj | Out-Null
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -version '[18.0,19.0)' -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $compile = 'call "' + $vs + '\VC\Auxiliary\Build\vcvars64.bat" && cl /nologo /c /O1 /MT /EHsc /Foobj\ NativeServices.cpp Tray.cpp && lib /nologo /out:obj\NativeServices.lib obj\NativeServices.obj obj\Tray.obj'
           cmd.exe /d /c $compile
           if ($LASTEXITCODE) { throw "Native compile failed" }
@@ -54,8 +54,6 @@ jobs:
           path: |
             Windows/size.json
             Windows/assets.csv
-      - uses: microsoft/setup-msbuild@v3
-        if: matrix.name == 'combined'
       - uses: actions/setup-node@v4
         if: matrix.name == 'combined'
         with:
