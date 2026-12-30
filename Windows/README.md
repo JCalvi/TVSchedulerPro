@@ -172,6 +172,10 @@ In **Settings → Tasks → Edit Tasks**, tick **Power management task** for cus
 
 For older settings, the exact name or command Hibernate, Sleep, Suspend, Standby, Shutdown, Power Off, Reboot or Restart enables this option by default, ignoring case. Save the checkbox to override that default. Imported tasks remain disabled until reviewed.
 
+## Optional reliability audit
+
+Run [Stage 4 reliability audit](https://github.com/JCalvi/TVSchedulerPro/actions/workflows/reliability.yml) manually after changes to recording, storage or power handling. It does not run on normal builds or publish a release. See the [audit guide](../reliability/README.md) for durations, reports, limits and the separate HTPC checklist.
+
 ## Schedule recovery
 
 The service keeps its profile in `%ProgramData%\TV Scheduler Pro Windows`. Each saved change rotates the previous profile into `schedule.json.bak` and the older copy into `schedule.json.bak2`. A healthy startup leaves the profile untouched unless interrupted jobs need resetting or other changes are saved. The separate `schedule.json.before-restore` copy remains available after a manual settings restore.
