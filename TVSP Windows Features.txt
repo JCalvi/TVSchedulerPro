@@ -1,0 +1,104 @@
+TV Scheduler Pro Windows – what's changed since JC.299?
+
+Hi all,
+
+If you've been using TV Scheduler Pro for years, the first thing you'll probably want to know is whether you'll have to set up all those Auto-Add rules again. I've kept the familiar match lists, priorities and recording options, and you can import your existing settings. There are a few things to check before switching over, which I've listed below.
+
+The biggest change is under the bonnet. I've rewritten the Java application as TV Scheduler Pro Windows (TVSPW), a native 64-bit Windows service. It records even when nobody is logged in. There's no Java to install or keep up to date, and you don't need to install a separate .NET runtime.
+
+I'm aiming for version 1.0.300 for the first Windows release here on SourceForge, following a month of testing. You'll see earlier Windows builds on GitHub in the meantime. The Windows and Java editions have separate build numbers.
+
+THE GUIDE AND THE LOUNGE ROOM
+
+The Calvi guide, Now & Next, search, Watch List, manual schedules and Auto-Add are still there. If you like the original look you can keep it. If you're using TVSP on a large monitor, a laptop or the lounge room TV, there are a few more choices.
+
+- Classic and Modern desktop themes each come in Light, Blue and Dark. Compact mode fits more on screen.
+- The keyboard interface has a choice of the original Classic layout or a new Estuary layout with a sidebar and a Now on TV view.
+- You can use the same channel logo folder as Kodi and show or hide logos on the guide, schedules and other pages.
+- Schedule and recording lists update as things change, so you can leave a page open and see a new timer or completed recording appear.
+
+GUIDE DATA AND AUTO-ADD
+
+If you've been running SafeXMLTV separately to combine guides, have a look at Settings > EPG Sources. Much of that work can now be done inside TVSPW.
+
+- Combine local XMLTV files, folders, web feeds and guide data received through your tuners. Put sources in priority order and map their channels.
+- Preview a merged guide or download it as XMLTV without changing the live guide. You can also preview an import of a SafeXMLTV 11.5 configuration.
+- Schedule updates or watch local files for changes. Run tasks before or after loading, adjust times, repair gaps and overlaps, and search the repeat history by title or episode.
+- Test a match list and see which programmes it picks up. Review conflicts and overlapping schedules before deciding which rules to change.
+
+One change I'm particularly pleased with concerns incomplete guides. If tonight's guide update is missing a channel, has a gap or finishes several days early, TVSPW keeps existing Auto-Add timers in the missing section. The reload report tells you what was protected.
+
+RECORDINGS AND PLAYBACK
+
+The Recordings page builds its list in the background. It can show older recordings in your capture folders and use existing NFO information. It remembers your sort order and displays channel, duration, episode and programme details where available. Finding an old recording doesn't put it under automatic deletion.
+
+On the recording PC, Play Now opens the original file in your usual Windows player via the tray application. On another device, you can use the HTTPS web interface to play or download completed recordings, including on an iPhone or iPad. Read access allows playback and download. Deletion requires write access.
+
+An optional external FFmpeg installation adds playback options for browsers that can't handle the original stream. Compatibility playback uses more CPU, but leaves the recording untouched. You can browse to FFmpeg and check its version from Settings > Files & Paths > Remote Playback.
+
+KODI LIVE TV AND RECORDING
+
+JC.299 could already create NFO files and artwork for Kodi. TVSPW goes further by acting as a PVR backend. With the separate TV Scheduler Pro PVR client for Kodi 21 or 22 on the recording PC, you can watch live TV, browse the guide, set recordings and play them back from Kodi.
+
+For example, you can schedule a film in Kodi, extend it from the TVSP web page and see the change back in Kodi. Both use the same timers and tuners. You can cancel one occurrence of a recurring recording in Kodi and leave the series running. TVSPW still manages the series rules. The Kodi connection is local to the recorder. Remote browser playback is separate.
+
+WHAT HAPPENS IF SOMETHING GOES WRONG?
+
+- Recordings on different tuners can start independently. A slow tuner shouldn't hold up another one. Channels on the same frequency can still share a tuner.
+- TVSPW checks the selected service against the broadcast stream. It watches for capture processes exiting or a recording that stops making progress, and can retry while there's still time.
+- If a recording is interrupted, TVSPW keeps the separate parts. A successful restart doesn't hide the missing section. Look for Partial in Past Schedules, with the filenames, reason and estimated gap in the log. Partial recordings don't count as completed episodes in repeat history and are left for you to review instead of being automatically deleted.
+- Recurring schedules retain their buffers and can continue past clashes with one-off bookings. If a recording drive is unavailable, automatic cleanup keeps track of the files and tries again later.
+- The recorder keeps backup copies of its schedule and can recover from a damaged profile. If no valid copy remains, it stops and asks for recovery rather than quietly starting with an empty schedule.
+- Schedule Log includes signal information, buffer and disk statistics and checks on completed TS recordings. Save Logs packages the recording details, log and signal data for troubleshooting.
+
+POWER, TASKS AND UPDATES
+
+Wake timers now take recording retries into account. While you're watching a recording remotely through TVSPW, the recorder keeps the PC awake. There's a 90-second grace period after playback reports stop. Custom sleep, hibernate and shutdown tasks can also be marked as power management tasks so they wait for playback and recordings to finish.
+
+You can review queued and running tasks, cancel them and check the last 200 runs. Approved executables can also return output for you to inspect. If you enable email notifications, a completion email gives you the programme title and full filename. An interrupted recording can trigger a warning instead.
+
+The tray icon shows recorder status, recording counts and countdowns. You can choose what clicking it opens. Check for Updates shows the installed and available versions and lets you download and install an update when you're ready. It verifies the download and blocks an upgrade if a recording is starting, running or due within ten minutes.
+
+Network access is local by default. You can enable HTTPS on selected network addresses, set access permissions and use an access key with optional additional credentials. If you used trusted IP addresses to bypass login in JC.299, you'll need to review those settings.
+
+MOVING FROM JC.299
+
+1. You'll need 64-bit Windows 10 or 11, a compatible tuner with Windows BDA drivers and the Microsoft Visual C++ x64 runtime. The Windows installer is not currently signed with a Windows publisher certificate, so you may see a SmartScreen warning. Verification instructions and checksums are available on GitHub.
+
+2. Back up your existing installation and data, and export your settings. Keep the old installation until you're happy with the new one. Wait for recordings to finish and stop the Java service. Both editions normally use port 8420 and shouldn't be trying to control the same tuners.
+
+3. Run TVSchedulerPro-Setup-x64.exe as administrator. From the tray, use Open Main Page and Copy Access Key. The default local address is http://localhost:8420/
+
+4. Under Settings > Settings Backup, import selected groups from your settings ZIP or use the individual legacy file importer. Selected groups replace the corresponding Windows settings. Check your tuners, channels, paths, guide mappings, timers, match lists, email and deletion settings. Separate Java archives and old capture logs aren't imported.
+
+5. Imported tasks start disabled. Review them before enabling them. TVSPW uses approved executables or named Windows scheduled tasks under \TVSP. If you use your own scripts or older third-party clients, check the migration notes for changes to authentication and commands.
+
+6. Reload the guide, check the upcoming schedules and make a short test recording. If you have multiple tuners, try recording two different frequencies at once. I'd also test waking from sleep or hibernation before relying on an unattended recording.
+
+DOWNLOADS AND FURTHER READING
+
+Latest Windows build on GitHub, manual ZIP and checksums
+https://github.com/JCalvi/TVSchedulerPro/releases/latest
+
+Installation, migration and rollback
+https://github.com/JCalvi/TVSchedulerPro/blob/main/Windows/README.md
+
+JC.299 compatibility notes
+https://github.com/JCalvi/TVSchedulerPro/blob/main/Windows/V299.md
+
+Kodi PVR client
+https://github.com/JCalvi/pvr.tvschedulerpro
+
+Full Windows change history
+https://github.com/JCalvi/TVSchedulerPro/blob/main/Windows/CHANGELOG.md
+
+Original JC.299 downloads
+https://sourceforge.net/projects/tvschedulerpro/files/TV%20Scheduler%20Pro/Rev299/
+
+TV Scheduler Pro remains free and open source. Thanks to everyone who's used it, suggested changes and helped track down problems over the years.
+
+I'd particularly like to hear how you go importing your existing settings and using different tuners. If you find a problem, please include the TVSPW version, Windows version, tuner model and what happened. Please remove any passwords, access keys and private details before posting logs.
+
+https://github.com/JCalvi/TVSchedulerPro/issues
+
+John Calvi
